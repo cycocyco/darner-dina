@@ -94,6 +94,17 @@ type Options struct {
 	// independent directory.
 	ScanMove    func(paths core.Paths, targetDir string) (core.MovePlan, error)
 	ExecuteMove func(paths core.Paths, plan core.MovePlan, progress func(done, total int64, current string)) error
+	// CheckUpdate, InstallUpdate and Relaunch are hooks over core.CheckUpdate,
+	// the signed MyGo updater and mygo.App.Relaunch. Tests inject them; the
+	// real app checks for a newer launcher version, installs it in the
+	// background and restarts into it.
+	CheckUpdate   func(ctx context.Context) (core.UpdateInfo, bool)
+	InstallUpdate func(ctx context.Context, progress func(downloaded, total int64)) error
+	Relaunch      func()
+	// UpdateEnabled reports whether this build can install signed updates
+	// (mygo.Updater.Enabled). nil means enabled, which keeps tests and plain
+	// UI renders able to exercise the update flow with injected hooks.
+	UpdateEnabled func() bool
 }
 
 // App holds the window state. Signals drive the reactive parts; filesystem
@@ -211,6 +222,14 @@ type App struct {
 	moveCurrent     string
 	moveResult      string
 	moveResultErr   bool
+
+	// Automatic update state (sidebar entry + About page).
+	updateState   updateState
+	updateVersion string
+	updatePct     *mgo.Signal[int] // download progress in permille (0..1000)
+	updateRev     *mgo.Signal[int]
+	updateErr     string
+	updateRun     int
 }
 
 // NewApp returns the application with default (real) dependencies. Passing nil
@@ -296,6 +315,26 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 	if opts.ExecuteMove == nil {
 		opts.ExecuteMove = core.ExecuteMove
 	}
+	if opts.CheckUpdate == nil {
+		opts.CheckUpdate = core.CheckUpdate
+	}
+	if opts.InstallUpdate == nil {
+		opts.InstallUpdate = func(ctx context.Context, progress func(downloaded, total int64)) error {
+			checkCtx, cancel := context.WithTimeout(ctx, updateInstallCheckTimeout)
+			defer cancel()
+			up, err := mygo.Updater.Check(checkCtx)
+			if err != nil {
+				return err
+			}
+			if up == nil {
+				return errors.New("未找到可安装的更新")
+			}
+			return up.Install(ctx, progress)
+		}
+	}
+	if opts.Relaunch == nil {
+		opts.Relaunch = func() { mygo.App.Relaunch() }
+	}
 	a := &App{
 		win:                   win,
 		opts:                  opts,
@@ -331,6 +370,8 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		movePct:               mgo.NewSignal(0),
 		moveCurrentSig:        mgo.NewSignal(""),
 		moveProgressSig:       mgo.NewSignal(""),
+		updatePct:             mgo.NewSignal(0),
+		updateRev:             mgo.NewSignal(0),
 	}
 	a.reload()
 	return a
@@ -553,6 +594,11 @@ func (a *App) sidebar() {
 							})
 					}
 				})
+			})
+
+			mgo.Dynamic(func() {
+				a.updateRev.Get()
+				a.updateSidebarEntry()
 			})
 
 			mgo.Spacer()
@@ -832,6 +878,7 @@ func (a *App) bump() {
 	a.rev.Set(a.rev.Peek() + 1)
 	a.statusRev.Set(a.statusRev.Peek() + 1)
 	a.messageSig.Set(a.message())
+	a.maybeAutoRestartUpdate()
 }
 
 func (a *App) reloadWorkspaceAndRedraw() {

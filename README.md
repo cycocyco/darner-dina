@@ -121,6 +121,44 @@ DARNER_WRITE_SCREENSHOTS=1 go test ./internal/ui -run TestScreenshots -count=1
   - `build/screenshot-mods.png`
   - `build/screenshot-profiles.png`
 
+## 发布与自动更新
+
+自 v0.2.0 起，`mygo.json` 配置了 MyGo 自带的有签名自动更新：
+
+```json
+{
+  "version": "0.2.0",
+  "updates": {
+    "publicKey": "KQXgNW2QyQIw5lpIHNRzXdrIZUtYu4q+wRLOBObW6sc=",
+    "github": "cycocyco/darner-dina"
+  }
+}
+```
+
+- **签名密钥**：公钥已写入 `mygo.json`；私钥 `mygo-update.key` 不入仓（现存黛娜云端）。安装后的客户端只接受用该私钥签名的更新包。
+- **lee 需在 GitHub 仓库配置 secret**：在 `cycocyco/darner-dina` 的 Settings → Secrets and variables → Actions 新增 `MYGO_UPDATE_KEY`，值为 `mygo-update.key` 全文（`gh secret set MYGO_UPDATE_KEY < path/to/mygo-update.key`）。`mygo build` 读取的环境变量名是 `MYGO_UPDATER_PRIVATE_KEY`，workflow 已把 `secrets.MYGO_UPDATE_KEY` 映射到该变量；未配置时 release job 会在构建前明确失败。
+- **CI 发布**：推送 `v*` tag（且 `mygo.json` 的 `version` 必须等于去掉 `v` 的 tag，如 `v0.2.0` ↔ `0.2.0`）触发 `.github/workflows/release.yml`：创建 draft release → 在 `ubuntu-latest` 安装 Go、NSIS 与 mygo CLI → `mygo build -platform windows/amd64 -upload` 上传 → 全部成功后把 release 发布为 latest（tag 带 `-` 的预发布版标记为 prerelease，不设为 latest）。需要人工审阅 draft 时可移除或跳过 `publish` job。
+- **交叉构建可行性**：MyGo 桌面端无 cgo，Linux 上可直接交叉构建 `windows/amd64`；NSIS 只在生成 Windows 安装器时用到（Linux 需安装 `nsis`，否则 `mygo build` 会警告并跳过安装器；workflow 已 `apt-get install -y nsis`）。
+- **构建产物**（`build/windows-amd64/`）：
+  - `darner-dina.exe`：单文件 Windows GUI exe（更新时替换的目标之一）
+  - `darner-dina-0.2.0-windows-amd64.tar.gz`：带签名信息的更新包
+  - `update-windows-amd64.json`：更新 manifest（版本、说明、日期、包 URL/大小/`signature`/`signature2`）
+  - 安装 NSIS 时另有 `darner-dina-setup-0.2.0-amd64.exe` 与 `install.ps1`
+  - 本地带私钥验证构建：
+
+    ```sh
+    export PATH="$HOME/workspace/tools/go/bin:$PATH"
+    export MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/mygo/update-keys/mygo-update.key)"
+    ~/workspace/tools/bin/mygo build -platform windows/amd64
+    ```
+
+  无更新私钥时非 Linux 平台只编译 exe，不写更新包与 manifest（提示 `Not signing an update`）。
+- **更新检查契约（`internal/core`）**：
+  - `core.DetectProxies() []string`：先读 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`（及小写写法，值无 scheme 时按 `http://`）；都没有时并发探测本机 `7890, 7897, 10809, 10808, 1080, 20171, 33210, 2080`（TCP 连接超时 300ms）。返回可用代理 URL 列表：每个可达端口同时给出 `http://` 与 `socks5://`，所有 `http://` 排在 `socks5://` 之前（优先 http）。
+  - `core.ProxyHTTPClient(timeout) *http.Client`：使用上述代理列表的更新用 HTTP 客户端，连接失败时按列表顺序回退下一个代理；无可用代理则直连。
+  - `core.CheckUpdate(ctx) (UpdateInfo, bool)`：读取 `https://github.com/cycocyco/darner-dina/releases/latest/download/update-<GOOS>-<GOARCH>.json`，与当前版本（`core.LauncherVersion`，与 `mygo.json` 同步为 `0.2.0`）比较；总超时 8 秒（含代理探测与下载），失败/超时/HTTP 错误/非法 manifest 一律静默返回无更新且不重试；返回 `UpdateInfo{Version, Notes, Date, URL}` 与 `true`。manifest 必须带 `signature2`（与 Updater 要求一致），真正下载更新包时的 Ed25519 验签由 MyGo Updater 完成。
+  - `core.ProxyUpdateSource`：结构性实现 `mygo.UpdateSource`（`Manifest(ctx, prereleases)` / `Open(ctx, url)`），供 `mygo.Updater.SetSource` 使用，使 MyGo Updater 通过代理拉取 manifest 与更新文件而仍由 Updater 做签名校验：`mygo.Updater.SetSource(core.NewProxyUpdateSource(core.ProxyHTTPClient(core.UpdateCheckTimeout)))`。MyGo 另有 `plugins/updater.SetHTTPClient`，但核心层保持不依赖 MyGo，故采用 `SetSource` 方案。
+
 ## 与 Darner 源码对齐的注意点（PLAN 与源码冲突时以源码为准）
 
 - **预编译参数**：`darner.exe --preload` 单独出现会被 `main.rs starts_bare()` 当成旧的裸启动（直接进游戏），**不是**预编译；预编译命令是 `darner.exe preload [game_exe]`。界面按钮使用后者。
@@ -193,7 +231,7 @@ darner-dina/
   tools/                      （后续）schema 生成 / 字体子集脚本
   build/                      构建产物（.gitignore 忽略）
   go.mod / go.sum             锁定 MyGo v1.0.0-beta.16
-  mygo.json                   应用版本（关于页显示 0.1.0-m5）
+  mygo.json                   应用版本与自动更新配置
 ```
 
 ## 开发笔记（MyGo 踩坑，M0/M2 记录）

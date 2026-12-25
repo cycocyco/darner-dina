@@ -3,17 +3,19 @@ package ui
 import (
 	"strings"
 
+	"github.com/cycocyco/darner-dina/internal/core"
 	s "github.com/egoist/mygo/style"
 	mgo "github.com/egoist/mygo/ui"
 )
 
 // launcherVersion is shown on the About page and kept in sync with mygo.json.
-const launcherVersion = "0.1.0-m5"
+const launcherVersion = core.LauncherVersion
 
 func (a *App) aboutPage() {
 	a.frameContentPadding(func() {
 		a.pageHeader("关于", "版本信息、项目说明、仓库链接、许可证与非官方声明。")
 		a.aboutHeroCard()
+		a.aboutUpdateCard()
 		a.aboutReposCard()
 		a.aboutDisclaimerCard()
 		mgo.Row().Style(s.Padding(10, 2, 0, 2)).Children(func() {
@@ -29,6 +31,7 @@ func (a *App) aboutHeroCard() {
 	if darnerVersion == "" {
 		darnerVersion = "未定位"
 	}
+	appVersion := launcherCurrentVersion()
 	card("", "", func() {
 		mgo.Row().
 			Style(s.Width(s.Fill), s.Padding(16, 22), s.Gap(18), s.Align(s.Center), s.Direction(s.Horizontal)).
@@ -53,8 +56,8 @@ func (a *App) aboutHeroCard() {
 				})
 			})
 		cardRows(func() {
-			row("应用版本", "darner-dina "+launcherVersion, "", false, func() {
-				statusPill(launcherVersion, colTextMuted)
+			row("应用版本", "darner-dina "+appVersion, "", false, func() {
+				statusPill(appVersion, colTextMuted)
 			})
 			row("Darner 版本", "从所选 darner.exe 探测；未定位时显示未定位", "", false, func() {
 				statusPill(darnerVersion, colTextMuted)

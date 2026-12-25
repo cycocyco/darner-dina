@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"image"
 	"image/png"
 	"os"
@@ -575,8 +576,17 @@ func TestScreenshots(t *testing.T) {
 	overview := newUIFixture(t, fixtureOpts{
 		withConfig: true, onboarded: true, skipDLSS5DLL: true,
 	})
+	// Show the sidebar update entry in the overview screenshot, as it looks
+	// after the launch-time check found a newer version.
+	overview.app.opts.CheckUpdate = func(context.Context) (core.UpdateInfo, bool) {
+		return core.UpdateInfo{Version: "0.2.1"}, true
+	}
+	overview.app.StartSilentUpdateCheck()
 	overview.tt.SetScale(2)
 	overview.tt.Frame()
+	if !overview.tt.HasText("检查到更新 v0.2.1") {
+		t.Fatalf("overview screenshot missing update entry: %v", overview.tt.Texts())
+	}
 	img := overview.tt.Image()
 	if got := img.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
 		t.Fatalf("overview 2x size = %v", got)

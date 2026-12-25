@@ -6,13 +6,21 @@ package main
 
 import (
 	"log"
+	"time"
 
+	"github.com/cycocyco/darner-dina/internal/core"
 	"github.com/cycocyco/darner-dina/internal/ui"
 	"github.com/egoist/mygo"
 )
 
 func main() {
 	mygo.App.SetName("darner-dina")
+	mygo.App.SetVersion(core.LauncherVersion)
+	// Fetch signed update manifests and archives through the proxy core
+	// detects (proxy env vars, then common local proxy ports). The long
+	// client timeout covers the archive download; the manifest check that
+	// starts an install has its own shorter context.
+	mygo.Updater.SetSource(core.NewProxyUpdateSource(core.ProxyHTTPClient(30 * time.Minute)))
 	// Single instance: a later launch forwards its command line to the first
 	// instance (which shows itself) and exits without opening a window.
 	if !mygo.App.RequestSingleInstanceLock() {
@@ -21,7 +29,7 @@ func main() {
 	ui.RegisterFonts()
 
 	var win *mygo.Window
-	app := ui.NewApp(nil)
+	app := ui.NewAppWithOptions(nil, ui.Options{UpdateEnabled: mygo.Updater.Enabled})
 	mygo.App.OnSecondInstance(func(args []string, wd string) {
 		app.ShowWindow()
 	})
@@ -30,6 +38,7 @@ func main() {
 		win = mygo.NewWindow(ui.WindowOptions(app))
 		app.SetWindow(win)
 		app.WatchProcesses()
+		app.StartSilentUpdateCheck()
 	})
 
 	if err := mygo.App.Run(); err != nil {
