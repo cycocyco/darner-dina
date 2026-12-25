@@ -244,16 +244,26 @@ func (a *App) collapsibleSettingCard(g settingsGroup, items []core.Setting, hint
 				s.Radius(12),
 			).
 			Children(func() {
+				// The hover fill must follow the card's rounded corners: the
+				// whole card when collapsed, only its top when expanded. Without
+				// this the fill is a square rectangle that sticks out of the
+				// 12px-rounded card on hover.
+				headerStyle := s.Of(
+					s.Width(s.Fill),
+					s.Padding(11, 20, 11, 20),
+					s.Gap(8),
+					s.Align(s.Center),
+					s.Cursor(s.CursorPointer),
+					s.Hover(s.Background(colHoverStrong)),
+				)
+				if expanded {
+					headerStyle = s.Of(headerStyle, s.Radius(12, 12, 0, 0))
+				} else {
+					headerStyle = s.Of(headerStyle, s.Radius(12))
+				}
 				mgo.Row().
 					Label(g.Title).
-					Style(
-						s.Width(s.Fill),
-						s.Padding(11, 20, 11, 20),
-						s.Gap(8),
-						s.Align(s.Center),
-						s.Cursor(s.CursorPointer),
-						s.Hover(s.Background(colSurface)),
-					).
+					Style(headerStyle).
 					OnClick(func() {
 						if searching && len(items) > 0 {
 							return

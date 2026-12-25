@@ -14,6 +14,10 @@ var (
 	colStatus       = s.Hex("#202020")
 	colSurface      = s.Hex("#262626")
 	colSurfaceHover = s.Hex("#2a2a2a")
+	// colHoverStrong is the hover fill of wide collapsible headers: a step
+	// brighter than colSurfaceHover so the whole-row highlight reads clearly
+	// on the #1f1f1f card.
+	colHoverStrong  = s.Hex("#2f2f2f")
 	colBorder       = s.Hex("#2b2b2b")
 	colBorderStrong = s.Hex("#333333")
 	colBorderButton = s.Hex("#3a3a3a")
