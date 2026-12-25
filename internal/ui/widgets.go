@@ -120,10 +120,11 @@ func smallButtonNamed(label, text string, onClick func()) mgo.Element {
 
 func smallButtonDanger(label string, onClick func()) mgo.Element {
 	return mgo.Button("").
-		Label(label).
 		Style(
 			s.Height(30),
 			s.Padding(0, 12),
+			s.Justify(s.Center),
+			s.Align(s.Center),
 			s.Background(colSurface),
 			s.BorderWidth(1),
 			s.BorderColor(colBorderButton),
@@ -134,6 +135,9 @@ func smallButtonDanger(label string, onClick func()) mgo.Element {
 			s.Hover(s.Background(colSurfaceHover)),
 			s.Pressed(s.Background(colBorderStrong)),
 		).
+		Children(func() {
+			mgo.Text(label).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colRed))
+		}).
 		OnClick(onClick)
 }
 
