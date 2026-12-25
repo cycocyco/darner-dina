@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cycocyco/darner-dina/internal/core"
 	"github.com/cycocyco/darner-dina/internal/profile"
 )
 
@@ -374,7 +375,7 @@ func TestShortcutsAndLaunchStatus(t *testing.T) {
 		t.Errorf("empty launch status line missing: %v", f.tt.Texts())
 	}
 	// Write a Darner play log showing Native, then a newer fallback log.
-	logsDir := filepath.Join(f.local, "darner", "logs")
+	logsDir := core.LogDir(f.app.paths)
 	if err := os.MkdirAll(logsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -5,16 +5,58 @@ import (
 	"strings"
 )
 
+// independentFeatureDirs are the folders Darner puts beside darner.exe when
+// its files are kept together (FULL package, native build, downloaded SDKs).
+// A directory that has one of these and no game_scarlett_master.exe is a
+// Darner folder, not the game folder, even when it has no data/cache-next yet
+// (for example a new user moved darner.exe and its folders into an empty
+// folder by hand).
+var independentFeatureDirs = []string{
+	"D3D12", "native", "dlss", "fsr", "streamline", "nvidia-sdk",
+	"amd-fidelityfx", "xess", "mods", "dlss5-compat", "shader-replace", "mfg",
+}
+
 // hasIndependentLayout reports whether dir looks like a Darner independent
-// directory: the markers the launcher's move leaves, or the folders Darner
-// itself writes beside darner.exe when DARNER_HOME is dir (data\, cache-next\).
+// directory: the markers the launcher's move leaves, the folders Darner
+// itself writes beside darner.exe when DARNER_HOME is dir (data\, cache-next\),
+// or Darner's own feature folders (dlss\, streamline\, D3D12\, native\, ...)
+// when the game executable is not in dir.
 func hasIndependentLayout(dir string) bool {
 	if strings.TrimSpace(dir) == "" {
 		return false
 	}
-	return dirExists(joinPath(dir, "data")) ||
+	if dirExists(joinPath(dir, "data")) ||
 		dirExists(joinPath(dir, CacheInHomeName)) ||
-		fileExists(joinPath(dir, MoveLogFileName))
+		fileExists(joinPath(dir, MoveLogFileName)) {
+		return true
+	}
+	// Feature folders alone never make a game directory independent: the
+	// game folder may itself contain dlss\, native\ or similar folders.
+	if fileExists(joinPath(dir, GameExeName)) {
+		return false
+	}
+	for _, name := range independentFeatureDirs {
+		if dirExists(joinPath(dir, name)) {
+			return true
+		}
+	}
+	// On case-sensitive filesystems a hand-made folder may use another case
+	// (for example d3d12\ instead of D3D12\).
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		for _, name := range independentFeatureDirs {
+			if strings.EqualFold(entry.Name(), name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // DiscoverPaths resolves everything the launcher needs from the launcher

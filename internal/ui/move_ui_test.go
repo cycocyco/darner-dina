@@ -258,6 +258,13 @@ func TestMoveScanAndExecuteErrors(t *testing.T) {
 
 func TestIndependentDirStatusAndLock(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	// Exercise the non-independent fallback status: paths are already safe
+	// (outside the game folder and C:) even though no IndependentDir is set.
+	f.app.paths.IndependentDir = ""
+	f.app.paths.DarnerDir = filepath.Join(f.tmp, "Darner")
+	f.app.paths.Home = filepath.Join(f.tmp, "Darner")
+	f.app.paths.DataDir = filepath.Join(f.tmp, "Darner", "data")
+	f.app.paths.CacheDir = filepath.Join(f.tmp, "Darner", "cache-next")
 	target := filepath.Join(f.tmp, "StandaloneDarner")
 	f.app.opts.OpenDir = func(mygo.OpenDialogOptions) ([]string, error) {
 		return []string{target}, nil

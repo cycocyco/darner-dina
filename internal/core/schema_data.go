@@ -55,10 +55,36 @@ func choicePairs(p ...string) []Choice {
 	return out
 }
 
+// rawChoices builds choices whose display text is the raw token itself.
+func rawChoices(raw ...string) []Choice {
+	out := make([]Choice, 0, len(raw))
+	for _, r := range raw {
+		out = append(out, Choice{Raw: r, Label: r})
+	}
+	return out
+}
+
 func offOnChoices() []Choice     { return choicePairs("off", "关", "on", "开") }
 func zeroOneChoices() []Choice   { return choicePairs("0", "关", "1", "开") }
 func oneZeroChoices() []Choice   { return choicePairs("1", "开", "0", "关") }
 func dlssOnOffChoices() []Choice { return choicePairs("Off", "关", "On", "开") }
+
+// untestedSettingNote is appended to every expert setting's About: Darner
+// marks these settings Page::Untested because the author has not verified
+// each one on the game.
+const untestedSettingNote = "（Darner 作者未逐项验证，实际效果未知，请谨慎调整。）"
+
+// expertSetting builds one of Darner's Page::Untested settings.ini options
+// (the [untested] section of settings.rs). The expert group is shown on the
+// launcher's advanced/graphics page.
+func expertSetting(key, label, about string, kind SettingKind, choices []Choice, effect EffectTiming) Setting {
+	return Setting{
+		Key: key, File: KindSettings, FileLabel: SettingsFileName, Section: "untested",
+		Label: label, About: about + untestedSettingNote,
+		Kind: kind, Choices: choices, Default: "default",
+		Effect: effect, Pages: []string{PageAdvanced}, Group: "expert",
+	}
+}
 
 func percentChoices(withAuto bool) []Choice {
 	out := make([]Choice, 0, 22)
@@ -149,6 +175,7 @@ func buildSchema() {
 	taaChoices := choicePairs("0", "0", "1", "1", "2", "2")
 	syncChoices := choicePairs("1", "1", "2", "2", "3", "3", "4", "4")
 	reachChoices := choicePairs("1.0°", "1.0°", "1.5°", "1.5°", "1.9°", "1.9°", "2.5°", "2.5°", "3.0°", "3.0°", "4.0°", "4.0°")
+	qualityChoices := choicePairs("low", "低", "medium", "中", "high", "高", "ultra", "超高")
 
 	// menu_style.ini choices.
 	engineChoices := choicePairs("native", "Native", "classic", "Classic")
@@ -387,6 +414,89 @@ func buildSchema() {
 			About: "在窗口尺寸之上渲染再由 Darner 缩放回窗口，画面更锐利平稳，开销接近以该更大尺寸运行；需要 16:9 分辨率，上限 3840x2160。下次启动生效。",
 			Kind:  KindSelect, Choices: supersampleChoices, Default: "0",
 			EnvVars: []string{"DARNER_SUPERSAMPLING"}, Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "display"},
+
+		// ---- expert: Darner's Page::Untested settings ([untested] in settings.ini) ----
+		expertSetting("desired_fps", "期望帧率", "游戏在上限之外保留的目标帧率，未发现读取方。", KindSegmented, rawChoices("30", "40", "60"), EffectNow),
+		expertSetting("directional_shadow_quality", "太阳阴影品质", "太阳阴影品质。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("global_illumination_quality", "全局光照品质", "全局光照品质。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("graphics_quality_preset", "画质预设", "游戏画质预设编号，未发现读取方。", KindSegmented, rawChoices("0", "1", "2", "3"), EffectNow),
+		expertSetting("lighting_quality", "光照品质", "光照品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("local_shadow_quality", "局部阴影品质", "局部光源阴影品质。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("mirror_quality", "镜面反射品质", "镜面反射品质。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("particle_quality", "粒子品质", "粒子效果品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("reflection_quality", "反射品质", "反射品质。开启光线重建时，每帧追踪反射光线的像素比例：低 四分之一，中 一半（默认），高 四分之三，极高 全部。越高越干净，越低越快。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("subsurface_scatter_quality", "次表面散射", "次表面散射品质（皮肤等材质）。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("tessellation", "曲面细分", "曲面细分级别。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("texture_quality", "纹理品质", "纹理品质，未发现读取方。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("volumetrics_quality", "体积效果品质", "体积效果（雾、光柱）的品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("water_quality", "水面品质", "水面品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("async_compute_enabled", "异步计算", "允许游戏在异步计算队列上执行任务。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("alpha_transmission", "薄表面透光", "光线穿透薄表面（树叶、布料）的品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("bvh_quality", "光追结构品质", "光线追踪加速结构的品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("damage_models_enabled", "损毁模型", "载具和物体的损毁模型。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("decal_quality", "贴花品质", "贴花品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("decoration_texture_shift", "装饰纹理降级", "装饰纹理分辨率的 2 的幂次降级。", KindSegmented, rawChoices("0", "1", "2", "3"), EffectReset),
+		expertSetting("deepsurface_quality", "深层地表品质", "深层地表（雪地、泥泞、沙地变形）的品质。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("directional_screen_space_shadow_quality", "太阳屏幕阴影", "太阳屏幕空间阴影的品质。", KindSegmented, rawChoices("0", "1", "2", "3"), EffectNow),
+		expertSetting("fur_display_quality", "毛发显示品质", "毛发显示品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("grass_lod", "草地细节距离", "草地细节的距离缩放。", KindSelect, rawChoices("0.25", "0.5", "0.75", "1", "1.5", "2", "4"), EffectNow),
+		expertSetting("hair_gpu_memory_budget", "毛发显存预算", "显卡上的毛发显存预算。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("hair_simulation_quality", "毛发模拟品质", "毛发物理模拟品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("object_detail_distance", "物体细节距离", "物体细节的距离缩放。", KindSelect, rawChoices("0.25", "0.5", "0.75", "1", "1.5", "2", "4"), EffectNow),
+		expertSetting("texture_distance_all", "纹理距离 (全部)", "所有纹理的细节距离缩放。", KindSelect, rawChoices("0.25", "0.5", "0.75", "1", "1.5", "2", "4"), EffectNow),
+		expertSetting("texture_distance_high_mat", "纹理距离 (高材质)", "高细节材质的纹理距离缩放。", KindSelect, rawChoices("0.0625", "0.125", "0.1875", "0.25", "0.375", "0.5", "1"), EffectNow),
+		expertSetting("texture_distance_medium_mat", "纹理距离 (中材质)", "中细节材质的纹理距离缩放。", KindSelect, rawChoices("0.125", "0.25", "0.375", "0.5", "0.75", "1", "2"), EffectNow),
+		expertSetting("texture_distance_low_mat", "纹理距离 (低材质)", "低细节材质的纹理距离缩放。", KindSelect, rawChoices("0.25", "0.5", "0.75", "1", "1.5", "2", "4"), EffectNow),
+		expertSetting("texture_distance_buildings", "纹理距离 (建筑)", "建筑纹理的细节距离缩放。", KindSelect, rawChoices("0.25", "0.5", "0.75", "1", "1.5", "2", "4"), EffectNow),
+		expertSetting("texture_distance_objects", "纹理距离 (物体)", "物体纹理的细节距离缩放。", KindSelect, rawChoices("0.25", "0.5", "0.75", "1", "1.5", "2", "4"), EffectNow),
+		expertSetting("texture_distance_hd_models", "纹理距离 (高清)", "高精度模型的纹理细节距离缩放。", KindSelect, rawChoices("0.25", "0.5", "0.75", "1", "1.5", "2", "4"), EffectNow),
+		expertSetting("texture_distance_lone_hd", "纹理距离 (独立高清)", "无父级高精度模型的纹理细节距离缩放。", KindSelect, rawChoices("0.25", "0.5", "0.75", "1", "1.5", "2", "4"), EffectNow),
+		expertSetting("texture_distance_distant", "纹理距离 (远景)", "远景模型的纹理细节距离缩放。", KindSelect, rawChoices("0.5", "1", "1.5", "2", "3", "4", "8"), EffectNow),
+		expertSetting("texture_distance_far_1", "纹理距离 (超远 1)", "超远景模型 1 级纹理细节距离缩放。", KindSelect, rawChoices("1", "2", "3", "4", "6", "8", "16"), EffectNow),
+		expertSetting("texture_distance_far_2", "纹理距离 (超远 2)", "超远景模型 2 级纹理细节距离缩放。", KindSelect, rawChoices("2", "4", "6", "8", "12", "16", "32"), EffectNow),
+		expertSetting("texture_distance_far_3", "纹理距离 (超远 3)", "超远景模型 3 级纹理细节距离缩放。", KindSelect, rawChoices("4", "8", "12", "16", "24", "32", "64"), EffectNow),
+		expertSetting("texture_distance_far_4", "纹理距离 (超远 4)", "超远景模型 4 级纹理细节距离缩放。", KindSelect, rawChoices("8", "16", "24", "32", "48", "64", "128"), EffectNow),
+		expertSetting("small_cull_threshold", "小物体剔除阈值", "小于此尺寸的小物体将不会被绘制。", KindSelect, rawChoices("0", "0.5", "1", "2", "4"), EffectNow),
+		expertSetting("texture_upgrades_a_frame", "每帧纹理升级数", "流式加载器每帧最多执行的纹理细节升级次数。", KindSelect, rawChoices("1", "2", "5", "10", "20", "40"), EffectNow),
+		expertSetting("texture_streaming_quality", "纹理流式加载", "纹理流式加载品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("lens_flares_screen_res_div_exponent", "镜头光晕分辨率", "镜头光晕分辨率，按屏幕的 2 的幂次缩放。", KindSelect, rawChoices("0", "1", "2", "3", "4"), EffectNow),
+		expertSetting("people_texture_limit", "行人纹理上限", "行人最高纹理品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("people_props_texture_limit", "行人配饰纹理", "行人配饰最高纹理品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("pom_quality", "视差遮蔽品质", "视差遮蔽贴图品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("rt_directional_shadows", "光追太阳阴影", "太阳光线追踪阴影。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("rt_local_shadows", "光追局部阴影", "局部光源的光线追踪阴影。", KindSegmented, qualityChoices, EffectStart),
+		expertSetting("rt_lod_light_shadows", "光追远景灯光", "远景灯光的光线追踪阴影。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("rt_dynamic_shadows", "光追动态阴影", "移动物体的光线追踪阴影。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("shadow_alpha_shadow_quality", "半透明阴影品质", "半透明表面的阴影品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("shadow_alpha_tinted_shadows", "半透明染色阴影", "半透明表面的染色阴影。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("shadow_grass_shadows", "草地阴影", "草地阴影品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("shadow_long_shadows", "长阴影", "长距离阴影。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("shadow_particle_shadows", "粒子阴影", "粒子阴影。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("shadow_soft_shadows", "软阴影", "柔和阴影。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("sharpen_intensity", "锐化强度 (高级)", "高级设置中的第二锐化强度，未发现读取方。", KindSelect, rawChoices("0", "0.25", "0.5", "0.75", "1", "1.25", "1.5", "2"), EffectNow),
+		expertSetting("ssro_sample_count", "屏幕空间采样", "屏幕空间反射与遮蔽的采样数。", KindSegmented, rawChoices("1", "2", "4", "8"), EffectNow),
+		expertSetting("transfer_queues_enabled", "传输队列", "允许游戏使用传输队列。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("tree_quality", "树木品质", "树木品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("tree_tessellation_enabled", "树木曲面细分", "树木曲面细分。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("imposter_quality", "远景替代体品质", "远景平面替代体（Imposter）的品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("vehicle_lod_bias", "载具细节偏移", "载具细节偏移。", KindSelect, rawChoices("-1", "-0.5", "0", "0.5", "1"), EffectNow),
+		expertSetting("vehicle_texture_limit", "载具纹理上限", "载具最高纹理品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("vehicle_hd_count", "高精度载具数", "同时保持高精度模型的载具数量。", KindSelect, rawChoices("0", "1", "2", "3", "4", "6", "8"), EffectNow),
+		expertSetting("volumetrics_lighting_quality", "体积光照品质", "体积效果光照品质。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("volumetrics_raymarch_resolution_unclamped", "体积全分辨率", "以未限制分辨率执行体积光线步进。", KindSwitch, offOnChoices(), EffectReset),
+		expertSetting("water_lighting_quality", "水面光照品质", "水面光照品质。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("water_reflection_res_x", "水面反射宽度", "水面反射宽度。", KindSegmented, rawChoices("256", "512", "1024", "2048"), EffectNow),
+		expertSetting("water_reflection_res_y", "水面反射高度", "水面反射高度。", KindSegmented, rawChoices("128", "256", "512", "1024"), EffectNow),
+		expertSetting("water_reflection_ssr", "水面屏幕反射", "水面屏幕空间反射。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("water_simulation_quality", "水体模拟品质", "水体模拟品质。", KindSegmented, qualityChoices, EffectReset),
+		expertSetting("water_surface_wave_sim_quality", "水面波浪模拟", "水面波浪模拟品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("water_tessellation_quality", "水面曲面细分", "水面曲面细分。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("weapon_texture_limit", "武器纹理上限", "武器最高纹理品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("world_height_shadow_quality", "高度图阴影品质", "世界高度图阴影品质。", KindSegmented, rawChoices("0", "1", "2", "3"), EffectNow),
+		expertSetting("map_msaa", "地图抗锯齿", "地图多重采样抗锯齿。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("vrs_enabled", "可变速率着色", "可变速率着色（VRS）。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("timecycle_quality", "昼夜效果品质", "昼夜时间循环效果品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("texture_level_bias", "纹理层级偏移", "手动添加的纹理层级偏移（小于 0 更锐利，大于 0 更模糊）。", KindSelect, rawChoices("-2", "-1", "-0.5", "0", "0.5", "1"), EffectNow),
 
 		// ---- controls.ini common keys (controls page placeholder this round) ----
 		{Key: "profile", File: KindControls, FileLabel: controlsFile, Label: "控制方案",

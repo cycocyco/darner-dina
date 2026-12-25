@@ -162,6 +162,11 @@ type App struct {
 	graphicsSearch *mgo.Signal[string]
 	frameGenSearch *mgo.Signal[string]
 
+	// Expert settings groups start collapsed; expanded only on click or when
+	// a search matches one of their rows.
+	graphicsExpertOpen *mgo.Signal[bool]
+	frameGenExpertOpen *mgo.Signal[bool]
+
 	// Tools & logs page state.
 	toolRunning      string
 	toolCancel       context.CancelFunc
@@ -317,6 +322,8 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		profileDialogErr:      mgo.NewSignal(""),
 		graphicsSearch:        mgo.NewSignal(""),
 		frameGenSearch:        mgo.NewSignal(""),
+		graphicsExpertOpen:    mgo.NewSignal(false),
+		frameGenExpertOpen:    mgo.NewSignal(false),
 		toolLogRev:            mgo.NewSignal(0),
 		clearConfirmOpen:      mgo.NewSignal(false),
 		saveImportConfirmOpen: mgo.NewSignal(false),

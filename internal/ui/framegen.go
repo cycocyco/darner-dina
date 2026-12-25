@@ -25,10 +25,12 @@ func frameGenSettingGroups() []settingsGroup {
 	seen := map[string]bool{}
 	frameGen := takePageGroup(core.PageFrameGen, core.GroupFrameGen, seen)
 	ray := takePageGroup(core.PageFrameGen, core.GroupRay, seen)
+	expert := takeExpertSettings([]string{core.PageFrameGen}, false, seen)
 	rest := takeRemaining([]string{core.PageFrameGen}, seen)
 	return nonEmptyGroups([]settingsGroup{
 		{Title: "帧生成", Items: frameGen},
 		{Title: "光线与模型", Items: ray},
+		{Title: "专家设置", Hint: expertGroupHint, Items: expert, Key: "framegen", Collapsible: true},
 		{Title: "其他", Items: rest},
 	})
 }

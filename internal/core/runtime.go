@@ -158,15 +158,20 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 
 	// The FULL package carries these folders beside darner.exe, while
 	// `darner get-dlss` / `darner get-fsr` download into Home. Detect both
-	// layouts; downloads keep targeting Home.
-	nvidiaPath, nvidiaInstalled := findRuntimeDir(
+	// layouts plus Darner's separated dlss\ + streamline\ layout; downloads
+	// keep targeting Home.
+	nvidiaLookup := lookupRuntimeDir(
 		exeDir, home, nvidiaRuntimeDLLs, "nvidia-sdk", "Streamline", "bin", "x64",
 	)
+	nvidiaPath, nvidiaInstalled := nvidiaLookup.path, nvidiaLookup.installed
 	nvidiaNote := "NVIDIA 官方文件（Streamline + DLSS / 帧生成 / 光线重建），从 NVIDIA-RTX/Streamline GitHub 发布下载并校验 SHA-256；启动器不打包。"
 	if home == "" && exeDir == "" {
 		nvidiaNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），无法检测或下载。"
 	} else if home == "" {
-		nvidiaNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），只能检测 darner.exe 旁的 nvidia-sdk，无法下载。"
+		nvidiaNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），只能检测 darner.exe 旁的 nvidia-sdk 与 dlss\\ + streamline\\ 布局，无法下载。"
+	}
+	if !nvidiaInstalled && nvidiaLookup.partial && len(nvidiaLookup.missing) > 0 {
+		nvidiaNote += " 缺少：" + strings.Join(nvidiaLookup.missing, "、") + "（检测 nvidia-sdk\\Streamline\\bin\\x64 与 darner.exe 旁 dlss\\ + streamline\\ 布局）。"
 	}
 	items = append(items, RuntimeItem{
 		ID:           RuntimeNvidia,
@@ -314,34 +319,145 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 	return items
 }
 
+type runtimeCandidate struct {
+	dirs []string // one folder for a normal layout, two for dlss\ + streamline\
+	path string   // the location reported when the candidate is complete
+}
+
+type runtimeLookup struct {
+	path      string
+	installed bool
+	missing   []string // missing DLLs of the most complete partial candidate
+	partial   bool     // some candidate folder or required file exists
+}
+
+func isNvidiaLayout(rel []string) bool {
+	return len(rel) == 4 &&
+		strings.EqualFold(rel[0], "nvidia-sdk") &&
+		strings.EqualFold(rel[1], "Streamline") &&
+		strings.EqualFold(rel[2], "bin") &&
+		strings.EqualFold(rel[3], "x64")
+}
+
+// runtimeDirCandidates lists the layouts to try in order. Besides the download
+// layout under darner.exe and Home, NVIDIA's runtime also accepts Darner's
+// separated layout: Streamline DLLs in <exe>\streamline\ and DLSS models in
+// <exe>\dlss\ (either folder may hold both).
+func runtimeDirCandidates(exeDir, home string, rel []string) []runtimeCandidate {
+	var out []runtimeCandidate
+	seen := map[string]bool{}
+	add := func(path string, dirs ...string) {
+		key := ""
+		for _, d := range dirs {
+			key += normPathKey(d) + "|"
+		}
+		if key == "" || seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, runtimeCandidate{dirs: dirs, path: path})
+	}
+	for _, base := range []string{exeDir, home} {
+		if base == "" {
+			continue
+		}
+		candidate := joinPath(base, rel...)
+		add(candidate, candidate)
+	}
+	if isNvidiaLayout(rel) && exeDir != "" {
+		dlss := joinPath(exeDir, "dlss")
+		streamline := joinPath(exeDir, "streamline")
+		haveDLSS, haveStreamline := dirExists(dlss), dirExists(streamline)
+		if haveDLSS {
+			add(dlss, dlss)
+		}
+		if haveStreamline {
+			add(streamline, streamline)
+		}
+		if haveDLSS || haveStreamline {
+			// The separated layout has no single folder holding every DLL;
+			// report the Darner folder that contains both.
+			add(exeDir, dlss, streamline)
+		}
+	}
+	return out
+}
+
+func missingFilesInDirs(dirs []string, names []string) []string {
+	var missing []string
+	for _, name := range names {
+		found := false
+		for _, dir := range dirs {
+			if fileExists(joinPath(dir, name)) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+func candidatePartial(c runtimeCandidate, names []string) bool {
+	for _, dir := range c.dirs {
+		if dirExists(dir) {
+			return true
+		}
+		for _, name := range names {
+			if fileExists(joinPath(dir, name)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// lookupRuntimeDir looks for a runtime under darner.exe's directory and then
+// under Home, also trying the separated dlss\ + streamline\ layout for NVIDIA's
+// runtime. A layout counts only when every DLL in names is present; the
+// returned path is the actual installed location in that case. When none is
+// complete, path is the Home location (the download target), or the beside-exe
+// location when Home is unknown, and missing/partial describe the closest
+// candidate so callers can name the missing DLLs.
+func lookupRuntimeDir(exeDir, home string, names []string, rel ...string) runtimeLookup {
+	var best runtimeLookup
+	haveBest := false
+	for _, candidate := range runtimeDirCandidates(exeDir, home, rel) {
+		missing := missingFilesInDirs(candidate.dirs, names)
+		if len(missing) == 0 {
+			return runtimeLookup{path: candidate.path, installed: true}
+		}
+		partial := candidatePartial(candidate, names)
+		better := !haveBest || (partial && (!best.partial || len(missing) < len(best.missing))) ||
+			(!partial && !best.partial && len(missing) < len(best.missing))
+		if better {
+			best = runtimeLookup{missing: missing, partial: partial}
+			haveBest = true
+		}
+	}
+	fallback := ""
+	if home != "" {
+		fallback = joinPath(home, rel...)
+	} else if exeDir != "" {
+		fallback = joinPath(exeDir, rel...)
+	}
+	if haveBest && best.partial {
+		best.path = fallback
+		return best
+	}
+	return runtimeLookup{path: fallback}
+}
+
 // findRuntimeDir looks for a runtime folder under darner.exe's directory and
 // then under Home. A layout counts only when every DLL in names is present; the
 // returned path is the actual installed location in that case. When neither is
 // complete, it returns the Home location (the download target), or the
 // beside-exe location when Home is unknown.
 func findRuntimeDir(exeDir, home string, names []string, rel ...string) (string, bool) {
-	seen := map[string]bool{}
-	for _, base := range []string{exeDir, home} {
-		if base == "" {
-			continue
-		}
-		candidate := joinPath(base, rel...)
-		key := normPathKey(candidate)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		if filesPresent(candidate, names) {
-			return candidate, true
-		}
-	}
-	if home != "" {
-		return joinPath(home, rel...), false
-	}
-	if exeDir != "" {
-		return joinPath(exeDir, rel...), false
-	}
-	return "", false
+	l := lookupRuntimeDir(exeDir, home, names, rel...)
+	return l.path, l.installed
 }
 
 func filesPresent(dir string, names []string) bool {

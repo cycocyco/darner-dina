@@ -10,10 +10,19 @@ import (
 )
 
 type settingsGroup struct {
-	Title string
-	Hint  string
-	Items []core.Setting
+	Title       string
+	Hint        string
+	Items       []core.Setting
+	Key         string // stable state key for collapsible groups
+	Collapsible bool
 }
+
+const (
+	// expertGroup matches the schema Group used for settings collected
+	// automatically from Darner's source but not verified one by one.
+	expertGroup     = "expert"
+	expertGroupHint = "以下项目自动收集自 Darner 源码，作者未逐项验证，改动风险自担。"
+)
 
 // takeSettingsByKeys returns the named schema items in the given order and
 // marks them as shown so no key is rendered twice on one page.
@@ -62,6 +71,37 @@ func takeRemaining(pages []string, seen map[string]bool) []core.Setting {
 				break
 			}
 		}
+	}
+	return out
+}
+
+// takeExpertSettings claims Group=expert items for the given pages. When
+// includeUnpaged is true, expert items with no Pages entry are also claimed
+// (the graphics page is the catch-all page for advanced settings).
+func takeExpertSettings(pages []string, includeUnpaged bool, seen map[string]bool) []core.Setting {
+	out := make([]core.Setting, 0)
+	for _, st := range core.Schema {
+		if st.Group != expertGroup || seen[st.Key] {
+			continue
+		}
+		if len(st.Pages) == 0 {
+			if !includeUnpaged {
+				continue
+			}
+		} else {
+			onPage := false
+			for _, p := range pages {
+				if st.OnPage(p) {
+					onPage = true
+					break
+				}
+			}
+			if !onPage {
+				continue
+			}
+		}
+		seen[st.Key] = true
+		out = append(out, st)
 	}
 	return out
 }
@@ -152,7 +192,11 @@ func (a *App) filteredSettingCards(query *mgo.Signal[string], groups []settingsG
 					hint = countHint
 				}
 			}
-			a.settingCard(g.Title, hint, items)
+			if g.Collapsible {
+				a.collapsibleSettingCard(g, items, hint, trimmed != "")
+			} else {
+				a.settingCard(g.Title, hint, items)
+			}
 		}
 		if !matchedAny && trimmed != "" {
 			card("", "", func() {
@@ -164,5 +208,93 @@ func (a *App) filteredSettingCards(query *mgo.Signal[string], groups []settingsG
 				})
 			})
 		}
+	})
+}
+
+// expertOpenSignal returns the expanded state for a page's expert group.
+func (a *App) expertOpenSignal(key string) *mgo.Signal[bool] {
+	if key == "framegen" {
+		return a.frameGenExpertOpen
+	}
+	return a.graphicsExpertOpen
+}
+
+// collapsibleSettingCard renders the expert group header always, but builds
+// the (potentially 80+) setting rows only while expanded. A non-empty search
+// force-expands the group so matched rows are visible without an extra click.
+func (a *App) collapsibleSettingCard(g settingsGroup, items []core.Setting, hint string, searching bool) {
+	sig := a.expertOpenSignal(g.Key)
+	mgo.Dynamic(func() {
+		open := sig.Get()
+		expanded := open || (searching && len(items) > 0)
+		toggle := "展开"
+		if expanded {
+			toggle = "收起"
+		}
+		if searching && len(items) > 0 {
+			toggle = "已自动展开"
+		}
+		mgo.Column().
+			Style(
+				s.Width(s.Fill),
+				s.Margin(14, 0, 0, 0),
+				s.Background(colCard),
+				s.BorderWidth(1),
+				s.BorderColor(colBorder),
+				s.Radius(12),
+			).
+			Children(func() {
+				mgo.Row().
+					Label(g.Title).
+					Style(
+						s.Width(s.Fill),
+						s.Padding(11, 20, 11, 20),
+						s.Gap(8),
+						s.Align(s.Center),
+						s.Cursor(s.CursorPointer),
+						s.Hover(s.Background(colSurface)),
+					).
+					OnClick(func() {
+						if searching && len(items) > 0 {
+							return
+						}
+						sig.Set(!sig.Peek())
+					}).
+					Children(func() {
+						mgo.Text(g.Title).Style(
+							s.FontSize(13),
+							s.FontWeight(s.Semibold),
+							s.TextColor(colTextDim),
+							s.LetterSpacing(0.2),
+							s.NoShrink(true),
+						)
+						mgo.Text(fmt.Sprintf("%d 项", len(g.Items))).Style(
+							s.FontSize(12),
+							s.TextColor(colTextFaint),
+							s.NoShrink(true),
+						)
+						if hint != "" {
+							mgo.Text(hint).Style(
+								s.FontSize(12),
+								s.TextColor(colAmber),
+								s.Grow(1),
+								s.LineHeight(1.4),
+							)
+						}
+						mgo.Text(toggle).Style(
+							s.FontSize(12),
+							s.FontWeight(s.Medium),
+							s.TextColor(colTextMuted),
+							s.NoShrink(true),
+						)
+					})
+				if expanded {
+					cardRows(func() {
+						for i, st := range items {
+							a.settingRow(st, i == len(items)-1)
+						}
+					})
+				}
+			})
 	})
 }

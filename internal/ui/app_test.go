@@ -148,7 +148,10 @@ func newUIFixture(t *testing.T, opts fixtureOpts) *uiFixture {
 			t.Fatal(err)
 		}
 	}
-	f.titleDir = filepath.Join(f.local, "darner", "data", "ABCD1234")
+	// The fixture's Darner folder carries the feature folders (D3D12/dlss/fsr),
+	// so core treats it as an independent-directory install: data lives beside
+	// darner.exe rather than under %LOCALAPPDATA%\darner.
+	f.titleDir = filepath.Join(f.darnerDir, "data", "ABCD1234")
 	if err := os.MkdirAll(f.titleDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -587,6 +590,17 @@ func TestScreenshots(t *testing.T) {
 	graphics.click("画面")
 	graphics.tt.SetScale(2)
 	graphics.tt.Frame()
+	// When the schema includes Group=expert items, show the expanded expert
+	// group in the graphics screenshot (collapsed by default in the app).
+	if graphics.tt.HasText("专家设置") {
+		scrollToText(t, graphics.tt, "专家设置")
+		graphics.click("专家设置")
+		graphics.tt.Frame()
+		scrollToTextNearTop(t, graphics.tt, "专家设置")
+		if !graphics.tt.HasText("收起") {
+			t.Fatal("expert group not expanded in graphics screenshot")
+		}
+	}
 	img2 := graphics.tt.Image()
 	if got := img2.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
 		t.Fatalf("graphics 2x size = %v", got)

@@ -18,8 +18,9 @@
   - `settings.ini` 分段保真：保留注释、空行、未知键、顺序；重复键取最后一行；新键插入所属 section 末尾；`renamed_key` 旧键迁移；UTF-16 LE/BE BOM 或 UTF-8 lossy 解码；写回 UTF-8（settings/menu_style/dlss5 统一 LF、无 BOM；`controls.ini` 保留原 EOL 与 UTF-8 BOM，并处理键别名）。
   - 写前备份 `.bak`（原始字节，只留一份）+ 临时文件原子 rename + 写前 mtime/size 乐观锁（冲突返回 `ErrStampChanged`，不覆盖外部修改）。
   - `dlss5.ini` 按 Darner `neural.rs` 语义整文件重写 9 行；`menu_style.ini` 按扁平 key = value 保真写入（F1 自己写回时仍会重排并丢注释，这是 Darner 的行为）。
-- **schema 静态子集（52 项）**
+- **schema 静态子集（133 项：52 项常用 + 81 项专家）**
   - 数据模型区分文件 / section / 原始 token / 中文显示文案 / 默认值 / `DARNER_*` 环境变量覆盖 / 生效时机；覆盖画面、超分、帧生成、DLSS 5 的 9 项、`console`、`engine`、常用 advanced 与 controls 键。
+  - 专家设置：Darner `Page::Untested` 的 81 项 `settings.ini` 键（写入 `[untested]` 段，`Group=expert`）已加入 schema；每项 About 注明「Darner 作者未逐项验证，实际效果未知，请谨慎调整。」。
   - 中文文案复用 Darner `locales/zh-CN.json`（GPL-3.0-or-later）；DLSS 5 文案由 `neural.rs` 翻译。
   - 环境变量覆盖检测：`DARNER_*` 进程环境变量或 `menu_style.ini` 中的 `DARNER_*` 行会锁定对应项（`controls.ini` 按源码行为只有文件优先，环境变量只作默认值，不锁定）。
 - **环境检查与启动**
@@ -50,8 +51,9 @@
   - 侧边栏：黑白线条蜻蜓图标（`assets/icon.png`）+ `darner-dina` + 「第三方游戏外启动器」位于标题栏左侧；导航共 8 项：概览/画面/帧生成/控制/**模组**/**运行时**/工具与日志/关于；底部两个描边按钮「Darner 仓库」→ `https://git.gtahub.st/TrustNo1/Darner`、「启动器仓库」→ `https://github.com/cycocyco/darner-dina`；状态卡（就绪状态 + darner 版本 + 当前模式 + 上次启动实际模式/回退原因 + 版本提示，读不到时显示未定位/尚无记录）。
   - 首次运行引导：未定位 Darner 本体时概览页显示引导卡；原生打开对话框标题为「选择 Darner 本体（.exe）」，过滤器仍为 `*.exe`，接受带版本号文件名（如 `darner-v2026.12.24.04.exe`），错误提示不再要求改名；自动在 exe 同目录或 `DARNER_GAME_DIR` 找 `game_scarlett_master.exe`，展示 data/cache/settings 路径；Darner 本体、游戏目录、data、cache 提供手动选择并在每项旁显示绿/红状态点；选后写入 `%LOCALAPPDATA%\darner-dina\config.json`。
   - 概览页：右上「配置分享」入口打开方案库；Native/Classic 分段（写 `menu_style.ini` `engine`）、Series S/X 分段（写精确小写 `console`）、开始游戏大按钮、预编译着色器按钮、环境检查卡（含路径状态点）、显存推荐预设卡（8/12/16/24GB+，明确标注为启动器建议、非 Darner 官方预设，点击应用对应设置子集并保留 `.bak` 备份）、启动状态与版本提示卡（`LastLaunchMode` 与 `VersionNotes`）。
-  - 画面页：显示（含分辨率与无边框全屏相邻）/ 超分辨率 / DLSS 5 神经渲染 / 质量与世界 / 显示（高级）/ 其他分组，纳入 schema 中原本只在 `PageAdvanced` 的 display/quality/general/layer 项（纹理质量、行人/交通密度、绘制距离、无边框全屏、HDR、ReBAR、Reverse ReBAR、曝光、Gamma、垂直同步间隔、Supersampling、界面语言、管线缓存等）；分组按 schema 去重，所有画面与 advanced 键均只出现一次；控件接通写 `settings.ini`、`menu_style.ini` 与 `dlss5.ini`；未进过游戏时只读展示默认值、首次改动才创建 `settings.ini`；环境变量固定项显示锁定徽标并禁用；游戏运行中锁定全部编辑；支持「还原本页默认」；搜索框覆盖新增分组与全部新键。
-  - 帧生成页：采用**简版共享 schema 子集**（不是占位页），复用画面页的控件渲染器读取/写入帧生成与光线/模型相关键，并检查覆盖 `PageFrameGen` 全部 schema 键（帧生成 / 光线与模型，剩余键自动落入「其他」防遗漏）；与画面页顶部均带搜索框，按标签、说明或键名实时过滤设置项（支持多关键词，无匹配时给出提示）。
+  - 画面页：显示（含分辨率与无边框全屏相邻）/ 超分辨率 / DLSS 5 神经渲染 / 质量与世界 / 显示（高级）/ 专家设置 / 其他分组，纳入 schema 中原本只在 `PageAdvanced` 的 display/quality/general/layer 项（纹理质量、行人/交通密度、绘制距离、无边框全屏、HDR、ReBAR、Reverse ReBAR、曝光、Gamma、垂直同步间隔、Supersampling、界面语言、管线缓存等）；分组按 schema 去重，所有画面与 advanced 键均只出现一次；控件接通写 `settings.ini`、`menu_style.ini` 与 `dlss5.ini`；未进过游戏时只读展示默认值、首次改动才创建 `settings.ini`；环境变量固定项显示锁定徽标并禁用；游戏运行中锁定全部编辑；支持「还原本页默认」；搜索框覆盖新增分组与全部新键。
+    - 专家设置（`Group=expert` 的 81 项）单独收进「专家设置」折叠分组：默认收起，标题旁注明「以下项目自动收集自 Darner 源码，作者未逐项验证，改动风险自担。」与项数；点击标题展开/收起；81 项只在展开时才构建与渲染行控件（默认收起不进入布局树）；搜索命中专家项时自动展开并显示「匹配 N / 81 项」与「已自动展开」，清空搜索后恢复默认收起；专家项同样接通写 `settings.ini` 的 `[untested]` 段。
+  - 帧生成页：采用**简版共享 schema 子集**（不是占位页），复用画面页的控件渲染器读取/写入帧生成与光线/模型相关键，并检查覆盖 `PageFrameGen` 全部 schema 键（帧生成 / 光线与模型 / 专家设置，剩余键自动落入「其他」防遗漏）；与画面页顶部均带搜索框，按标签、说明或键名实时过滤设置项（支持多关键词，无匹配时给出提示）；若核心给 `PageFrameGen` 添加 `Group=expert` 项，同样以默认收起的折叠分组展示并在搜索命中时自动展开。
   - 模组页：列表（文件名/大小/目录/启用开关/遮蔽警告/ViceHook 宿主与 winmm 代理标注）、导入（原生多选对话框）、删除（确认后进回收站）、全部禁用总开关、一键打开 mods 目录；游戏运行中锁定全部模组操作。删除在非 Windows 会显示核心返回的明确错误。
   - 配置分享页（概览入口）：F1 兼容与导出范围说明卡、保存当前为方案（命名弹窗）、导入方案、方案库列表（内置预设 + 本地/导入，仅显示名称、显存与备注）、每行应用/导出/删除；应用与导入均有差异预览弹窗；页面文案保持专业克制。
   - 工具与日志页：
@@ -112,7 +114,7 @@ DARNER_WRITE_SCREENSHOTS=1 go test ./internal/ui -run TestScreenshots -count=1
 - 截图（ui.Tester 无窗口渲染，2 倍缩放 2360×1520）：
   - `build/screenshot-overview.png`
   - `build/screenshot-runtime.png`
-  - `build/screenshot-graphics.png`
+  - `build/screenshot-graphics.png`（展开「专家设置」分组状态；应用内默认收起）
   - `build/screenshot-tools.png`
   - `build/screenshot-controls.png`
   - `build/screenshot-about.png`
@@ -213,4 +215,5 @@ darner-dina/
 - 存档布局：`core.Paths` 没有多档案字段，TitleID 数据目录由 `paths.SettingsFile` 所在目录推导（`TitleDir` 实为游戏目录）；`profiles.txt` 每行 `id<TAB>colour<TAB>name`，主档案固定为 `main` 且其 saves/storage 就在 TitleID 目录下，其他档案为 `profiles/<id>/saves`、`profiles/<id>/storage`；无列表或列表无 `main` 时默认主档案。存档管理卡片与原有存档迁移卡片分开保留，互不冲突；导入入口在游戏运行中禁用并拒绝执行。
 - Windows 图标由仓库根目录的 `rsrc_windows_amd64.syso` 提供，Go 交叉编译会自动链入；更新 `assets/icon.ico` 后按构建段命令重新生成并提交。`.gitignore` 只忽略 `mygo_windows_*.syso`，不会忽略该资源文件。
 - `ui.Tester` 可无窗口验证布局、配色、交互、滚动、环境变量锁定和 IME 状态，但不能替代 Windows 下真实 DirectWrite / IMM32 / 对话框 / D3D11 表现。
-- schema 里 `PageAdvanced` 没有独立导航页：画面页用 `takeSettingsByKeys` / `takePageGroup` / `takeRemaining` 显式分组并去重（`rrb` 同时在 graphics 与 advanced，只渲染一次），新增 schema 键会自动落入对应组或「其他」，不会再被静默隐藏。
+- schema 里 `PageAdvanced` 没有独立导航页：画面页用 `takeSettingsByKeys` / `takePageGroup` / `takeExpertSettings` / `takeRemaining` 显式分组并去重（`rrb` 同时在 graphics 与 advanced，只渲染一次；`Group=expert` 统一归入折叠的「专家设置」组），新增 schema 键会自动落入对应组或「其他」，不会再被静默隐藏。
+- 专家设置折叠分组用 `settingsGroup.Collapsible` + `Key` 绑定 `App.graphicsExpertOpen` / `frameGenExpertOpen` 信号，在 `mgo.Dynamic` 内只在展开（或搜索命中强制展开）时才调用 `settingRow` 构建 81 行；搜索命中时标题显示「已自动展开」且点击标题不收起，清空搜索后回到用户之前的展开状态（默认收起）。
