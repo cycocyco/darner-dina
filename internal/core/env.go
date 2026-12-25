@@ -28,7 +28,17 @@ func (e Env) Get(key string) string {
 	if e == nil {
 		return ""
 	}
-	return e[key]
+	if v, ok := e[key]; ok {
+		return v
+	}
+	// Windows environment names are case-insensitive; a variable set as
+	// darner_home in the registry must still be seen as DARNER_HOME.
+	for k, v := range e {
+		if strings.EqualFold(k, key) {
+			return v
+		}
+	}
+	return ""
 }
 
 // Has reports whether key is present with a non-empty value, as Darner's
@@ -46,11 +56,7 @@ func unquoted(v string) string {
 // envPathValue reads an environment path the way Darner's Config::load does:
 // empty (or only quotes) is unset, surrounding spaces/quotes are trimmed.
 func envPathValue(e Env, key string) string {
-	raw, ok := e[key]
-	if !ok {
-		return ""
-	}
-	return unquoted(raw)
+	return unquoted(e.Get(key))
 }
 
 // looksWindowsPath reports whether p uses Windows path syntax even when tests

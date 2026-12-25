@@ -382,6 +382,11 @@ func (a *App) startMoveScan() {
 		a.bump()
 		return
 	}
+	if a.toolRunning != "" || a.saveBusy != "" || a.saving || a.downloadingID != "" || a.reusingID != "" {
+		a.setMessage("已有其他任务进行中，请等待完成后再整理目录。")
+		a.bump()
+		return
+	}
 	target := strings.TrimSpace(a.moveTargetDir)
 	if target == "" {
 		a.setMessage("请先选择独立目录。")
@@ -535,6 +540,11 @@ func (a *App) startMove(plan core.MovePlan) {
 	}
 	if len(plan.Items) == 0 {
 		a.setMessage("没有需要移动的项目。")
+		a.bump()
+		return
+	}
+	if a.toolRunning != "" || a.saveBusy != "" || a.saving || a.downloadingID != "" || a.reusingID != "" {
+		a.setMessage("已有其他任务进行中，请等待完成后再整理目录。")
 		a.bump()
 		return
 	}

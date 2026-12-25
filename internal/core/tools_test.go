@@ -25,6 +25,9 @@ func writeFakeDarnerTool(t *testing.T, body string) Paths {
 	}
 	gameDir := filepath.Join(dir, "Game")
 	mkdir(t, gameDir)
+	if err := os.WriteFile(filepath.Join(gameDir, GameExeName), []byte("game"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	return Paths{
 		DarnerExe: exe,
 		DarnerDir: dir,
@@ -119,7 +122,6 @@ func TestRunDarnerToolArgsAndWorkingDir(t *testing.T) {
 		argv string
 	}{
 		{name: "preload with game", tool: ToolPreload, game: gameExe, argv: "preload " + gameExe},
-		{name: "preload without game", tool: ToolPreload, game: "", argv: "preload"},
 		{name: "clear-shaders with game", tool: ToolClearShaders, game: gameExe, argv: "clear-shaders " + gameExe},
 		{name: "clear-shaders without game", tool: ToolClearShaders, game: "", argv: "clear-shaders"},
 		{name: "zip-logs", tool: ToolZipLogs, game: gameExe, argv: "zip-logs"},
@@ -211,6 +213,9 @@ func TestRunDarnerToolUsesVersionedExePath(t *testing.T) {
 	}
 	gameDir := filepath.Join(dir, "Game")
 	mkdir(t, gameDir)
+	if err := os.WriteFile(filepath.Join(gameDir, GameExeName), []byte("game"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	paths := Paths{
 		DarnerExe: exe,
 		DarnerDir: dir,

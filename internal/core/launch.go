@@ -90,6 +90,7 @@ func LaunchGameEnv(darnerExe string, extraEnv []string) (int, error) {
 		return 0, err
 	}
 	env := mergeEnv(launchEnvWithConfig(p, cfg), extraEnv)
+	env = withLaunchPathsEnv(env, p)
 	env = withSelectedModsDir(env, launchModsDir(p, cfg))
 	env = withoutPickedMarkers(env)
 	return StartProcessEnv(p.DarnerExe, LaunchArgs(p.GameExe), dirPath(p.DarnerExe), env)
@@ -116,6 +117,7 @@ func LaunchPreloadEnv(darnerExe, gameExe string, extraEnv []string) (int, error)
 		return 0, err
 	}
 	env := mergeEnv(launchEnvWithConfig(p, cfg), extraEnv)
+	env = withLaunchPathsEnv(env, p)
 	env = withSelectedModsDir(env, launchModsDir(p, cfg))
 	env = withoutPickedMarkers(env)
 	return StartProcessEnv(p.DarnerExe, PreloadArgs(p.GameExe), dirPath(p.DarnerExe), env)
@@ -228,6 +230,9 @@ func normalizeLaunchPaths(p Paths) (Paths, error) {
 	if p.GameExe == "" {
 		p.GameExe = joinPath(p.GameDir, GameExeName)
 	}
+	if !strings.EqualFold(basePath(p.GameExe), GameExeName) {
+		return p, fmt.Errorf("游戏程序必须是 %s：%s（请重新选择游戏目录）", GameExeName, p.GameExe)
+	}
 	if !fileExists(p.GameExe) {
 		return p, fmt.Errorf("游戏目录中未找到 %s：%s（请重新选择游戏目录）", GameExeName, joinPath(p.GameDir, GameExeName))
 	}
@@ -315,6 +320,7 @@ func LaunchGameWithPaths(paths Paths, extraEnv ...string) (int, error) {
 		return 0, err
 	}
 	env := mergeEnv(baseEnvForPaths(p), extraEnv)
+	env = withLaunchPathsEnv(env, p)
 	env = withSelectedModsDir(env, p.ModsDirOverride)
 	env = withoutPickedMarkers(env)
 	return StartProcessEnv(p.DarnerExe, LaunchArgs(p.GameExe), dirPath(p.DarnerExe), env)
@@ -329,6 +335,7 @@ func LaunchPreloadWithPaths(paths Paths, extraEnv ...string) (int, error) {
 		return 0, err
 	}
 	env := mergeEnv(baseEnvForPaths(p), extraEnv)
+	env = withLaunchPathsEnv(env, p)
 	env = withSelectedModsDir(env, p.ModsDirOverride)
 	env = withoutPickedMarkers(env)
 	return StartProcessEnv(p.DarnerExe, PreloadArgs(p.GameExe), dirPath(p.DarnerExe), env)
@@ -383,6 +390,35 @@ func LaunchEnv(paths Paths) []string {
 	}
 	out = append(out, HomeVar+"="+home, CacheVar+"="+cache, DataVar+"="+data)
 	return out
+}
+
+// withLaunchPathsEnv re-asserts the resolved game/home/data/cache folders
+// after an extraEnv overlay, so a stray or empty DARNER_GAME_DIR/DARNER_HOME
+// in extraEnv can never send Darner to the wrong (or an empty) folder.
+func withLaunchPathsEnv(env []string, p Paths) []string {
+	var kv []string
+	if g := strings.TrimSpace(p.GameDir); g != "" {
+		kv = append(kv, GameDirVar+"="+g)
+	}
+	if strings.TrimSpace(p.IndependentDir) != "" {
+		home := strings.TrimSpace(p.Home)
+		if home == "" {
+			home = strings.TrimSpace(p.IndependentDir)
+		}
+		cache := strings.TrimSpace(p.CacheDir)
+		if cache == "" {
+			cache = joinPath(home, CacheInHomeName)
+		}
+		data := strings.TrimSpace(p.DataDir)
+		if data == "" {
+			data = joinPath(home, "data")
+		}
+		kv = append(kv, HomeVar+"="+home, CacheVar+"="+cache, DataVar+"="+data)
+	}
+	if len(kv) == 0 {
+		return env
+	}
+	return mergeEnv(env, kv)
 }
 
 // launchModsDir returns the selected mods folder for a launch from paths or

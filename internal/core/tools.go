@@ -107,6 +107,12 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 		return fmt.Errorf("无法确定 %s 所在目录", exe)
 	}
 
+	if strings.TrimSpace(tool) == ToolPreload && !fileExists(strings.TrimSpace(paths.GameExe)) {
+		// Bare preload compiles for the default pipeline folder, not the
+		// game's; refuse like LaunchPreload does.
+		return errors.New("未定位游戏程序，无法预编译：请先选择包含 " + GameExeName + " 的游戏目录")
+	}
+
 	// One OS pipe for both streams: cmd.Stdout and cmd.Stderr are the same
 	// *os.File, so exec.Cmd hands both child handles to the same pipe and
 	// stdout/stderr stay merged in the order the process wrote them.
@@ -120,7 +126,26 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 	// this redirects DARNER_HOME/CACHE/DATA/GAME_DIR so tools (preload,
 	// clear-shaders, nv-profile, zip-logs) never fall back to the C: default
 	// home and rewrite shader-replace there.
-	cmd.Env = LaunchEnv(paths)
+	// Also pin the resolved game/data/cache folders outside independent
+	// mode, so clear-shaders/zip-logs/preload act on the same folders the
+	// launcher shows (manual overrides included) instead of folders.txt.
+	toolEnv := LaunchEnv(paths)
+	var pin []string
+	if g := strings.TrimSpace(paths.GameDir); g != "" {
+		pin = append(pin, GameDirVar+"="+g)
+	}
+	// Pin data/cache only when they diverge from the home-derived layout
+	// (manual override or explicit env) and no folder migration is pending,
+	// so folders::apply migration is never short-circuited.
+	if d := strings.TrimSpace(paths.DataDir); d != "" && !paths.MigrationPending &&
+		(paths.Home == "" || !samePath(d, joinPath(paths.Home, "data"))) {
+		pin = append(pin, DataVar+"="+d)
+	}
+	if c := strings.TrimSpace(paths.CacheDir); c != "" && !paths.CacheMovePending &&
+		(paths.Home == "" || !samePath(c, joinPath(paths.Home, CacheInHomeName))) {
+		pin = append(pin, CacheVar+"="+c)
+	}
+	cmd.Env = withoutPickedMarkers(mergeEnv(toolEnv, pin))
 	cmd.Stdout = pw
 	cmd.Stderr = pw
 	hideCommandWindow(cmd)

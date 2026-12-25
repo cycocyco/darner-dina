@@ -482,6 +482,11 @@ func (a *App) confirmSaveImport() {
 }
 
 func (a *App) startSaveImport(src, savesDir, storageDir string) {
+	if a.moveBusy || a.moveScanning || a.toolRunning != "" || a.saving {
+		a.setMessage("已有其他任务进行中，请等待完成后再导入存档。")
+		a.bump()
+		return
+	}
 	if a.running {
 		a.setMessage("游戏运行中，已锁定导入：请先退出游戏再导入存档。")
 		a.bump()

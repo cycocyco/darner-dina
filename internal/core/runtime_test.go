@@ -51,6 +51,10 @@ func sha256Hex(data []byte) string {
 
 func serveRuntimeFiles(t *testing.T, files map[string][]byte) *httptest.Server {
 	t.Helper()
+	oldClient := runtimeHTTPClient
+	runtimeHTTPClient = func() *http.Client { return &http.Client{Timeout: runtimeHTTPTimeout} }
+	t.Cleanup(func() { runtimeHTTPClient = oldClient })
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, ok := files[r.URL.Path]
 		if !ok {

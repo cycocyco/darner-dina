@@ -40,11 +40,13 @@ func Migrate(srcDir, dstDir string) (Result, error) {
 	if !info.IsDir() {
 		return res, fmt.Errorf("source saves %s is not a directory", srcDir)
 	}
-	if samePath(srcDir, dstDir) {
-		return res, fmt.Errorf("source and destination are the same folder")
+	if pathsOverlap(srcDir, dstDir) {
+		// dst inside src would copy into itself forever; src inside dst
+		// would be renamed away with the destination backup.
+		return res, fmt.Errorf("source and destination folders overlap")
 	}
 	if entries, err := os.ReadDir(dstDir); err == nil && len(entries) > 0 {
-		backup := dstDir + ".bak-" + time.Now().Format("20060102-150405")
+		backup := uniqueBackupPath(dstDir, time.Now().Format("20060102-150405"))
 		if err := os.Rename(dstDir, backup); err != nil {
 			return res, fmt.Errorf("back up destination: %w", err)
 		}
@@ -57,6 +59,9 @@ func Migrate(srcDir, dstDir string) (Result, error) {
 		rel, err := filepath.Rel(srcDir, path)
 		if err != nil {
 			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("source saves contain a symbolic link: %s", rel)
 		}
 		target := filepath.Join(dstDir, rel)
 		if d.IsDir() {

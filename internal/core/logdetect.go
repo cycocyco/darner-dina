@@ -1,6 +1,7 @@
 package core
 
 import (
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -23,7 +24,7 @@ func LastLaunchMode(paths Paths) (mode string, reason string, ok bool) {
 	if path == "" {
 		return "", "", false
 	}
-	data, err := os.ReadFile(path)
+	data, err := readLogCapped(path)
 	if err != nil {
 		return "", "", false
 	}
@@ -43,7 +44,7 @@ func companionNativeBegun(playLogPath string) bool {
 		return false
 	}
 	companion := playLogPath[:len(playLogPath)-len(".log")] + "-native.log"
-	data, err := os.ReadFile(companion)
+	data, err := readLogCapped(companion)
 	if err != nil {
 		return false
 	}
@@ -301,4 +302,15 @@ func parseLaunchModeText(text string) (mode string, reason string, ok bool) {
 		return launchModeClassic, "", true
 	}
 	return "", "", false
+}
+
+// readLogCapped reads at most 8 MiB of a log: the launch-mode lines are at
+// the start, and a runaway multi-GB log must not OOM the launcher.
+func readLogCapped(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, 8<<20))
 }

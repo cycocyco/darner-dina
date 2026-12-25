@@ -113,17 +113,23 @@ type App struct {
 	win  *mygo.Window
 	opts Options
 
-	env      core.Env
-	base     string
-	baseAuto bool // base came from the Darner folder beside darner.exe, not from tests
-	cfg      core.LauncherConfig
-	paths    core.Paths
-	ws       *core.Workspace
-	version  string
-	running  bool
-	guide    bool
-	dirty    map[string]bool
-	watchExe atomic.Value // string; read by the process monitor goroutine
+	env       core.Env
+	base      string
+	baseAuto  bool // base came from the Darner folder beside darner.exe, not from tests
+	cfg       core.LauncherConfig
+	paths     core.Paths
+	ws        *core.Workspace
+	version   string
+	running   bool
+	launching bool // a launch was just issued; guards double-clicks until the
+	// process monitor sees the game (or the guard window expires)
+	launchAt time.Time
+	// dialogErr carries a native-dialog failure from the dialog goroutine
+	// back to the main thread; dialogs must not touch UI state directly.
+	dialogErr string
+	guide     bool
+	dirty     map[string]bool
+	watchExe  atomic.Value // string; read by the process monitor goroutine
 
 	page       *mgo.Signal[int]
 	rev        *mgo.Signal[int]
@@ -840,9 +846,18 @@ func (a *App) reload() {
 	a.runtimesLoaded = false
 	ws, err := core.LoadWorkspace(a.paths, a.env)
 	if err != nil {
+		// Never keep the previous workspace: its paths may point at the
+		// old installation, and edits would silently land there.
+		a.ws = nil
 		a.setMessage("读取配置文件失败：" + err.Error())
 	} else {
 		a.ws = ws
+	}
+	// A scanned move plan is only valid for the paths it was scanned
+	// against; any reload (new exe/game/data dir) invalidates it.
+	if !a.moveBusy && !a.moveScanning {
+		a.movePlan = nil
+		a.moveScanErr = ""
 	}
 	a.version = a.cfg.DarnerVersion
 	if a.paths.DarnerExe != "" && validateDarnerExeUI(a.paths.DarnerExe) == nil && a.version == "" {
@@ -939,18 +954,26 @@ func (a *App) openURL(u string) {
 // window exists) and applies the result on the main thread. Tests have no
 // window, so injected stubs run synchronously.
 func (a *App) afterDialog(get func() (string, bool), apply func(string)) {
+	a.dialogErr = ""
 	if a.win == nil {
 		if v, ok := get(); ok {
 			apply(v)
+		} else if a.dialogErr != "" {
+			a.setMessage(a.dialogErr)
+			a.bump()
 		}
 		return
 	}
 	go func() {
 		v, ok := get()
-		if !ok {
-			return
-		}
-		a.win.Update(func() { apply(v) })
+		a.win.Update(func() {
+			if ok {
+				apply(v)
+			} else if a.dialogErr != "" {
+				a.setMessage(a.dialogErr)
+				a.bump()
+			}
+		})
 	}()
 }
 
@@ -970,7 +993,7 @@ func (a *App) pickFile(title string, filters []mygo.FileFilter) func() (string, 
 			paths, err = mygo.Dialog.Open(opts)
 		}
 		if err != nil {
-			a.setMessage("打开文件对话框失败：" + err.Error())
+			a.dialogErr = "打开文件对话框失败：" + err.Error()
 			return "", false
 		}
 		if len(paths) == 0 {
@@ -996,7 +1019,7 @@ func (a *App) pickDir(title string) func() (string, bool) {
 			paths, err = mygo.Dialog.Open(opts)
 		}
 		if err != nil {
-			a.setMessage("打开文件夹对话框失败：" + err.Error())
+			a.dialogErr = "打开文件夹对话框失败：" + err.Error()
 			return "", false
 		}
 		if len(paths) == 0 {
@@ -1023,7 +1046,7 @@ func (a *App) pickFiles(title string, filters []mygo.FileFilter, multiple bool) 
 			paths, err = mygo.Dialog.Open(opts)
 		}
 		if err != nil {
-			a.setMessage("打开文件对话框失败：" + err.Error())
+			a.dialogErr = "打开文件对话框失败：" + err.Error()
 			return nil, false
 		}
 		if len(paths) == 0 {
@@ -1050,7 +1073,7 @@ func (a *App) pickSave(title, defaultName string, filters []mygo.FileFilter) fun
 			path, err = mygo.Dialog.Save(opts)
 		}
 		if err != nil {
-			a.setMessage("打开保存对话框失败：" + err.Error())
+			a.dialogErr = "打开保存对话框失败：" + err.Error()
 			return "", false
 		}
 		if strings.TrimSpace(path) == "" {
@@ -1062,22 +1085,36 @@ func (a *App) pickSave(title, defaultName string, filters []mygo.FileFilter) fun
 
 // afterDialogMulti is afterDialog for dialogs returning several paths.
 func (a *App) afterDialogMulti(get func() ([]string, bool), apply func([]string)) {
+	a.dialogErr = ""
 	if a.win == nil {
 		if v, ok := get(); ok {
 			apply(v)
+		} else if a.dialogErr != "" {
+			a.setMessage(a.dialogErr)
+			a.bump()
 		}
 		return
 	}
 	go func() {
 		v, ok := get()
-		if !ok {
-			return
-		}
-		a.win.Update(func() { apply(v) })
+		a.win.Update(func() {
+			if ok {
+				apply(v)
+			} else if a.dialogErr != "" {
+				a.setMessage(a.dialogErr)
+				a.bump()
+			}
+		})
 	}()
 }
 
 func (a *App) chooseDarnerExe() {
+	if a.running {
+		a.setMessage("游戏运行中，已锁定路径选择。")
+		a.bump()
+		return
+	}
+	probedVersion := ""
 	get := func() (string, bool) {
 		path, ok := a.pickFile("选择 Darner 本体（.exe）", []mygo.FileFilter{
 			{Name: "Darner 本体（.exe）", Extensions: []string{"exe"}},
@@ -1087,16 +1124,22 @@ func (a *App) chooseDarnerExe() {
 			return "", false
 		}
 		if err := validateDarnerExeUI(path); err != nil {
-			a.setMessage("无法使用该文件：" + err.Error())
+			a.dialogErr = "无法使用该文件：" + err.Error()
 			return "", false
 		}
-		a.cfg.DarnerVersion = a.opts.VersionProbe(path)
-		if a.cfg.DarnerVersion == "" {
-			a.cfg.DarnerVersion = "未知"
+		probedVersion = a.opts.VersionProbe(path)
+		if probedVersion == "" {
+			probedVersion = "未知"
 		}
 		return path, true
 	}
 	a.afterDialog(get, func(path string) {
+		if a.running {
+			a.setMessage("游戏运行中，已锁定路径选择。")
+			a.bump()
+			return
+		}
+		a.cfg.DarnerVersion = probedVersion
 		a.cfg.DarnerExe = path
 		if a.cfg.GameDir == "" || !fileExists(joinPathUI(a.cfg.GameDir, core.GameExeName)) {
 			if d, _ := core.DiscoverGameDir(path, a.env); d != "" {
@@ -1112,18 +1155,28 @@ func (a *App) chooseDarnerExe() {
 }
 
 func (a *App) chooseGameDir() {
+	if a.running {
+		a.setMessage("游戏运行中，已锁定路径选择。")
+		a.bump()
+		return
+	}
 	get := func() (string, bool) {
 		path, ok := a.pickDir("选择游戏目录（含 game_scarlett_master.exe）")()
 		if !ok {
 			return "", false
 		}
 		if !fileExists(joinPathUI(path, core.GameExeName)) {
-			a.setMessage("所选目录未找到 " + core.GameExeName)
+			a.dialogErr = "所选目录未找到 " + core.GameExeName
 			return "", false
 		}
 		return path, true
 	}
 	a.afterDialog(get, func(path string) {
+		if a.running {
+			a.setMessage("游戏运行中，已锁定路径选择。")
+			a.bump()
+			return
+		}
 		a.cfg.GameDir = path
 		a.cfg.OnboardingDone = false
 		a.saveConfig()
@@ -1133,7 +1186,17 @@ func (a *App) chooseGameDir() {
 }
 
 func (a *App) chooseDataDir() {
+	if a.running {
+		a.setMessage("游戏运行中，已锁定路径选择。")
+		a.bump()
+		return
+	}
 	a.afterDialog(a.pickDir("选择 data 目录"), func(path string) {
+		if a.running {
+			a.setMessage("游戏运行中，已锁定路径选择。")
+			a.bump()
+			return
+		}
 		a.cfg.DataDir = path
 		a.saveConfig()
 		a.reload()
@@ -1142,7 +1205,17 @@ func (a *App) chooseDataDir() {
 }
 
 func (a *App) chooseCacheDir() {
+	if a.running {
+		a.setMessage("游戏运行中，已锁定路径选择。")
+		a.bump()
+		return
+	}
 	a.afterDialog(a.pickDir("选择缓存目录"), func(path string) {
+		if a.running {
+			a.setMessage("游戏运行中，已锁定路径选择。")
+			a.bump()
+			return
+		}
 		a.cfg.CacheDir = path
 		a.saveConfig()
 		a.reload()
@@ -1166,8 +1239,52 @@ func (a *App) enterMain() {
 	a.bump()
 }
 
+// launchGuardWindow is how long a just-issued launch blocks another one.
+// The process monitor polls once a second and Darner can take a while to
+// appear, so without this a double-click starts two game processes.
+const launchGuardWindow = 15 * time.Second
+
+// tryBeginLaunch records a launch attempt, reporting false when one was
+// already issued inside the guard window.
+func (a *App) tryBeginLaunch(now time.Time) bool {
+	if a.launching && now.Sub(a.launchAt) < launchGuardWindow {
+		return false
+	}
+	a.launching = true
+	a.launchAt = now
+	return true
+}
+
+// foregroundBusyTask names a background task that must finish before the
+// game starts: launching mid-move / mid-save-import / mid-runtime-replace
+// makes Darner read half-moved files.
+func (a *App) foregroundBusyTask() string {
+	switch {
+	case a.moveBusy || a.moveScanning:
+		return "独立目录整理"
+	case a.saveBusy != "" || a.saving:
+		return "存档操作"
+	case a.downloadingID != "" || a.reusingID != "":
+		return "运行时下载/复用"
+	case a.toolRunning != "":
+		return "Darner 工具"
+	}
+	return ""
+}
+
 func (a *App) onStartGame() {
 	if a.running {
+		return
+	}
+	if task := a.foregroundBusyTask(); task != "" {
+		a.setMessage(task + "进行中，请等待完成后再启动游戏。")
+		a.bump()
+		return
+	}
+	// Headless tests launch synchronously through stubs; the guard only
+	// matters with a real window, where launching is asynchronous.
+	if a.win != nil && !a.tryBeginLaunch(time.Now()) {
+		a.setMessage("游戏正在启动，请勿重复点击。")
 		return
 	}
 	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
@@ -1194,6 +1311,7 @@ func (a *App) onStartGame() {
 	okMsg += "）。"
 	if a.win == nil {
 		if _, err := a.opts.LaunchGameEnv(exe, extraEnv); err != nil {
+			a.launching = false
 			a.setMessage("启动 darner.exe 失败：" + err.Error())
 		} else {
 			a.setMessage(okMsg)
@@ -1204,6 +1322,7 @@ func (a *App) onStartGame() {
 		_, err := a.opts.LaunchGameEnv(exe, extraEnv)
 		a.win.Update(func() {
 			if err != nil {
+				a.launching = false
 				a.setMessage("启动 darner.exe 失败：" + err.Error())
 			} else {
 				a.setMessage(okMsg)
@@ -1241,6 +1360,15 @@ func (a *App) onPreload() {
 	if a.running {
 		return
 	}
+	if task := a.foregroundBusyTask(); task != "" {
+		a.setMessage(task + "进行中，请等待完成后再预编译。")
+		a.bump()
+		return
+	}
+	if a.win != nil && !a.tryBeginLaunch(time.Now()) {
+		a.setMessage("正在启动，请勿重复点击。")
+		return
+	}
 	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
 		a.setMessage("未定位 Darner 本体（.exe）。")
 		return
@@ -1252,6 +1380,7 @@ func (a *App) onPreload() {
 	}
 	if a.win == nil {
 		if _, err := a.opts.LaunchPreload(exe, game); err != nil {
+			a.launching = false
 			a.setMessage("启动预编译失败：" + err.Error())
 		} else {
 			a.setMessage("已启动预编译：darner.exe preload" + preloadSuffix(game))
@@ -1262,6 +1391,7 @@ func (a *App) onPreload() {
 		_, err := a.opts.LaunchPreload(exe, game)
 		a.win.Update(func() {
 			if err != nil {
+				a.launching = false
 				a.setMessage("启动预编译失败：" + err.Error())
 			} else {
 				a.setMessage("已启动预编译：darner.exe preload" + preloadSuffix(game))
@@ -1279,6 +1409,11 @@ func preloadSuffix(game string) string {
 
 func (a *App) onApplyPreset(id string) {
 	if a.running {
+		return
+	}
+	if a.moveBusy || a.moveScanning {
+		a.setMessage("独立目录整理进行中，已锁定设置修改。")
+		a.bump()
 		return
 	}
 	applied, skipped, err := core.ApplyPreset(a.paths, a.env, id)
@@ -1299,6 +1434,11 @@ func (a *App) onResetGraphics() {
 	if a.running {
 		return
 	}
+	if a.moveBusy || a.moveScanning {
+		a.setMessage("独立目录整理进行中，已锁定设置修改。")
+		a.bump()
+		return
+	}
 	if err := core.ResetGraphicsDefaults(a.paths, a.env); err != nil {
 		a.setMessage("还原本页默认失败：" + err.Error())
 		a.reloadWorkspaceAndRedraw()
@@ -1310,6 +1450,13 @@ func (a *App) onResetGraphics() {
 
 func (a *App) commitSetting(key, raw string) {
 	if a.running || a.ws == nil {
+		return
+	}
+	if a.moveBusy || a.moveScanning {
+		// Settings files are being relocated; a write now would land in
+		// the old location (or race the move).
+		a.setMessage("独立目录整理进行中，已锁定设置修改。")
+		a.bump()
 		return
 	}
 	if locked, _ := a.ws.Locked(key); locked {
@@ -1379,11 +1526,17 @@ func (a *App) setRunning(run bool) {
 	}
 	was := a.running
 	a.running = run
+	if run {
+		a.launching = false
+	}
 	if was && !run {
 		if ws, err := core.LoadWorkspace(a.paths, a.env); err == nil {
 			a.ws = ws
+			a.setMessage("游戏已退出，已解锁编辑并重新读取配置。")
+		} else {
+			a.ws = nil
+			a.setMessage("游戏已退出，但重新读取配置失败：" + err.Error())
 		}
-		a.setMessage("游戏已退出，已解锁编辑并重新读取配置。")
 	}
 	a.bump()
 }

@@ -158,6 +158,11 @@ func (a *App) chooseModsDir() {
 		return
 	}
 	a.afterDialog(a.pickDir("选择模组目录"), func(path string) {
+		if a.running {
+			a.setMessage(a.disabledMessage())
+			a.bump()
+			return
+		}
 		path = strings.TrimSpace(path)
 		if path == "" {
 			return
@@ -347,6 +352,11 @@ func (a *App) onImportMods() {
 		return a.pickFiles("导入模组（可多选）", filters, true)()
 	}
 	a.afterDialogMulti(get, func(files []string) {
+		if a.running {
+			a.setMessage(a.disabledMessage())
+			a.bump()
+			return
+		}
 		imported, err := core.ImportMods(a.paths, files)
 		if err != nil {
 			if len(imported) > 0 {

@@ -272,6 +272,11 @@ func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 		a.bump()
 		return
 	}
+	if a.moveBusy || a.moveScanning || a.toolRunning != "" {
+		a.setMessage("已有其他任务进行中，请等待完成后再下载运行时。")
+		a.bump()
+		return
+	}
 	if item.Installed || !item.Downloadable {
 		return
 	}
@@ -379,6 +384,11 @@ func (a *App) runRuntimeReuse(item core.RuntimeItem, srcDir string) {
 	}
 	if a.downloadingID != "" || a.reusingID != "" {
 		a.setMessage("已有运行时任务进行中，请稍候。")
+		a.bump()
+		return
+	}
+	if a.moveBusy || a.moveScanning || a.toolRunning != "" {
+		a.setMessage("已有其他任务进行中，请等待完成后再复用运行时。")
 		a.bump()
 		return
 	}

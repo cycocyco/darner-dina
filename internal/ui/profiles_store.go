@@ -116,6 +116,9 @@ func loadProfileLibrary(env core.Env, base string) ([]profileEntry, error) {
 			continue
 		}
 		path := filepath.Join(dir, de.Name())
+		if info, err := de.Info(); err != nil || info.Size() > profile.MaxImportSize {
+			continue
+		}
 		b, err := os.ReadFile(path)
 		if err != nil {
 			continue

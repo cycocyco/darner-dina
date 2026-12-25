@@ -238,6 +238,11 @@ func (a *App) startTool(tool string) {
 		a.bump()
 		return
 	}
+	if task := a.foregroundBusyTask(); task != "" {
+		a.setMessage(task + "进行中，请等待完成后再运行工具。")
+		a.bump()
+		return
+	}
 	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
 		a.setMessage("未定位 darner.exe。")
 		a.bump()
@@ -618,6 +623,9 @@ func (a *App) chooseSaveSrc() {
 		return
 	}
 	a.afterDialog(a.pickDir("选择源存档文件夹（saves）"), func(path string) {
+		if a.running || a.saving {
+			return
+		}
 		a.saveSrcDir = path
 		a.setMessage("已选择源存档文件夹：" + path)
 		a.bump()
@@ -629,6 +637,9 @@ func (a *App) chooseSaveDst() {
 		return
 	}
 	a.afterDialog(a.pickDir("选择目标存档文件夹（saves）"), func(path string) {
+		if a.running || a.saving {
+			return
+		}
 		a.saveDstDir = path
 		a.setMessage("已选择目标存档文件夹：" + path)
 		a.bump()
@@ -655,6 +666,19 @@ func (a *App) startSaveMigration() {
 	}
 	if dst == "" {
 		a.setMessage("请先选择目标存档文件夹。")
+		a.bump()
+		return
+	}
+	// Overlapping source/destination is destructive: dst inside src makes
+	// the copy walk into itself, src inside dst gets renamed away with the
+	// destination backup before anything is copied.
+	if a.moveBusy || a.moveScanning || a.toolRunning != "" || a.saveBusy != "" {
+		a.setMessage("已有其他任务进行中，请等待完成后再迁移存档。")
+		a.bump()
+		return
+	}
+	if movePathUnder(dst, src) || movePathUnder(src, dst) {
+		a.setMessage("源与目标存档文件夹不能相同或相互包含，请重新选择。")
 		a.bump()
 		return
 	}

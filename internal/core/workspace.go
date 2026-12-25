@@ -404,9 +404,23 @@ func (w *Workspace) SetValues(values map[string]string) error {
 			return fmt.Errorf("%w: %s 写入文件类型不支持", ErrUnknownSetting, key)
 		}
 	}
+	// Refuse before touching any file when a needed file is unlocated, so
+	// a multi-file batch never applies partially for that reason.
+	if len(settingsKeys) > 0 && (w.settingsFile == nil || w.settingsFile.Path == "") {
+		return errors.New("未定位 settings.ini")
+	}
+	if len(menuKeys) > 0 && (w.menuFile == nil || w.menuFile.Path == "") {
+		return errors.New("未定位 menu_style.ini")
+	}
+	if len(dlssKeys) > 0 && (w.dlss5File == nil || w.dlss5File.Path == "") {
+		return errors.New("未定位 dlss5.ini")
+	}
+	if len(controlsKeys) > 0 && (w.controlsFile == nil || w.controlsFile.Path == "") {
+		return errors.New("未定位 controls.ini")
+	}
 	// Apply settings.ini batch.
 	if len(settingsKeys) > 0 {
-		if w.settingsFile == nil {
+		if w.settingsFile == nil || w.settingsFile.Path == "" {
 			return errors.New("未定位 settings.ini")
 		}
 		for key, s := range settingsKeys {
@@ -419,7 +433,7 @@ func (w *Workspace) SetValues(values map[string]string) error {
 	}
 	// Apply menu_style.ini batch.
 	if len(menuKeys) > 0 {
-		if w.menuFile == nil {
+		if w.menuFile == nil || w.menuFile.Path == "" {
 			return errors.New("未定位 menu_style.ini")
 		}
 		for key, s := range menuKeys {
@@ -434,7 +448,7 @@ func (w *Workspace) SetValues(values map[string]string) error {
 	}
 	// Apply dlss5.ini as one canonical nine-row file, matching neural.rs.
 	if len(dlssKeys) > 0 {
-		if w.dlss5File == nil {
+		if w.dlss5File == nil || w.dlss5File.Path == "" {
 			return errors.New("未定位 dlss5.ini")
 		}
 		next := make(map[string]string, len(w.dlss))
@@ -454,7 +468,7 @@ func (w *Workspace) SetValues(values map[string]string) error {
 		w.dlss5File.Stamp = stamp
 	}
 	if len(controlsKeys) > 0 {
-		if w.controlsFile == nil {
+		if w.controlsFile == nil || w.controlsFile.Path == "" {
 			return errors.New("未定位 controls.ini")
 		}
 		for key, s := range controlsKeys {

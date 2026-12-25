@@ -534,6 +534,16 @@ func (a *App) onImportProfileClick() {
 		{Name: "所有文件", Extensions: []string{"*"}},
 	}
 	a.afterDialog(a.pickFile("导入配置方案", filters), func(path string) {
+		if a.running {
+			a.setMessage(a.disabledMessage())
+			a.bump()
+			return
+		}
+		if st, err := os.Stat(path); err == nil && st.Size() > profile.MaxImportSize {
+			a.setMessage("导入失败：" + profileErrorText(profile.ErrTooLarge))
+			a.bump()
+			return
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			a.setMessage("读取导入文件失败：" + err.Error())

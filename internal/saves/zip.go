@@ -207,7 +207,7 @@ func addTreeToZip(zw *zip.Writer, root, prefix string) (int, int64, error) {
 		if err != nil {
 			return err
 		}
-		n, copyErr := io.Copy(out, in)
+		n, copyErr := io.Copy(out, io.LimitReader(in, maxZipImportBytes+1))
 		closeErr := in.Close()
 		if copyErr != nil {
 			return copyErr
@@ -578,6 +578,9 @@ func inspectZipSource(path string) (*importPlan, error) {
 		if rel != "" {
 			key += "/" + rel
 		}
+		// Windows paths are case-insensitive: saves/A and saves/a are the
+		// same file there and must not silently overwrite each other.
+		key = strings.ToLower(key)
 		if seen[key] {
 			zr.Close()
 			return nil, fmt.Errorf("zip 包含重复条目：%q", f.Name)
@@ -622,9 +625,23 @@ func parseZipEntryName(name string) (top, rel string, isDir bool, err error) {
 	return top, rel, isDir, nil
 }
 
+// maxZipImportBytes bounds total uncompressed import size so a crafted
+// archive cannot fill the disk (zip bomb) before failing.
+const maxZipImportBytes = int64(16) << 30
+
 func stageZipEntries(entries []zipImportEntry, savesStage, storageStage string) (int, int64, int, int64, error) {
 	var savesFiles, storageFiles int
 	var savesBytes, storageBytes int64
+	var totalDeclared uint64
+	for _, e := range entries {
+		if e.isDir {
+			continue
+		}
+		totalDeclared += e.file.UncompressedSize64
+		if totalDeclared > uint64(maxZipImportBytes) {
+			return 0, 0, 0, 0, fmt.Errorf("zip 解压后总大小超过上限（%d 字节）", maxZipImportBytes)
+		}
+	}
 	for _, e := range entries {
 		base := savesStage
 		if e.top == "storage" {
@@ -665,11 +682,14 @@ func stageZipEntries(entries []zipImportEntry, savesStage, storageStage string) 
 			_ = in.Close()
 			return 0, 0, 0, 0, err
 		}
-		n, copyErr := io.Copy(out, in)
+		n, copyErr := io.Copy(out, io.LimitReader(in, maxZipImportBytes+1))
 		outErr := out.Close()
 		inErr := in.Close()
 		if copyErr != nil {
 			return 0, 0, 0, 0, fmt.Errorf("解压 zip 条目 %s 失败：%w", e.file.Name, copyErr)
+		}
+		if savesBytes+storageBytes+n > maxZipImportBytes {
+			return 0, 0, 0, 0, fmt.Errorf("zip 解压后总大小超过上限（%d 字节）", maxZipImportBytes)
 		}
 		if outErr != nil {
 			return 0, 0, 0, 0, outErr

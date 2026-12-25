@@ -128,6 +128,21 @@ func (p *Profile) Serialize() ([]byte, error) {
 			return nil, err
 		}
 	}
+	for _, kv := range p.Sections {
+		for k, v := range kv {
+			if err := validateMetaValue(k); err != nil {
+				return nil, err
+			}
+			if strings.ContainsAny(v, "\n\r") {
+				return nil, fmt.Errorf("%w: %q", ErrBadMetadata, v)
+			}
+		}
+	}
+	for k, v := range p.DLSS5 {
+		if strings.ContainsAny(k+v, "\n\r[]") {
+			return nil, fmt.Errorf("%w: %q", ErrBadMetadata, k)
+		}
+	}
 	var b strings.Builder
 	b.WriteString("[darner-settings]\nformat = darner-settings\nversion = 1\n")
 	for _, s := range OfficialSections {

@@ -370,7 +370,7 @@ func ResolvePaths(opts ResolveOptions) Paths {
 
 	// TitleID from <gameDir>/MicrosoftGame.config, with Darner's hard-coded
 	// fallback (run.rs:427-449).
-	titleDir := opts.GameDir
+	titleDir := p.GameDir
 	if titleDir == "" && p.DarnerDir != "" {
 		titleDir = p.DarnerDir
 	}
@@ -403,10 +403,7 @@ func ResolvePaths(opts ResolveOptions) Paths {
 
 	// controls.ini: six-level search order from mouse.rs:1704-1723 plus
 	// default_controls_save_path (mouse.rs:1380-1397).
-	controlsExplicit := ""
-	if v, ok := env["DARNER_CONTROLS_INI"]; ok && strings.TrimSpace(v) != "" {
-		controlsExplicit = strings.TrimSpace(v)
-	}
+	controlsExplicit := envPathValue(env, "DARNER_CONTROLS_INI")
 	cwd := opts.Cwd
 	if cwd == "" {
 		cwd = p.DarnerDir
@@ -443,7 +440,7 @@ func ResolvePaths(opts ResolveOptions) Paths {
 		p.ControlsSearch = append(p.ControlsSearch, c)
 	}
 	for _, c := range p.ControlsSearch {
-		if _, err := os.ReadFile(c); err == nil {
+		if st, err := os.Stat(c); err == nil && st.Mode().IsRegular() {
 			p.ControlsIni = c
 			p.ControlsFound = true
 			break

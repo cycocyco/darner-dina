@@ -123,7 +123,9 @@ var (
 		{Name: "bin/libxell.dll", Dest: "libxell.dll"},
 	}
 
-	runtimeHTTPClient = &http.Client{Timeout: runtimeHTTPTimeout}
+	// runtimeHTTPClient is built per download so proxy detection sees the
+	// proxy state at download time (same auto-detection as updates).
+	runtimeHTTPClient = func() *http.Client { return ProxyHTTPClient(runtimeHTTPTimeout) }
 )
 
 var (
@@ -568,7 +570,7 @@ func installZipRuntime(target, rawURL, expectedSHA string, entries []zipEntry, l
 	defer cleanup()
 
 	archive := joinPath(work, "archive.zip")
-	if _, err := downloadURLToFile(runtimeHTTPClient, rawURL, archive, limit, progress); err != nil {
+	if _, err := downloadURLToFile(runtimeHTTPClient(), rawURL, archive, limit, progress); err != nil {
 		return fmt.Errorf("下载失败：%w", err)
 	}
 	if err := verifyFileSHA256(archive, expectedSHA); err != nil {
@@ -594,7 +596,7 @@ func installFilesRuntime(target, baseURL string, files []remoteFile, progress fu
 	for i, f := range files {
 		urls[i] = strings.TrimRight(baseURL, "/") + "/" + strings.TrimLeft(f.Relative, "/")
 	}
-	total := probeContentLength(runtimeHTTPClient, urls)
+	total := probeContentLength(runtimeHTTPClient(), urls)
 	var done int64
 	for i, f := range files {
 		dest, err := safeJoin(payload, f.Name)
@@ -605,7 +607,7 @@ func installFilesRuntime(target, baseURL string, files []remoteFile, progress fu
 			return fmt.Errorf("创建下载目录失败：%w", err)
 		}
 		base := done
-		fileDone, err := downloadURLToFile(runtimeHTTPClient, urls[i], dest, f.Limit, func(fileDone, fileTotal int64) {
+		fileDone, err := downloadURLToFile(runtimeHTTPClient(), urls[i], dest, f.Limit, func(fileDone, fileTotal int64) {
 			if progress == nil {
 				return
 			}

@@ -313,6 +313,13 @@ func reuseDLSS5Runtime(paths Paths, srcDir string) error {
 }
 
 func copyReuseFile(src, dst string) (retErr error) {
+	if st, err := os.Stat(src); err != nil {
+		return err
+	} else if !st.Mode().IsRegular() {
+		return fmt.Errorf("%s 不是普通文件", src)
+	} else if st.Size() > maxZipEntryBytes {
+		return fmt.Errorf("%s 过大（%d 字节）", src, st.Size())
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -330,8 +337,11 @@ func copyReuseFile(src, dst string) (retErr error) {
 			_ = os.Remove(dst)
 		}
 	}()
-	if _, err := io.Copy(out, in); err != nil {
+	if _, err := io.Copy(out, io.LimitReader(in, maxZipEntryBytes+1)); err != nil {
 		return err
+	}
+	if st, err := out.Stat(); err == nil && st.Size() > maxZipEntryBytes {
+		return fmt.Errorf("%s 过大", src)
 	}
 	return nil
 }
