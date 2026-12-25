@@ -259,6 +259,22 @@ func envRawFor(s Setting, text string) string {
 			return ch.Raw
 		}
 	}
+	// Darner's env readers accept 0/1 and off/on (or true/false) words for
+	// switches; map those to the setting's canonical off/on token.
+	switch strings.ToLower(t) {
+	case "0", "false", "no":
+		for _, ch := range s.Choices {
+			if equalFoldASCII(ch.Raw, "off") {
+				return ch.Raw
+			}
+		}
+	case "1", "true", "yes":
+		for _, ch := range s.Choices {
+			if equalFoldASCII(ch.Raw, "on") {
+				return ch.Raw
+			}
+		}
+	}
 	switch s.Key {
 	case "upscaler":
 		switch t {

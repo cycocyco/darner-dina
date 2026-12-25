@@ -86,6 +86,18 @@ func expertSetting(key, label, about string, kind SettingKind, choices []Choice,
 	}
 }
 
+// pictureSetting builds one of the native settings.rs Page::Picture options
+// written to settings.ini's [picture] section. Native keeps these in
+// settings.ini; classic keeps some of the same keys in menu_style.ini STARTS.
+// The launcher writes the native form so a key is never listed twice.
+func pictureSetting(key, label, about string, kind SettingKind, choices []Choice, effect EffectTiming, group string, pages []string, env ...string) Setting {
+	return Setting{
+		Key: key, File: KindSettings, FileLabel: SettingsFileName, Section: "picture",
+		Label: label, About: about, Kind: kind, Choices: choices, Default: "default",
+		EnvVars: env, Effect: effect, Pages: pages, Group: group,
+	}
+}
+
 // densityChoices is Darner's own DENSITY_SCALE list for crowd_density and
 // traffic_density. Only these tokens are accepted; any other percentage (20%,
 // 30%, ...) is ignored by Darner and its F1 menu falls back to 100%.
@@ -216,6 +228,49 @@ func buildSchema() {
 	profileChoices := choicePairs("darner", "Darner（默认）", "classic", "经典 PC", "modern", "现代 PC", "custom", "自定义")
 	sensChoices := choicePairs("1", "1", "0.25", "0.25", "0.5", "0.5", "0.75", "0.75", "1.25", "1.25", "1.5", "1.5", "2", "2", "3", "3")
 
+	// native settings.rs Page::Picture choices (settings.ini [picture]).
+	upscalerSharpenerChoices := choicePairs("rcas", "RCAS", "cas", "CAS", "nis", "NIS")
+	neuralRenderingScaleChoices := rawChoices("100%", "75%", "50%")
+	hudPlacementChoices := choicePairs("centered", "居中", "screen edges", "屏幕边缘")
+	hudScaleChoices := rawChoices("50%", "75%", "100%", "125%", "150%")
+	firstPersonFovChoices := make([]Choice, 0, 51)
+	for i := 70; i <= 120; i++ {
+		v := strconv.Itoa(i)
+		firstPersonFovChoices = append(firstPersonFovChoices, ch(v, v+"°"))
+	}
+	mipBiasChoices := []Choice{ch("off", "关"), ch("auto", "自动（DLSS）"), ch("auto-soft", "自动柔和")}
+	for _, v := range []string{"-3", "-2.75", "-2.5", "-2.25", "-2", "-1.75", "-1.5", "-1.25", "-1", "-0.75", "-0.5", "-0.25", "0.25", "0.5", "0.75", "1"} {
+		mipBiasChoices = append(mipBiasChoices, ch(v, v))
+	}
+	shadowLiftChoices := choicePairs(
+		"off", "0%（关）", "10%", "10%", "20%", "20%", "30%", "30%",
+		"40%", "40%", "50%", "50%", "60%", "60%", "70%", "70%",
+		"80%", "80%", "90%", "90%", "100%", "100%（最大）",
+	)
+	darkeningStrengthChoices := choicePairs("custom", "分别设置", "0%", "0%", "25%", "25%", "50%", "50%", "75%", "75%", "100%", "100%")
+	fogCapChoices := choicePairs("1", "1", "0.5", "0.5", "0.6", "0.6", "0.75", "0.75", "1.5", "1.5", "2", "2", "no cap", "无")
+	lightEstimateChoices := choicePairs("0.8", "0.8", "1", "1", "0.5", "0.5", "off", "关")
+	mirrorLightChoices := choicePairs("1", "1（默认）", "off", "关", "2", "2", "4", "4")
+	neutralProbeChoices := choicePairs("off", "关", "on", "开 (0.3)")
+	leaveOutChoices := choicePairs("run", "运行", "left out", "省略")
+	weatherChoices := choicePairs("game", "游戏默认", "rain", "游戏默认 + 下雨", "varied", "多变")
+	panelScaleChoices := rawChoices("50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "120%", "125%", "130%", "140%", "150%", "200%", "250%")
+	panelSideChoices := choicePairs("left", "左", "right", "右")
+	hwRtHostChoices := choicePairs("card", "显卡")
+	hwRtPositionsChoices := choicePairs("on", "开")
+	hwRtCompactChoices := choicePairs("title", "按作品要求")
+
+	// native settings.rs Target::Ours choices (settings.ini [picture]).
+	adapterChoices := choicePairs("#1", "显卡 1", "#2", "显卡 2", "#3", "显卡 3", "#4", "显卡 4")
+	paceChoices := choicePairs("off", "关", "auto", "自动", "1", "1", "2", "2", "4", "4")
+	skipIntroChoices := choicePairs("off", "关", "on", "开", "all", "全部")
+	darkTitleChoices := choicePairs("off", "关", "on", "开", "auto", "自动")
+	pauseIdleChoices := choicePairs("off", "关", "1 min", "1 分钟", "5 min", "5 分钟")
+	screenshotFolderChoices := choicePairs("darner", "Darner 目录", "pictures", "图片\\Darner", "captures", "视频\\捕获")
+	dspGainChoices := rawChoices("100%", "150%", "200%", "300%", "400%")
+	aspectRatioChoices := rawChoices("16:9", "16:10", "21:9", "32:9", "4:3")
+	preloadWorkersChoices := choicePairs("auto", "自动", "1", "1", "2", "2", "4", "4", "6", "6", "8", "8", "12", "12", "16", "16", "24", "24", "32", "32")
+
 	const (
 		settingsFile = "settings.ini"
 		menuFile     = "menu_style.ini"
@@ -262,10 +317,19 @@ func buildSchema() {
 			About: "超分画面的锐化：FSR 使用自带 RCAS，DLSS 使用 NVIDIA Image Scaling，游戏自带超分下不启用。",
 			Kind:  KindSlider, Choices: sharpChoices, Default: "default",
 			EnvVars: []string{"DARNER_SHARPENING"}, Effect: EffectNow, Pages: []string{PageGraphics}, Group: "upscale"},
+		pictureSetting("upscaler_sharpener", "锐化滤镜",
+			"按锐化强度锐化 DLSS 画面的方式：NIS 跟随边缘，CAS（AMD 对比度自适应锐化）也会锐化细节纹理，RCAS（AMD 稳健对比度自适应锐化，即 FSR 自带的锐化）锐化时没有光晕，并会避开噪点。立即生效；未开 DLSS 时无效。",
+			KindSegmented, upscalerSharpenerChoices, EffectNow, GroupUpscale, []string{PageGraphics}, "DARNER_SHARPENER"),
+		pictureSetting("fsr4_int8", "FSR 4 INT8 模型",
+			"开启：FSR 4 使用你放在 Darner 主目录 fsr4-int8 文件夹中的 INT8 超分辨率文件（不是 AMD 官方文件，风险自负）。用于 FSR 4。重启后生效。",
+			KindSwitch, offOnChoices(), EffectStart, GroupUpscale, []string{PageGraphics}, "DARNER_FSR4_INT8"),
 		{Key: "ray_reconstruction", File: KindMenuStyle, FileLabel: menuFile, Label: "光线重建 (DLSS)",
 			About: "开启：DLSS 光线重建可清理光线追踪的反射和光照。需 NVIDIA RTX 显卡，并开启 DLSS 超分辨率和光线追踪。下次启动时生效。",
 			Kind:  KindSwitch, Choices: rrChoices, Default: "0",
 			EnvVars: []string{"DARNER_RR"}, Effect: EffectNextStart, Pages: []string{PageGraphics}, Group: "upscale"},
+		pictureSetting("rr_raw", "原始反射 (Beer RR)",
+			"开启：光线重建会获得每帧所有未经平滑的反射光线，每条光线使用各自的随机数，并获得不含错误数值的画面。会降低帧率。仅在开启光线重建时有效，且仅限原生版本。默认关闭。下次启动时生效，该次启动会多花几秒钟。",
+			KindSwitch, offOnChoices(), EffectStart, GroupUpscale, []string{PageGraphics}, "DARNER_RR_RAW"),
 
 		// ---- graphics: DLSS 5 (dlss5.ini) ----
 		{Key: "dlss5.enabled", File: KindDLSS5, FileLabel: dlssFile, Label: "启用神经渲染",
@@ -304,6 +368,12 @@ func buildSchema() {
 			About: "告诉模型画面含界面（HUD、菜单、字幕），尽量不改动这些区域；文字或图标变形、拖影时开启。默认关。",
 			Kind:  KindSwitch, Choices: dlssOnOff, Default: "Off", Effect: EffectNextStart,
 			Pages: []string{PageGraphics}, Group: "dlss5"},
+		pictureSetting("neural_rendering", "神经渲染（DLSS 5）",
+			"默认关闭。需要 DLSS 或 FSR 超分、支持该功能的显卡与驱动，以及放入 dlss 文件夹的 NVIDIA 官方 nvngx_dlssnr.dll。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDLSS5, []string{PageGraphics}),
+		pictureSetting("neural_rendering_scale", "神经渲染分辨率",
+			"设置模型分辨率。较低设置可减少 GPU 负载、降低细节；显示分辨率不变。",
+			KindSegmented, neuralRenderingScaleChoices, EffectNow, GroupDLSS5, []string{PageGraphics}),
 
 		// ---- frame generation ----
 		{Key: "frame_generation", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "帧生成",
@@ -346,6 +416,42 @@ func buildSchema() {
 			About: "作品的光照、阴影和反射。硬件使用显卡光追核心；关不构建场景结构，适合较弱显卡。下次启动生效。",
 			Kind:  KindSegmented, Choices: rtChoices, Default: "hardware",
 			EnvVars: []string{"DARNER_MENU_RT"}, Effect: EffectNextStart, Pages: []string{PageFrameGen}, Group: "ray"},
+		pictureSetting("light_estimate", "光照估算",
+			"光线追踪关闭时，为作品用光线追踪照亮的地方在没有它的情况下生成光照。越高阴影处越亮。关：无，房间和阴影更暗。",
+			KindSelect, lightEstimateChoices, EffectNow, GroupRay, []string{PageFrameGen}, "DARNER_AMBIENT"),
+		pictureSetting("neutral_probe", "中性探针光照",
+			"开：在光照估算没有光的地方使用纯灰色光，而不是偏色。光线追踪开启或光照估算关闭时无效。",
+			KindSwitch, neutralProbeChoices, EffectNow, GroupRay, []string{PageFrameGen}, "DARNER_PROBE_NEUTRAL"),
+		pictureSetting("reflection_estimate", "反射估算",
+			"开：光线追踪关闭时，反射获得其应显示内容的替代，而不是天空。可能出现奇怪的颜色：反射看起来不对时请关闭。",
+			KindSwitch, offOnChoices(), EffectNow, GroupRay, []string{PageFrameGen}, "DARNER_AMBIENT_SPECULAR"),
+		pictureSetting("fog_cap", "雾气上限",
+			"光线追踪关闭时雾和薄雾可拥有的最大光照。越低雾气越不会过亮。无：保持作品原样。",
+			KindSelect, fogCapChoices, EffectNow, GroupRay, []string{PageFrameGen}, "DARNER_AMBIENT_AIR"),
+		pictureSetting("mirror_light", "镜面光照",
+			"无光线追踪时：为镜中所见的房间提供光照（否则为黑色）。越高越亮。",
+			KindSelect, mirrorLightChoices, EffectNow, GroupRay, []string{PageFrameGen}, "DARNER_MIRROR_AMBIENT"),
+		pictureSetting("shadow_lift", "灰色阴影提亮",
+			"在界面之前提亮场景中的暗像素。0% 为关，100% 为最大提亮。仅限非 HDR 画面。立即生效，无需重启即可保存。",
+			KindSelect, shadowLiftChoices, EffectNow, GroupRay, []string{PageFrameGen}, "DARNER_SHADOW_LIFT"),
+		pictureSetting("water_light", "水体光照",
+			"开：水体获得自身深度的光照。关：水更暗更蓝，稍快一些。下次启动时生效。",
+			KindSwitch, offOnChoices(), EffectNow, GroupRay, []string{PageFrameGen}, "DARNER_WATER_LIGHT"),
+		pictureSetting("distant_rt_shadows", "远处光追阴影",
+			"开：远处物体投射光线追踪阴影。关：跳过四个远处阴影通道（远处阴影中没有暗条纹或圆圈）。下次启动时生效。",
+			KindSwitch, offOnChoices(), EffectNow, GroupRay, []string{PageFrameGen}, "DARNER_DISTANT_RT_SHADOWS"),
+		pictureSetting("leave_out", "堆碎片整理与热浪",
+			"运行：作品两者都做。省略：跳过其三角形堆碎片整理和热浪，稍快一些，与超高性能相同。下次启动时生效。",
+			KindSegmented, leaveOutChoices, EffectNow, GroupRay, []string{PageFrameGen}, "DARNER_LEAVE_OUT"),
+		pictureSetting("hw_rt_host", "光追构建（硬件）",
+			"硬件光线追踪如何构建其结构：使用显卡自己的构建器，并在其自己的内存中。本程序只有这一种方式。",
+			KindSelect, hwRtHostChoices, EffectNow, GroupRay, []string{PageFrameGen}),
+		pictureSetting("hw_rt_positions", "光追命中三角形（硬件）",
+			"开：光线命中时读取其真实三角形来计算法线，而不是虚构的。",
+			KindSelect, hwRtPositionsChoices, EffectNow, GroupRay, []string{PageFrameGen}),
+		pictureSetting("hw_rt_compact", "光追压缩（硬件）",
+			"光线追踪结构在构建后压缩以减少显存占用：按作品的要求进行。",
+			KindSelect, hwRtCompactChoices, EffectNow, GroupRay, []string{PageFrameGen}),
 
 		// ---- advanced common keys ----
 		{Key: "language", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "界面语言",
@@ -432,6 +538,101 @@ func buildSchema() {
 			About: "在窗口尺寸之上渲染再由 Darner 缩放回窗口，画面更锐利平稳，开销接近以该更大尺寸运行；需要 16:9 分辨率，上限 3840x2160。下次启动生效。",
 			Kind:  KindSelect, Choices: supersampleChoices, Default: "0",
 			EnvVars: []string{"DARNER_SUPERSAMPLING"}, Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "display"},
+		pictureSetting("hud_placement", "HUD 位置",
+			"原生超宽屏输出时的实验性雷达位置。",
+			KindSegmented, hudPlacementChoices, EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_HUD_PLACEMENT"),
+		pictureSetting("hud_scale", "HUD 缩放",
+			"锚定在左下角的实验性雷达尺寸。",
+			KindSelect, hudScaleChoices, EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_HUD_SCALE"),
+		pictureSetting("depth_of_field", "景深",
+			"关闭：比焦点更近或更远的物体不模糊。着色器会重新翻译一次。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_DEPTH_OF_FIELD"),
+		pictureSetting("first_person", "第一人称视角",
+			"以角色视角观看，步行和驾驶时均可（游戏自带但没有按键可开启）。也可按 F7 切换。仅限游戏版本 1.0.2.1。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_FIRST_PERSON"),
+		pictureSetting("first_person_fov", "第一人称视野",
+			"16:9 下的基础水平视野（整度）。缩放仍然有效。",
+			KindSelect, firstPersonFovChoices, EffectNow, GroupDisplay, []string{PageAdvanced}),
+		pictureSetting("vignette", "暗角",
+			"关闭：去掉画面的暗角。着色器会重新翻译一次。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_VIGNETTE"),
+		pictureSetting("aim_vignette", "瞄准与高速暗角",
+			"关闭：瞄准或高速移动时没有暗角。需要游戏的 1.0.2.1 可执行文件；其他版本保持原样。",
+			KindSwitch, offOnChoices(), EffectStart, GroupDisplay, []string{PageAdvanced}, "DARNER_AIM_VIGNETTE"),
+		pictureSetting("dark_edges", "屏幕边缘压暗",
+			"关闭：顶部、底部和两侧不压暗。着色器会重新翻译一次。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_DARK_EDGES"),
+		pictureSetting("heat_haze", "热浪",
+			"关闭：道路、火焰和排气口上方不再有热空气的扭曲；天空和大气保持不变。只去掉热浪（光照中的“堆碎片整理与热浪”还会跳过碎片整理）。着色器会重新翻译一次。下次启动时生效。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_HEAT_HAZE"),
+		pictureSetting("darkening_strength", "屏幕变暗强度",
+			"同时调整屏幕暗边和屏幕叠加层。100% 保持两种原始效果。选择“分别设置”可使用下面两行。重启后生效。",
+			KindSelect, darkeningStrengthChoices, EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_DARKENING_STRENGTH"),
+		pictureSetting("screen_overlay", "屏幕叠加层",
+			"关闭：画面上没有全屏纹理（针对顶部的暗带）。着色器会重新翻译一次。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_SCREEN_OVERLAY"),
+		pictureSetting("lens_flare", "镜头光晕",
+			"关闭：没有镜头光晕。需要游戏的 1.0.2.1 可执行文件；其他版本保持原样。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_LENS_FLARE"),
+		pictureSetting("weather", "天气",
+			"游戏默认 + 下雨：使用游戏自身的天气，雨天时会真正下雨。多变：天气卡住时雨、风暴和雾会回来；不跟随季节和剧情章节。需要游戏的 1.0.2.1 可执行文件。",
+			KindSegmented, weatherChoices, EffectStart, GroupDisplay, []string{PageAdvanced}, "DARNER_WEATHER"),
+		pictureSetting("mip_bias", "纹理 LOD 偏移",
+			"游戏采样器读取的纹理级别：低于 0 更锐利（闪烁也更多），高于 0 更柔和。自动（DLSS）按 NVIDIA 对渲染比例的建议，自动柔和取其一半；关闭则保留游戏自己的。对之后创建的采样器立即生效。",
+			KindSelect, mipBiasChoices, EffectStart, GroupDisplay, []string{PageAdvanced}, "DARNER_MIP_BIAS"),
+		pictureSetting("panel_scale", "面板大小",
+			"面板及其文字的大小。中面板在 100% 时占满可用高度，更小的值会缩小它。立即生效。",
+			KindSelect, panelScaleChoices, EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_PANEL_SCALE"),
+		pictureSetting("panel_side", "F9 面板位置",
+			"把 F9 性能面板放在屏幕左上角（默认）或右上角。",
+			KindSegmented, panelSideChoices, EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_HUD_SIDE"),
+
+		// ---- native settings.rs Target::Ours (PC program's own options) ----
+		pictureSetting("adapter", "GPU",
+			"在有多块显卡的电脑上由哪块显卡运行游戏。自动按通常顺序（高性能显卡优先）。列出的是自带显存 2 GB 及以上的显卡。",
+			KindSelect, adapterChoices, EffectStart, GroupDisplay, []string{PageAdvanced}, "DARNER_ADAPTER"),
+		pictureSetting("aspect_ratio", "画面比例",
+			"画面的形状：仅限 Series X 的 2560x1440（3840x2160 或 Series S 不适用）。选择显示器的比例即可铺满；其他比例会显示黑边。16:9 即 2560x1440。",
+			KindSelect, aspectRatioChoices, EffectStart, GroupDisplay, []string{PageAdvanced}, "DARNER_ASPECT"),
+		pictureSetting("stretch", "拉伸至窗口",
+			"用画面填满整个窗口，而不是加黑边保持比例。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_STRETCH"),
+		pictureSetting("pause_bars", "暂停菜单和地图两侧的黑边",
+			"宽屏上：暂停菜单和地图按 16:9 绘制，两侧显示黑边。关闭则在那里显示游戏世界。立即生效。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_PAUSE_BARS"),
+		pictureSetting("cutscene_bars", "过场动画的黑边",
+			"游戏在过场动画上下方显示的黑边。关闭则在那里显示场景；偶尔可能会看到原本被黑边遮住的东西。立即生效。",
+			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_CUTSCENE_BARS"),
+		pictureSetting("pace", "帧节奏",
+			"每帧恰好显示该数量的刷新周期，无 G-SYNC 时节奏更均匀。会限制帧率。自动：从 30 FPS 起调整。默认关闭。",
+			KindSegmented, paceChoices, EffectNow, "general", []string{PageAdvanced}, "DARNER_PACE"),
+		pictureSetting("skip_intro", "跳过片头视频",
+			"跳过只播放一次的视频（标志、片头），或包括菜单视频在内的所有视频。",
+			KindSegmented, skipIntroChoices, EffectNow, "general", []string{PageAdvanced}, "DARNER_SKIP_INTRO"),
+		pictureSetting("skip_start", "跳过开始画面",
+			"开启后，自动应答等待 A（回车）的开始画面。默认关闭。",
+			KindSwitch, offOnChoices(), EffectNow, "general", []string{PageAdvanced}, "DARNER_SKIP_START"),
+		pictureSetting("dark_title", "深色标题栏",
+			"深色窗口标题栏；“自动”跟随 Windows 主题。",
+			KindSegmented, darkTitleChoices, EffectNow, "general", []string{PageAdvanced}, "DARNER_DARK_TITLE"),
+		pictureSetting("keep_awake", "保持屏幕常亮",
+			"开启后，游戏运行时屏幕保持常亮（手柄输入不算活动）。关闭后，由电源计划决定。默认开启。",
+			KindSwitch, offOnChoices(), EffectNow, "general", []string{PageAdvanced}, "DARNER_KEEP_AWAKE"),
+		pictureSetting("pause_idle", "闲置省电",
+			"在暂停菜单、地图或 F1 中无输入达到该时长后，游戏以 5 FPS 运行；任意输入即恢复全速。默认关闭。",
+			KindSegmented, pauseIdleChoices, EffectNow, "general", []string{PageAdvanced}, "DARNER_PAUSE_IDLE_SECS"),
+		pictureSetting("record_side", "RENDER THREAD PRIORITY BOOST",
+			"让绘制与录制线程以最高优先级运行，部分电脑可提高帧率，但繁忙场景可能抢占音频线程导致爆音。默认关闭；下次启动生效。",
+			KindSwitch, offOnChoices(), EffectStart, "general", []string{PageAdvanced}, "DARNER_RECORD_SIDE"),
+		pictureSetting("screenshot_folder", "SCREENSHOT FOLDER",
+			"截图（F12 或手柄截图键）保存位置：Darner 目录的 screenshots、图片\\Darner 或视频\\捕获。立即生效；其他文件夹可通过 DARNER_SCREENSHOT_DIR 指定。",
+			KindSegmented, screenshotFolderChoices, EffectNow, "general", []string{PageAdvanced}),
+		pictureSetting("dsp_gain", "场景扬声器音量",
+			"混响及场景中扬声器（电视、电话）相对其余声音的响度。默认 1。",
+			KindSelect, dspGainChoices, EffectNow, "general", []string{PageAdvanced}, "DARNER_DSP_GAIN"),
+		pictureSetting("preload_workers", "预编译线程数",
+			"下一次着色器预加载的工作线程数。自动使用每个步骤的默认值；线程越少占用内存越少，电脑也更空闲。",
+			KindSelect, preloadWorkersChoices, EffectStart, "general", []string{PageAdvanced}, "DARNER_PRELOAD_JOBS"),
 
 		// ---- expert: Darner's Page::Untested settings ([untested] in settings.ini) ----
 		expertSetting("desired_fps", "期望帧率", "游戏在上限之外保留的目标帧率，未发现读取方。", KindSegmented, rawChoices("30", "40", "60"), EffectNow),

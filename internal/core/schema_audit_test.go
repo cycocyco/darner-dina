@@ -32,6 +32,8 @@ type rustSettingDef struct {
 	choices []string
 	page    string
 	expr    string
+	when    string
+	env     string
 }
 
 type rustStartDef struct {
@@ -217,6 +219,22 @@ func rustStrings(expr string) []string {
 
 var rustChoiceCallRe = regexp.MustCompile(`\bc\(\s*"((?:[^"\\]|\\.)*)"`)
 var rustTupleFirstRe = regexp.MustCompile(`\(\s*"((?:[^"\\]|\\.)*)"`)
+var rustWhenRe = regexp.MustCompile(`When::(Now|Reset|Start)`)
+var rustEnvSomeRe = regexp.MustCompile(`Some\("([^"]+)"\)`)
+
+func rustWhenOf(expr string) string {
+	if m := rustWhenRe.FindStringSubmatch(expr); len(m) == 2 {
+		return m[1]
+	}
+	return ""
+}
+
+func rustEnvOf(expr string) string {
+	if m := rustEnvSomeRe.FindStringSubmatch(expr); len(m) == 2 {
+		return m[1]
+	}
+	return ""
+}
 
 func resolveRustExpr(expr string, consts map[string]string, tuple bool, seen map[string]bool) []string {
 	expr = strings.TrimSpace(expr)
@@ -236,6 +254,9 @@ func resolveRustExpr(expr string, consts map[string]string, tuple bool, seen map
 			out = append(out, rustUnescape(m[1]))
 		}
 		return out
+	}
+	if strings.HasPrefix(expr, "degrees![") {
+		return regexp.MustCompile(`-?\d+(?:\.\d+)?`).FindAllString(expr, -1)
 	}
 	name := expr
 	if seen[name] {
@@ -325,7 +346,15 @@ func parseRustSettings(path string) map[string]rustSettingDef {
 		if pm := regexp.MustCompile(`\bpage\s*:\s*Page::(\w+)`).FindStringSubmatch(body); len(pm) == 2 {
 			page = pm[1]
 		}
-		out[key] = rustSettingDef{choices: resolveRustExpr(expr, consts, false, nil), page: page, expr: expr}
+		whenExpr, _ := rustFieldExpr(body, "when")
+		envExpr, _ := rustFieldExpr(body, "env")
+		out[key] = rustSettingDef{
+			choices: resolveRustExpr(expr, consts, false, nil),
+			page:    page,
+			expr:    expr,
+			when:    rustWhenOf(whenExpr),
+			env:     rustEnvOf(envExpr),
+		}
 	}
 	// untested("key", "label", "about", 0x..., Kind::..., choices_expr, When::...)
 	ure := regexp.MustCompile(`\buntested\s*\(`)
@@ -337,12 +366,48 @@ func parseRustSettings(path string) map[string]rustSettingDef {
 		}
 		body := src[start : start+end]
 		parts := splitRustTopLevel(body, ',')
-		if len(parts) < 6 {
+		if len(parts) < 7 {
 			continue
 		}
-		key := strings.Trim(strings.TrimSpace(parts[0]), `"`)
+		first := strings.TrimSpace(parts[0])
+		if !strings.HasPrefix(first, `"`) {
+			continue // the const fn untested(...) definition, not a SETTINGS entry
+		}
+		key := strings.Trim(first, `"`)
 		expr := strings.TrimSpace(parts[5])
-		out[key] = rustSettingDef{choices: resolveRustExpr(expr, consts, false, nil), page: "Untested", expr: expr}
+		out[key] = rustSettingDef{
+			choices: resolveRustExpr(expr, consts, false, nil),
+			page:    "Untested",
+			expr:    expr,
+			when:    rustWhenOf(parts[6]),
+		}
+	}
+	// ours("key", "label", "about", Ours::..., choices_expr, When::..., Some("ENV")|None)
+	ore := regexp.MustCompile(`\bours\s*\(`)
+	for _, loc := range ore.FindAllStringIndex(src, -1) {
+		start := loc[1]
+		end := rustTopLevelEnd(src[start:], ")")
+		if end == len(src)-start {
+			continue
+		}
+		body := src[start : start+end]
+		parts := splitRustTopLevel(body, ',')
+		if len(parts) < 7 {
+			continue
+		}
+		first := strings.TrimSpace(parts[0])
+		if !strings.HasPrefix(first, `"`) {
+			continue // the const fn ours(...) definition, not a SETTINGS entry
+		}
+		key := strings.Trim(first, `"`)
+		expr := strings.TrimSpace(parts[4])
+		out[key] = rustSettingDef{
+			choices: resolveRustExpr(expr, consts, false, nil),
+			page:    "Picture",
+			expr:    expr,
+			when:    rustWhenOf(parts[5]),
+			env:     rustEnvOf(parts[6]),
+		}
 	}
 	return out
 }
@@ -461,6 +526,46 @@ func unionStrings(a, b []string) []string {
 	return out
 }
 
+// nativeAddedSettings are the native settings.rs SETTINGS keys added to the
+// schema in this round: the 33 Page::Picture keys missing from the 134-item
+// audit plus the 15 Target::Ours keys the completeness check found (the 16th,
+// supersampling, was already in the schema on the menu_style side).
+var nativeAddedSettings = []string{
+	"upscaler_sharpener", "fsr4_int8", "rr_raw",
+	"neural_rendering", "neural_rendering_scale",
+	"light_estimate", "neutral_probe", "reflection_estimate", "fog_cap",
+	"mirror_light", "shadow_lift", "water_light", "distant_rt_shadows",
+	"leave_out", "hw_rt_host", "hw_rt_positions", "hw_rt_compact",
+	"hud_placement", "hud_scale", "depth_of_field", "first_person",
+	"first_person_fov", "vignette", "aim_vignette", "dark_edges",
+	"heat_haze", "darkening_strength", "screen_overlay", "lens_flare",
+	"weather", "mip_bias", "panel_scale", "panel_side",
+	"adapter", "aspect_ratio", "stretch", "pause_bars", "cutscene_bars",
+	"pace", "skip_intro", "skip_start", "dark_title", "keep_awake",
+	"pause_idle", "record_side", "screenshot_folder", "dsp_gain",
+	"preload_workers",
+}
+
+func nativeAddedSet() map[string]bool {
+	out := make(map[string]bool, len(nativeAddedSettings))
+	for _, k := range nativeAddedSettings {
+		out[k] = true
+	}
+	return out
+}
+
+func effectFromRustWhen(when string) EffectTiming {
+	switch when {
+	case "Now":
+		return EffectNow
+	case "Reset":
+		return EffectReset
+	case "Start":
+		return EffectStart
+	}
+	return ""
+}
+
 func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 	root := darnerSourceDir(t)
 	classicSettings := parseRustSettings(filepath.Join(root, "crates", "darner-game", "src", "settings.rs"))
@@ -517,6 +622,7 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 	}
 
 	seen := map[string]bool{}
+	added := nativeAddedSet()
 	audited := 0
 	for _, s := range Schema {
 		if seen[s.Key] {
@@ -559,6 +665,24 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 				}
 				if s.Default != "default" {
 					t.Errorf("%s: default = %q, want %q (Darner accepts `default` to mean the title's own)", s.Key, s.Default, "default")
+				}
+				if added[s.Key] {
+					if s.FileLabel != SettingsFileName || s.Section != "picture" {
+						t.Errorf("%s: file label=%q section=%q, want %s [picture]", s.Key, s.FileLabel, s.Section, SettingsFileName)
+					}
+					if s.Label == "" {
+						t.Errorf("%s: empty label", s.Key)
+					}
+					if wantEffect := effectFromRustWhen(ns.when); s.Effect != wantEffect {
+						t.Errorf("%s: effect = %v, want %v from native When::%s", s.Key, s.Effect, wantEffect, ns.when)
+					}
+					if ns.env == "" {
+						if len(s.EnvVars) != 0 {
+							t.Errorf("%s: env vars = %v, want none (native env: None)", s.Key, s.EnvVars)
+						}
+					} else if !sameStrings(s.EnvVars, []string{ns.env}) {
+						t.Errorf("%s: env vars = %v, want [%s]", s.Key, s.EnvVars, ns.env)
+					}
 				}
 			case "untested":
 				cs, cok := classicSettings[s.Key]
@@ -667,8 +791,8 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			t.Errorf("%s: FileLabel=%q, SettingFileLabel()=%q", s.Key, s.FileLabel, s.SettingFileLabel())
 		}
 	}
-	if audited != len(Schema) || len(Schema) != 134 {
-		t.Errorf("audited %d of %d schema items (want 134)", audited, len(Schema))
+	if audited != len(Schema) || len(Schema) != 182 {
+		t.Errorf("audited %d of %d schema items (want 182)", audited, len(Schema))
 	}
 	// Every extra.rs menu/controls row the schema claims must exist; make sure
 	// the parser resolved its choices rather than silently yielding nil.
@@ -681,9 +805,68 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 	}
 }
 
+// nativeSettingsExcluded records any native settings.rs SETTINGS key that is
+// deliberately kept out of the schema, with the reason. It is empty today:
+// every key in native SETTINGS is externally writable (settings.ini [picture]
+// or [untested]) and is covered by the schema.
+var nativeSettingsExcluded = map[string]string{}
+
+// TestNativeSettingsSchemaCompleteness guards against a key in the native
+// engine's SETTINGS table being silently left out of the schema: every
+// Setting{}, untested(...) and ours(...) key must be in Schema or registered
+// in nativeSettingsExcluded with a reason.
+func TestNativeSettingsSchemaCompleteness(t *testing.T) {
+	root := darnerSourceDir(t)
+	nativeSettings := parseRustSettings(filepath.Join(root, "native", "crates", "darner-game", "src", "settings.rs"))
+	if len(nativeSettings) == 0 {
+		t.Fatal("failed to parse native settings.rs SETTINGS")
+	}
+	// Guard against the parser silently missing one of the three SETTINGS
+	// entry forms (Setting{}, untested(...), ours(...)).
+	for _, key := range []string{"rr_raw", "desired_fps", "adapter", "supersampling"} {
+		if _, ok := nativeSettings[key]; !ok {
+			t.Errorf("parser missed native SETTINGS key %q", key)
+		}
+	}
+	if len(nativeSettings) != 159 {
+		t.Errorf("native SETTINGS keys = %d, want 159 (62 Setting + 81 untested + 16 ours); parser or source changed", len(nativeSettings))
+	}
+	schemaKeys := map[string]bool{}
+	for _, s := range Schema {
+		schemaKeys[s.Key] = true
+	}
+	keys := make([]string, 0, len(nativeSettings))
+	for k := range nativeSettings {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if reason, excluded := nativeSettingsExcluded[key]; excluded {
+			if strings.TrimSpace(reason) == "" {
+				t.Errorf("native SETTINGS key %q is excluded without a reason", key)
+			}
+			if schemaKeys[key] {
+				t.Errorf("native SETTINGS key %q is both in schema and excluded", key)
+			}
+			continue
+		}
+		if !schemaKeys[key] {
+			t.Errorf("native SETTINGS key %q is missing from schema; add it to schema_data.go or register an explicit exclusion reason in nativeSettingsExcluded", key)
+		}
+	}
+	for key, reason := range nativeSettingsExcluded {
+		if _, ok := nativeSettings[key]; !ok {
+			t.Errorf("stale exclusion %q: not a key of native SETTINGS", key)
+		}
+		if strings.TrimSpace(reason) == "" {
+			t.Errorf("exclusion %q has an empty reason", key)
+		}
+	}
+}
+
 func TestSchemaChoicesRegression(t *testing.T) {
-	if len(Schema) != 134 {
-		t.Fatalf("schema total = %d, want 134", len(Schema))
+	if len(Schema) != 182 {
+		t.Fatalf("schema total = %d, want 182", len(Schema))
 	}
 	raws := func(key string) []string {
 		t.Helper()
@@ -799,4 +982,167 @@ func TestSchemaChoicesRegression(t *testing.T) {
 	assertRaws("texture_level_bias", "-2", "-1", "-0.5", "0", "0.5", "1")
 	assertRaws("water_reflection_res_x", "256", "512", "1024", "2048")
 	assertRaws("vehicle_hd_count", "0", "1", "2", "3", "4", "6", "8")
+}
+
+func TestNativeSettingsAdditionsRegression(t *testing.T) {
+	if len(nativeAddedSettings) != 48 {
+		t.Fatalf("nativeAddedSettings = %d, want 48", len(nativeAddedSettings))
+	}
+	cases := []struct {
+		key    string
+		effect EffectTiming
+		env    string
+	}{
+		{"upscaler_sharpener", EffectNow, "DARNER_SHARPENER"},
+		{"fsr4_int8", EffectStart, "DARNER_FSR4_INT8"},
+		{"rr_raw", EffectStart, "DARNER_RR_RAW"},
+		{"neural_rendering", EffectNow, ""},
+		{"neural_rendering_scale", EffectNow, ""},
+		{"light_estimate", EffectNow, "DARNER_AMBIENT"},
+		{"neutral_probe", EffectNow, "DARNER_PROBE_NEUTRAL"},
+		{"reflection_estimate", EffectNow, "DARNER_AMBIENT_SPECULAR"},
+		{"fog_cap", EffectNow, "DARNER_AMBIENT_AIR"},
+		{"mirror_light", EffectNow, "DARNER_MIRROR_AMBIENT"},
+		{"shadow_lift", EffectNow, "DARNER_SHADOW_LIFT"},
+		{"water_light", EffectNow, "DARNER_WATER_LIGHT"},
+		{"distant_rt_shadows", EffectNow, "DARNER_DISTANT_RT_SHADOWS"},
+		{"leave_out", EffectNow, "DARNER_LEAVE_OUT"},
+		{"hw_rt_host", EffectNow, ""},
+		{"hw_rt_positions", EffectNow, ""},
+		{"hw_rt_compact", EffectNow, ""},
+		{"hud_placement", EffectNow, "DARNER_HUD_PLACEMENT"},
+		{"hud_scale", EffectNow, "DARNER_HUD_SCALE"},
+		{"depth_of_field", EffectNow, "DARNER_DEPTH_OF_FIELD"},
+		{"first_person", EffectNow, "DARNER_FIRST_PERSON"},
+		{"first_person_fov", EffectNow, ""},
+		{"vignette", EffectNow, "DARNER_VIGNETTE"},
+		{"aim_vignette", EffectStart, "DARNER_AIM_VIGNETTE"},
+		{"dark_edges", EffectNow, "DARNER_DARK_EDGES"},
+		{"heat_haze", EffectNow, "DARNER_HEAT_HAZE"},
+		{"darkening_strength", EffectNow, "DARNER_DARKENING_STRENGTH"},
+		{"screen_overlay", EffectNow, "DARNER_SCREEN_OVERLAY"},
+		{"lens_flare", EffectNow, "DARNER_LENS_FLARE"},
+		{"weather", EffectStart, "DARNER_WEATHER"},
+		{"mip_bias", EffectStart, "DARNER_MIP_BIAS"},
+		{"panel_scale", EffectNow, "DARNER_PANEL_SCALE"},
+		{"panel_side", EffectNow, "DARNER_HUD_SIDE"},
+		{"adapter", EffectStart, "DARNER_ADAPTER"},
+		{"aspect_ratio", EffectStart, "DARNER_ASPECT"},
+		{"stretch", EffectNow, "DARNER_STRETCH"},
+		{"pause_bars", EffectNow, "DARNER_PAUSE_BARS"},
+		{"cutscene_bars", EffectNow, "DARNER_CUTSCENE_BARS"},
+		{"pace", EffectNow, "DARNER_PACE"},
+		{"skip_intro", EffectNow, "DARNER_SKIP_INTRO"},
+		{"skip_start", EffectNow, "DARNER_SKIP_START"},
+		{"dark_title", EffectNow, "DARNER_DARK_TITLE"},
+		{"keep_awake", EffectNow, "DARNER_KEEP_AWAKE"},
+		{"pause_idle", EffectNow, "DARNER_PAUSE_IDLE_SECS"},
+		{"record_side", EffectStart, "DARNER_RECORD_SIDE"},
+		{"screenshot_folder", EffectNow, ""},
+		{"dsp_gain", EffectNow, "DARNER_DSP_GAIN"},
+		{"preload_workers", EffectStart, "DARNER_PRELOAD_JOBS"},
+	}
+	if len(cases) != len(nativeAddedSettings) {
+		t.Fatalf("test table has %d keys, nativeAddedSettings has %d", len(cases), len(nativeAddedSettings))
+	}
+	for _, tc := range cases {
+		s, ok := SchemaSetting(tc.key)
+		if !ok {
+			t.Errorf("missing added schema key %q", tc.key)
+			continue
+		}
+		if s.File != KindSettings || s.FileLabel != SettingsFileName || s.Section != "picture" {
+			t.Errorf("%s: file=%v label=%q section=%q, want settings.ini [picture]", tc.key, s.File, s.FileLabel, s.Section)
+		}
+		if s.Default != "default" {
+			t.Errorf("%s: default=%q, want default", tc.key, s.Default)
+		}
+		if s.Effect != tc.effect {
+			t.Errorf("%s: effect=%v, want %v", tc.key, s.Effect, tc.effect)
+		}
+		if tc.env == "" {
+			if len(s.EnvVars) != 0 {
+				t.Errorf("%s: env=%v, want none", tc.key, s.EnvVars)
+			}
+		} else if !reflect.DeepEqual(s.EnvVars, []string{tc.env}) {
+			t.Errorf("%s: env=%v, want [%s]", tc.key, s.EnvVars, tc.env)
+		}
+		if s.Label == "" || s.About == "" || s.Group == "" || len(s.Pages) == 0 || len(s.Choices) == 0 {
+			t.Errorf("%s: incomplete schema entry: label=%q about=%q group=%q pages=%v choices=%v", tc.key, s.Label, s.About, s.Group, s.Pages, s.Choices)
+		}
+	}
+
+	// Key values the user-reported Beer RR setting and the native-only rows
+	// must carry exactly.
+	raws := func(key string) []string {
+		t.Helper()
+		s, ok := SchemaSetting(key)
+		if !ok {
+			t.Fatalf("missing schema key %q", key)
+		}
+		return settingRaws(s)
+	}
+	assertRaws := func(key string, want ...string) {
+		t.Helper()
+		if got := raws(key); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s choices = %v, want %v", key, got, want)
+		}
+	}
+	assertRaws("rr_raw", "off", "on")
+	if s, _ := SchemaSetting("rr_raw"); s.Label != "原始反射 (Beer RR)" || !s.OnPage(PageGraphics) || s.Group != GroupUpscale {
+		t.Errorf("rr_raw = label %q pages %v group %q, want 原始反射 (Beer RR) on graphics/upscale", s.Label, s.Pages, s.Group)
+	}
+	if s, _ := SchemaSetting("rr_raw"); s.Kind != KindSwitch {
+		t.Errorf("rr_raw kind = %v, want switch", s.Kind)
+	}
+	assertRaws("upscaler_sharpener", "rcas", "cas", "nis")
+	assertRaws("neural_rendering", "off", "on")
+	assertRaws("neural_rendering_scale", "100%", "75%", "50%")
+	assertRaws("hud_placement", "centered", "screen edges")
+	assertRaws("hud_scale", "50%", "75%", "100%", "125%", "150%")
+	assertRaws("first_person_fov", func() []string {
+		out := make([]string, 0, 51)
+		for i := 70; i <= 120; i++ {
+			out = append(out, strconv.Itoa(i))
+		}
+		return out
+	}()...)
+	assertRaws("dark_edges", "off", "on")
+	assertRaws("weather", "game", "rain", "varied")
+	assertRaws("mip_bias", "off", "auto", "auto-soft", "-3", "-2.75", "-2.5", "-2.25", "-2", "-1.75", "-1.5", "-1.25", "-1", "-0.75", "-0.5", "-0.25", "0.25", "0.5", "0.75", "1")
+	assertRaws("shadow_lift", "off", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%")
+	assertRaws("darkening_strength", "custom", "0%", "25%", "50%", "75%", "100%")
+	assertRaws("fog_cap", "1", "0.5", "0.6", "0.75", "1.5", "2", "no cap")
+	assertRaws("mirror_light", "1", "off", "2", "4")
+	assertRaws("light_estimate", "0.8", "1", "0.5", "off")
+	assertRaws("leave_out", "run", "left out")
+	assertRaws("hw_rt_host", "card")
+	assertRaws("hw_rt_positions", "on")
+	assertRaws("hw_rt_compact", "title")
+	assertRaws("panel_scale", "50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "120%", "125%", "130%", "140%", "150%", "200%", "250%")
+	assertRaws("panel_side", "left", "right")
+	assertRaws("adapter", "#1", "#2", "#3", "#4")
+	assertRaws("skip_intro", "off", "on", "all")
+	assertRaws("dark_title", "off", "on", "auto")
+	assertRaws("screenshot_folder", "darner", "pictures", "captures")
+	assertRaws("aspect_ratio", "16:9", "16:10", "21:9", "32:9", "4:3")
+	assertRaws("preload_workers", "auto", "1", "2", "4", "6", "8", "12", "16", "24", "32")
+
+	// A DARNER_* value of 1/0 must show the off/on choice token for the new
+	// settings.ini switches.
+	if got := envRawFor(mustSetting(t, "rr_raw"), "1"); got != "on" {
+		t.Errorf("envRawFor(rr_raw, 1) = %q, want on", got)
+	}
+	if got := envRawFor(mustSetting(t, "rr_raw"), "0"); got != "off" {
+		t.Errorf("envRawFor(rr_raw, 0) = %q, want off", got)
+	}
+}
+
+func mustSetting(t *testing.T, key string) Setting {
+	t.Helper()
+	s, ok := SchemaSetting(key)
+	if !ok {
+		t.Fatalf("missing schema key %q", key)
+	}
+	return s
 }

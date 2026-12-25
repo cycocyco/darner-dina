@@ -25,7 +25,7 @@ const (
 	// LauncherVersion is the running launcher version. It must stay in
 	// sync with version in mygo.json; the MyGo build embeds the same value
 	// into App.Version().
-	LauncherVersion = "0.2.1"
+	LauncherVersion = "0.2.2"
 	// UpdateCheckTimeout bounds a whole update check: proxy detection,
 	// manifest download and parsing.
 	UpdateCheckTimeout = 8 * time.Second
