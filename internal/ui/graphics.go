@@ -13,17 +13,36 @@ func (a *App) graphicsPage() {
 		}
 		a.settingsAbsentNotice()
 		a.settingsSearchBar(a.graphicsSearch, "搜索画面设置", "搜索设置项（标签 / 说明 / 键名）…")
-		a.filteredSettingCards(a.graphicsSearch, []settingsGroup{
-			{Title: "显示", Items: core.SettingsByPageGroup(core.PageGraphics, core.GroupDisplay)},
-			{Title: "超分辨率", Items: core.SettingsByPageGroup(core.PageGraphics, core.GroupUpscale)},
-			{Title: "DLSS 5 神经渲染", Hint: "需要 nvngx_dlssnr.dll（276,162,560 字节）",
-				Items: core.SettingsByPageGroup(core.PageGraphics, core.GroupDLSS5)},
-		})
+		a.filteredSettingCards(a.graphicsSearch, graphicsSettingGroups())
 		a.pageFooter(func() {
 			reset := smallButton("还原本页默认", a.onResetGraphics)
 			if a.running {
 				reset = reset.Disabled(true)
 			}
 		})
+	})
+}
+
+func graphicsSettingGroups() []settingsGroup {
+	seen := map[string]bool{}
+	// Resolution and window/fullscreen mode stay adjacent at the top of the
+	// display card; the remaining advanced display items go to 显示（高级）.
+	display := takeSettingsByKeys(seen, "resolution", "display_mode", "frame_rate", "motion_blur")
+	upscale := takePageGroup(core.PageGraphics, core.GroupUpscale, seen)
+	dlss5 := takePageGroup(core.PageGraphics, core.GroupDLSS5, seen)
+	quality := takePageGroup(core.PageAdvanced, "quality", seen)
+	displayAdvanced := takePageGroup(core.PageAdvanced, core.GroupDisplay, seen)
+	rest := takeRemaining([]string{core.PageGraphics, core.PageAdvanced}, seen)
+	return nonEmptyGroups([]settingsGroup{
+		{Title: "显示", Hint: "分辨率与窗口模式相邻；帧率上限与动态模糊",
+			Items: display},
+		{Title: "超分辨率", Items: upscale},
+		{Title: "DLSS 5 神经渲染", Hint: "需要 nvngx_dlssnr.dll（276,162,560 字节）",
+			Items: dlss5},
+		{Title: "质量与世界", Hint: "纹理、行人/交通密度、绘制距离与渲染比例",
+			Items: quality},
+		{Title: "显示（高级）", Hint: "HDR、ReBAR、曝光、Gamma 与同步等",
+			Items: displayAdvanced},
+		{Title: "其他", Hint: "界面语言与管线缓存", Items: rest},
 	})
 }

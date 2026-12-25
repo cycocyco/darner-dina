@@ -184,6 +184,49 @@ func TestRunDarnerToolCancelBeforeStartDoesNotSpawn(t *testing.T) {
 	}
 }
 
+func TestRunDarnerToolUsesVersionedExePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix shell fake darner.exe is not runnable on Windows")
+	}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "darner-v2026.12.24.04.exe")
+	script := "#!/bin/sh\necho \"cwd=$(pwd)\"\necho \"argv=$*\"\n"
+	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gameDir := filepath.Join(dir, "Game")
+	mkdir(t, gameDir)
+	paths := Paths{
+		DarnerExe: exe,
+		DarnerDir: dir,
+		GameDir:   gameDir,
+		GameExe:   filepath.Join(gameDir, GameExeName),
+	}
+	var lines []string
+	if err := RunDarnerTool(paths, ToolPreload, func(line string) {
+		lines = append(lines, line)
+	}); err != nil {
+		t.Fatalf("RunDarnerTool with versioned exe: %v", err)
+	}
+	if len(lines) != 2 {
+		t.Fatalf("unexpected output: %v", lines)
+	}
+	gotCwd := strings.TrimPrefix(lines[0], "cwd=")
+	wantCwd := dir
+	if resolved, err := filepath.EvalSymlinks(gotCwd); err == nil {
+		gotCwd = resolved
+	}
+	if resolved, err := filepath.EvalSymlinks(wantCwd); err == nil {
+		wantCwd = resolved
+	}
+	if gotCwd != wantCwd {
+		t.Errorf("cwd = %q, want %q", gotCwd, wantCwd)
+	}
+	if got := strings.TrimPrefix(lines[1], "argv="); got != "preload "+paths.GameExe {
+		t.Errorf("argv = %q, want %q", got, "preload "+paths.GameExe)
+	}
+}
+
 func TestRunDarnerToolUnknownConfigAndMissingExe(t *testing.T) {
 	missing := Paths{DarnerExe: filepath.Join(t.TempDir(), "missing-darner.exe")}
 	for _, tool := range []string{"", "bogus", "get-dlss", "get-fsr"} {

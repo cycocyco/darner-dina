@@ -343,3 +343,54 @@ func TestPathsNotesAndTitleFallbackMarked(t *testing.T) {
 		t.Errorf("settings path = %q", p.SettingsFile)
 	}
 }
+
+func TestVersionedDarnerExeDiscovery(t *testing.T) {
+	tmp := t.TempDir()
+	local := filepath.Join(tmp, "local")
+	darnerDir := filepath.Join(tmp, "Darner")
+	exe := filepath.Join(darnerDir, "darner-v2026.12.24.04.exe")
+	mkdir(t, darnerDir)
+	writeFile(t, exe, "")
+	if err := os.Chmod(exe, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(darnerDir, GameExeName), "")
+	writeFile(t, filepath.Join(darnerDir, "mods", "sample.dll"), "mods")
+	writeFile(t, filepath.Join(darnerDir, "winmm.dll"), "proxy")
+	writeFile(t, filepath.Join(darnerDir, "xess", "libxess_fg.dll"), "x")
+	writeFile(t, filepath.Join(darnerDir, "xess", "libxell.dll"), "x")
+
+	if err := ValidateDarnerExe(exe); err != nil {
+		t.Fatalf("ValidateDarnerExe: %v", err)
+	}
+	env := Env{"LOCALAPPDATA": local}
+	paths := DiscoverPaths(env, LauncherConfig{DarnerExe: exe})
+	if paths.DarnerExe != exe || paths.DarnerDir != darnerDir {
+		t.Fatalf("DarnerExe=%q DarnerDir=%q, want %q / %q", paths.DarnerExe, paths.DarnerDir, exe, darnerDir)
+	}
+	if paths.GameDir != darnerDir || paths.GameExe != filepath.Join(darnerDir, GameExeName) {
+		t.Errorf("game discovery = %q / %q, want beside selected exe", paths.GameDir, paths.GameExe)
+	}
+
+	mods, err := ListMods(paths)
+	if err != nil {
+		t.Fatalf("ListMods: %v", err)
+	}
+	foundMod, foundProxy := false, false
+	for _, m := range mods {
+		if m.Name == "sample.dll" && m.Path == filepath.Join(darnerDir, "mods", "sample.dll") {
+			foundMod = true
+		}
+		if m.Name == "winmm.dll" && m.IsWinmmProxy && m.Path == filepath.Join(darnerDir, "winmm.dll") {
+			foundProxy = true
+		}
+	}
+	if !foundMod || !foundProxy {
+		t.Errorf("mods/proxy beside versioned exe not discovered: mod=%v proxy=%v items=%+v", foundMod, foundProxy, mods)
+	}
+
+	xess := findRuntime(t, ListRuntimes(paths), RuntimeXeSS)
+	if !xess.Installed || xess.Path != filepath.Join(darnerDir, "xess") {
+		t.Errorf("xess beside versioned exe: %+v", xess)
+	}
+}

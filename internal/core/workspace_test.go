@@ -183,6 +183,44 @@ func TestWorkspaceDoesNotPrecreateSettingsAndCreatesOnFirstChange(t *testing.T) 
 	}
 }
 
+func TestMissingSettingsFileReturnsSchemaDefaults(t *testing.T) {
+	tmp := t.TempDir()
+	darnerDir := filepath.Join(tmp, "Darner")
+	gameDir := filepath.Join(tmp, "Game")
+	mkdir(t, darnerDir)
+	mkdir(t, gameDir)
+	writeFile(t, filepath.Join(darnerDir, "darner.exe"), "")
+	writeFile(t, filepath.Join(gameDir, GameExeName), "")
+	env := Env{"LOCALAPPDATA": filepath.Join(tmp, "local")}
+	paths := DiscoverPaths(env, LauncherConfig{
+		DarnerExe: filepath.Join(darnerDir, "darner.exe"),
+		GameDir:   gameDir,
+	})
+	ws, err := LoadWorkspace(paths, env)
+	if err != nil {
+		t.Fatalf("LoadWorkspace with missing settings.ini: %v", err)
+	}
+	if ws.SettingsFileExists() {
+		t.Fatal("SettingsFileExists true for missing settings.ini")
+	}
+	if _, err := os.Stat(paths.SettingsFile); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("LoadWorkspace created settings.ini: %v", err)
+	}
+	for _, s := range Schema {
+		if s.File != KindSettings {
+			continue
+		}
+		ev, err := ws.Effective(s.Key)
+		if err != nil {
+			t.Errorf("Effective(%s) with missing settings.ini: %v", s.Key, err)
+			continue
+		}
+		if ev.FileExists || ev.Source != "default" || ev.Locked || ev.Raw != s.Default {
+			t.Errorf("Effective(%s) = %+v, want default %q from missing file", s.Key, ev, s.Default)
+		}
+	}
+}
+
 func TestWorkspaceLocksValidationAndConflict(t *testing.T) {
 	paths, env := setupWorkspaceFixture(t)
 	env["DARNER_UPSCALER"] = "fsr"

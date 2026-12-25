@@ -16,10 +16,19 @@ func (a *App) frameGenPage() {
 		}
 		a.settingsAbsentNotice()
 		a.settingsSearchBar(a.frameGenSearch, "搜索帧生成设置", "搜索设置项（标签 / 说明 / 键名）…")
-		a.filteredSettingCards(a.frameGenSearch, []settingsGroup{
-			{Title: "帧生成", Items: core.SettingsByPageGroup(core.PageFrameGen, core.GroupFrameGen)},
-			{Title: "光线与模型", Items: core.SettingsByPageGroup(core.PageFrameGen, core.GroupRay)},
-		})
+		a.filteredSettingCards(a.frameGenSearch, frameGenSettingGroups())
 		a.pageFooter(nil)
+	})
+}
+
+func frameGenSettingGroups() []settingsGroup {
+	seen := map[string]bool{}
+	frameGen := takePageGroup(core.PageFrameGen, core.GroupFrameGen, seen)
+	ray := takePageGroup(core.PageFrameGen, core.GroupRay, seen)
+	rest := takeRemaining([]string{core.PageFrameGen}, seen)
+	return nonEmptyGroups([]settingsGroup{
+		{Title: "帧生成", Items: frameGen},
+		{Title: "光线与模型", Items: ray},
+		{Title: "其他", Items: rest},
 	})
 }

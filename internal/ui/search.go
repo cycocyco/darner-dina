@@ -15,6 +15,67 @@ type settingsGroup struct {
 	Items []core.Setting
 }
 
+// takeSettingsByKeys returns the named schema items in the given order and
+// marks them as shown so no key is rendered twice on one page.
+func takeSettingsByKeys(seen map[string]bool, keys ...string) []core.Setting {
+	out := make([]core.Setting, 0, len(keys))
+	for _, key := range keys {
+		if seen[key] {
+			continue
+		}
+		st, ok := core.SchemaSetting(key)
+		if !ok {
+			continue
+		}
+		seen[key] = true
+		out = append(out, st)
+	}
+	return out
+}
+
+// takePageGroup returns a page/group's schema items in table order, skipping
+// keys already shown in another group.
+func takePageGroup(page, group string, seen map[string]bool) []core.Setting {
+	out := make([]core.Setting, 0)
+	for _, st := range core.Schema {
+		if !st.OnPage(page) || st.Group != group || seen[st.Key] {
+			continue
+		}
+		seen[st.Key] = true
+		out = append(out, st)
+	}
+	return out
+}
+
+// takeRemaining returns any page settings not yet claimed by a group, so
+// adding schema keys never silently hides them from the UI.
+func takeRemaining(pages []string, seen map[string]bool) []core.Setting {
+	out := make([]core.Setting, 0)
+	for _, st := range core.Schema {
+		if seen[st.Key] {
+			continue
+		}
+		for _, page := range pages {
+			if st.OnPage(page) {
+				seen[st.Key] = true
+				out = append(out, st)
+				break
+			}
+		}
+	}
+	return out
+}
+
+func nonEmptyGroups(groups []settingsGroup) []settingsGroup {
+	out := make([]settingsGroup, 0, len(groups))
+	for _, g := range groups {
+		if len(g.Items) > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 func settingMatches(st core.Setting, terms []string) bool {
 	if len(terms) == 0 {
 		return true

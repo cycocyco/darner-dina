@@ -23,7 +23,7 @@ func (a *App) overviewPage() {
 	a.frameContentPadding(func() {
 		lede := "选择运行模式，确认环境，然后开始游戏。"
 		if a.guide {
-			lede = "首次使用：先定位 darner.exe 与游戏目录，再确认路径。"
+			lede = "首次使用：先定位 Darner 本体（.exe）与游戏目录，再确认路径。"
 		}
 		mgo.Row().
 			Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Direction(s.Horizontal)).
@@ -92,49 +92,45 @@ func (a *App) overviewStatusCard() {
 }
 
 func (a *App) guideCard() {
-	exeOK := core.ValidateDarnerExe(a.paths.DarnerExe) == nil
-	gameOK := fileExists(a.paths.GameExe)
-	exeDesc := a.paths.DarnerExe
-	if !exeOK {
-		exeDesc = "尚未定位 darner.exe，点击右侧按钮选择"
-	}
-	gameDesc := a.paths.GameExe
-	if !gameOK {
-		gameDesc = "未找到 game_scarlett_master.exe，请手动选择游戏目录"
-	}
-	dataDesc := a.paths.DataDir
-	if dataDesc == "" {
-		dataDesc = "未定位 data 目录"
-	}
-	cacheDesc := a.paths.CacheDir
-	if cacheDesc == "" {
-		cacheDesc = "未定位缓存目录"
-	}
-	settingsDesc := a.paths.SettingsFile
-	if settingsDesc == "" {
-		settingsDesc = "未定位（取决于 data 目录与 TitleID）"
-	}
+	items := a.pathStatusItems()
+	exeOK := items[0].Located
+	gameOK := items[1].Located
 	mgo.Column().Style(s.Width(s.Fill), s.Margin(14, 0, 0, 0)).Children(func() {
-		card("首次运行引导", "选择 darner.exe 后自动发现游戏目录与 data / cache / settings 路径", func() {
+		card("首次运行引导", "选择 Darner 本体（.exe）后自动发现游戏目录与 data / cache / settings 路径", func() {
 			mgo.Column().Style(s.Padding(6, 20, 14)).Children(func() {
-				row("Darner 本体", exeDesc, "", false, func() {
-					smallButton("选择 darner.exe…", a.chooseDarnerExe)
+				row(items[0].Title, items[0].Desc, "", false, func() {
+					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						pathStatusPill(items[0].Located)
+						smallButton("选择 darner.exe…", a.chooseDarnerExe)
+					})
 				})
-				row("游戏目录", gameDesc, "", false, func() {
-					smallButton("选择游戏目录…", a.chooseGameDir)
+				row(items[1].Title, items[1].Desc, "", false, func() {
+					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						pathStatusPill(items[1].Located)
+						smallButton("选择游戏目录…", a.chooseGameDir)
+					})
 				})
-				row("数据目录", dataDesc, "", false, func() {
-					smallButton("选择 data 目录…", a.chooseDataDir)
+				row(items[2].Title, items[2].Desc, "", false, func() {
+					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						pathStatusPill(items[2].Located)
+						smallButton("选择 data 目录…", a.chooseDataDir)
+					})
 				})
-				row("缓存目录", cacheDesc, "", false, func() {
-					smallButton("选择 cache 目录…", a.chooseCacheDir)
+				row(items[3].Title, items[3].Desc, "", false, func() {
+					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						pathStatusPill(items[3].Located)
+						smallButton("选择 cache 目录…", a.chooseCacheDir)
+					})
 				})
-				row("设置文件", settingsDesc, "", true, func() {
-					if a.paths.Title.Fallback {
-						statusPill("TitleID 回退 7952987A", colAmber)
-					} else {
-						statusPill("TitleID "+a.paths.Title.ID, colGreen)
-					}
+				row(items[4].Title, items[4].Desc, "", true, func() {
+					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						pathStatusPill(items[4].Located)
+						if a.paths.Title.Fallback {
+							statusPill("TitleID 回退 7952987A", colAmber)
+						} else {
+							statusPill("TitleID "+a.paths.Title.ID, colGreen)
+						}
+					})
 				})
 				if a.paths.Title.Fallback {
 					mgo.Text("未从 MicrosoftGame.config 读到 TitleId，按 Darner 规则回退为 7952987A。").
@@ -150,7 +146,7 @@ func (a *App) guideCard() {
 						mgo.Text("路径已全部定位，可进入概览开始游戏。").
 							Style(s.FontSize(12.5), s.TextColor(colTextFaint))
 					} else {
-						mgo.Text("请先选择有效的 darner.exe 与包含 game_scarlett_master.exe 的游戏目录。").
+						mgo.Text("请先选择有效的 Darner 本体（.exe）与包含 game_scarlett_master.exe 的游戏目录。").
 							Style(s.FontSize(12.5), s.TextColor(colTextFaint))
 					}
 				})
@@ -163,6 +159,60 @@ func (a *App) guideCard() {
 			})
 		})
 	})
+}
+
+type pathStatusItem struct {
+	Title   string
+	Desc    string
+	Located bool
+}
+
+// pathStatusItems is the single source of truth for the path rows shown in
+// the onboarding guide and on the overview page.
+func (a *App) pathStatusItems() []pathStatusItem {
+	exeOK := validateDarnerExeUI(a.paths.DarnerExe) == nil
+	gameOK := fileExists(a.paths.GameExe)
+	exeDesc := a.paths.DarnerExe
+	if strings.TrimSpace(exeDesc) == "" {
+		exeDesc = "尚未定位 Darner 本体（.exe），点击右侧按钮选择"
+	} else if !exeOK {
+		exeDesc += "（无效）"
+	}
+	gameDesc := a.paths.GameExe
+	if !gameOK {
+		if strings.TrimSpace(gameDesc) == "" {
+			gameDesc = "未定位游戏目录，请手动选择"
+		} else {
+			gameDesc += "（未找到 game_scarlett_master.exe）"
+		}
+	}
+	dataDesc := a.paths.DataDir
+	if dataDesc == "" {
+		dataDesc = "未定位 data 目录"
+	}
+	cacheDesc := a.paths.CacheDir
+	if cacheDesc == "" {
+		cacheDesc = "未定位缓存目录"
+	}
+	settingsDesc := a.paths.SettingsFile
+	if settingsDesc == "" {
+		settingsDesc = "未定位（取决于 data 目录与 TitleID）"
+	}
+	return []pathStatusItem{
+		{Title: "Darner 本体", Desc: exeDesc, Located: exeOK},
+		{Title: "游戏目录", Desc: gameDesc, Located: gameOK},
+		{Title: "数据目录", Desc: dataDesc, Located: a.paths.DataDir != ""},
+		{Title: "缓存目录", Desc: cacheDesc, Located: a.paths.CacheDir != ""},
+		{Title: "设置文件", Desc: settingsDesc, Located: a.paths.SettingsFile != ""},
+	}
+}
+
+func pathStatusPill(located bool) mgo.Element {
+	label, color := "未定位", colRed
+	if located {
+		label, color = "已定位", colGreen
+	}
+	return statusPill(label, color)
 }
 
 func (a *App) heroCard() {
@@ -244,18 +294,27 @@ func (a *App) heroCard() {
 
 func (a *App) envCheckCard() {
 	checks := core.EnvCheck(a.paths, a.env)
-	card("环境检查", "启动前自动检测", func() {
+	pathItems := a.pathStatusItems()
+	var envItems []core.CheckItem
+	for _, it := range checks.Items {
+		switch it.Key {
+		case "darner", "game", "settings":
+			continue // shown above as path status rows with green/red dots
+		}
+		envItems = append(envItems, it)
+	}
+	card("环境检查", "路径定位与启动前自动检测", func() {
 		cardRows(func() {
-			for i, item := range checks.Items {
+			for _, item := range pathItems {
 				it := item
-				row(it.Title, it.Detail, "", i == len(checks.Items)-1, func() {
-					label := it.StatusText
-					if it.Key == "darner" {
-						if v := a.displayVersion(); v != "" {
-							label = v
-						}
-					}
-					statusPill(label, statusColor(it.Status))
+				rowCompact(it.Title, it.Desc, "", false, func() {
+					pathStatusPill(it.Located)
+				})
+			}
+			for i, item := range envItems {
+				it := item
+				rowCompact(it.Title, it.Detail, "", i == len(envItems)-1, func() {
+					statusPill(it.StatusText, statusColor(it.Status))
 				})
 			}
 		})

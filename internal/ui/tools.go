@@ -38,9 +38,9 @@ func toolDisplayName(tool string) string {
 
 func (a *App) toolsPage() {
 	a.frameContentPadding(func() {
-		a.pageHeader("工具与日志", "预编译着色器、清理缓存、打包日志、打开常用目录与存档迁移；破坏性操作在游戏运行中锁定。")
+		a.pageHeader("工具与日志", "预编译着色器、清理缓存、打包日志、打开常用目录、存档管理与迁移；破坏性操作在游戏运行中锁定。")
 		if a.running {
-			mgo.Text("游戏运行中：工具执行与存档迁移已锁定；打开文件夹与查看日志仍可用（退出游戏后自动解锁）。").
+			mgo.Text("游戏运行中：工具执行与存档迁移已锁定（存档导入同样锁定，导出仍可用）；打开文件夹与查看日志仍可用（退出游戏后自动解锁）。").
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 		}
 		a.toolsActionsCard()
@@ -49,6 +49,7 @@ func (a *App) toolsPage() {
 		}
 		a.openFoldersCard()
 		a.latestLogCard()
+		a.saveManagementCard()
 		a.saveMigrationCard()
 		a.shortcutsCard()
 		mgo.Row().Style(s.Padding(10, 2, 0, 2)).Children(func() {
@@ -57,6 +58,7 @@ func (a *App) toolsPage() {
 			)
 		})
 		a.clearShadersDialog()
+		a.saveImportConfirmDialog()
 	})
 }
 
@@ -234,7 +236,7 @@ func (a *App) startTool(tool string) {
 		a.bump()
 		return
 	}
-	if core.ValidateDarnerExe(a.paths.DarnerExe) != nil {
+	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
 		a.setMessage("未定位 darner.exe。")
 		a.bump()
 		return

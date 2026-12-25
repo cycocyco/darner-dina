@@ -11,18 +11,22 @@ import (
 	mgo "github.com/egoist/mygo/ui"
 )
 
+const runtimeReuseTip = "复用是把已有运行时文件复制一份到 Darner 本体目录，各启动器单独管理，互不影响。"
+
+var iconHelp = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.2a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.2-2.6 3.7"/><path d="M12 17.2h.01"/></svg>`))
+
 func (a *App) runtimePage() {
 	if !a.runtimesLoaded {
 		a.refreshRuntimes()
 	}
 	a.frameContentPadding(func() {
-		a.pageHeader("运行时", "检测游戏所需的图形运行时组件；启动器只负责检测、下载与归置，不内嵌任何组件文件。")
+		a.runtimePageHeader()
 		if a.running {
-			mgo.Text("游戏运行中：运行时下载与替换已锁定（退出游戏后自动解锁）。").
+			mgo.Text("游戏运行中：运行时下载与替换已锁定（含复用；退出游戏后自动解锁）。").
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 		}
 		if a.paths.DarnerExe == "" {
-			mgo.Text("未定位 darner.exe：运行时路径可能不完整，下载安装不可用。").
+			mgo.Text("未定位 darner.exe：运行时路径可能不完整，下载与复用不可用。").
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 		}
 		a.runtimeListCard(a.runtimes)
@@ -31,6 +35,23 @@ func (a *App) runtimePage() {
 				s.FontSize(12), s.TextColor(colTextMuted), s.Grow(1), s.SingleLine(true),
 			)
 		})
+	})
+}
+
+// runtimePageHeader draws the page title and the reuse explanation as plain
+// text (lee asked for no help icon / hover tooltip).
+func (a *App) runtimePageHeader() {
+	mgo.Column().Style(s.Padding(4, 0, 0, 0), s.Gap(4)).Children(func() {
+		mgo.Text("运行时").Style(
+			s.FontSize(21),
+			s.FontWeight(s.Semibold),
+			s.TextColor(colText),
+			s.LetterSpacing(0.2),
+		)
+		mgo.Text("检测游戏所需的图形运行时组件；启动器只负责检测、下载、复用与归置，不内嵌任何组件文件。").
+			Style(s.FontSize(13), s.TextColor(colTextFaint))
+		mgo.Text(runtimeReuseTip).
+			Style(s.FontSize(12.5), s.TextColor(colTextMuted))
 	})
 }
 
@@ -154,17 +175,37 @@ func (a *App) runtimeRow(item core.RuntimeItem, last bool) {
 					s.LineHeight(1.45),
 				)
 			}
+			if a.reuseErrID == item.ID && a.reuseErr != "" {
+				mgo.Text("复用失败："+a.reuseErr).Style(
+					s.FontSize(11.5),
+					s.TextColor(colRed),
+					s.LineHeight(1.45),
+				)
+			}
 		})
 		mgo.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+			if runtimeReusable(item) {
+				reusing := a.reusingID == item.ID
+				label := "复用"
+				if reusing {
+					label = "复用中…"
+				}
+				btn := smallButtonNamed("复用 "+item.Name, label, func() { a.startRuntimeReuse(item) })
+				if reusing || a.running || a.paths.DarnerExe == "" ||
+					a.downloadingID != "" || (a.reusingID != "" && !reusing) {
+					btn = btn.Disabled(true)
+				}
+				_ = btn
+			}
 			if !item.Installed && item.Downloadable {
 				downloading := a.downloadingID == item.ID
 				label := "下载"
 				if downloading {
 					label = "下载中…"
 				}
-				btn := smallButtonNamed("下载 "+item.Name, label, func() { a.startRuntimeDownload(item) })
+				btn := smallButtonPrimaryNamed("下载 "+item.Name, label, func() { a.startRuntimeDownload(item) })
 				if downloading || a.running || a.paths.DarnerExe == "" ||
-					(a.downloadingID != "" && !downloading) {
+					a.reusingID != "" || (a.downloadingID != "" && !downloading) {
 					btn = btn.Disabled(true)
 				}
 				_ = btn
@@ -222,12 +263,12 @@ func runtimeProgressPermille(done, total int64) int {
 
 func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定运行时下载与替换。")
+		a.setMessage("游戏运行中，已锁定运行时下载与替换（含复用）。")
 		a.bump()
 		return
 	}
-	if a.downloadingID != "" {
-		a.setMessage("已有运行时下载任务进行中，请稍候。")
+	if a.downloadingID != "" || a.reusingID != "" {
+		a.setMessage("已有运行时任务进行中，请稍候。")
 		a.bump()
 		return
 	}
@@ -243,6 +284,8 @@ func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 	a.downloadingID = id
 	a.runtimeErr = ""
 	a.runtimeErrID = ""
+	a.reuseErr = ""
+	a.reuseErrID = ""
 	a.runtimePct.Set(0)
 	a.setMessage("正在下载运行时「" + name + "」…")
 	a.bump()
@@ -279,6 +322,103 @@ func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 			}
 			a.refreshRuntimes()
 			a.setMessage("已安装运行时「" + name + "」。")
+			a.bump()
+		})
+	}
+	if a.win != nil {
+		go run()
+	} else {
+		run()
+	}
+}
+
+// runtimeReusable reports whether core.ReuseRuntime can import this item.
+// DLSS 5 is supported; Agility SDK is detection-only and cannot be reused.
+func runtimeReusable(item core.RuntimeItem) bool {
+	switch item.ID {
+	case core.RuntimeNvidia, core.RuntimeAMD, core.RuntimeDLSS5, core.RuntimeXeSS:
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *App) startRuntimeReuse(item core.RuntimeItem) {
+	if a.running {
+		a.setMessage("游戏运行中，已锁定运行时下载与替换（含复用）。")
+		a.bump()
+		return
+	}
+	if a.downloadingID != "" || a.reusingID != "" {
+		a.setMessage("已有运行时任务进行中，请稍候。")
+		a.bump()
+		return
+	}
+	if !runtimeReusable(item) {
+		return
+	}
+	if a.paths.DarnerExe == "" {
+		a.setMessage("未定位 darner.exe，无法复用运行时。")
+		a.bump()
+		return
+	}
+	title := fmt.Sprintf("选择已有「%s」运行时所在的文件夹", item.Name)
+	a.afterDialog(a.pickDir(title), func(srcDir string) {
+		a.runRuntimeReuse(item, srcDir)
+	})
+}
+
+// runRuntimeReuse copies srcDir into Darner's exe directory in the background.
+// When a real window exists the work runs on a goroutine and all UI state is
+// written back through win.Update; the headless test path runs synchronously.
+func (a *App) runRuntimeReuse(item core.RuntimeItem, srcDir string) {
+	if a.running {
+		a.setMessage("游戏运行中，已锁定运行时下载与替换（含复用）。")
+		a.bump()
+		return
+	}
+	if a.downloadingID != "" || a.reusingID != "" {
+		a.setMessage("已有运行时任务进行中，请稍候。")
+		a.bump()
+		return
+	}
+	if strings.TrimSpace(srcDir) == "" {
+		return
+	}
+	id, name := item.ID, item.Name
+	a.reusingID = id
+	a.reuseErr = ""
+	a.reuseErrID = ""
+	a.runtimeErr = ""
+	a.runtimeErrID = ""
+	a.setMessage("正在复用运行时「" + name + "」…")
+	a.bump()
+
+	post := func(fn func()) {
+		if a.win != nil {
+			a.win.Update(fn)
+			return
+		}
+		fn()
+	}
+	run := func() {
+		err := a.opts.ReuseRuntime(a.paths, id, srcDir)
+		post(func() {
+			if a.reusingID != id {
+				return
+			}
+			a.reusingID = ""
+			if err != nil {
+				a.reuseErr = err.Error()
+				a.reuseErrID = id
+				a.setMessage("复用运行时「" + name + "」失败：" + err.Error())
+				a.bump()
+				return
+			}
+			a.reuseErr = ""
+			a.reuseErrID = ""
+			a.refreshRuntimes()
+			a.setMessage("已复用运行时「" + name + "」。")
 			a.bump()
 		})
 	}

@@ -55,20 +55,29 @@ func TestProbeVersionAndValidateDarnerExe(t *testing.T) {
 		t.Errorf("parse version word = %q", got)
 	}
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "darner.exe")
 	script := "#!/bin/sh\necho 'darner v2026.12.24.04'\n"
+	exe := filepath.Join(dir, "darner-v2026.12.24.04.exe")
 	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := ValidateDarnerExe(exe); err != nil {
-		t.Errorf("ValidateDarnerExe: %v", err)
+		t.Errorf("ValidateDarnerExe(versioned): %v", err)
 	}
 	if got := ProbeVersion(exe); got != "v2026.12.24.04" {
 		t.Errorf("ProbeVersion = %q", got)
 	}
-	notExe := filepath.Join(dir, "other.exe")
-	_ = os.WriteFile(notExe, []byte("x"), 0o755)
+	plain := filepath.Join(dir, "darner.exe")
+	if err := os.WriteFile(plain, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateDarnerExe(plain); err != nil {
+		t.Errorf("ValidateDarnerExe(plain): %v", err)
+	}
+	notExe := filepath.Join(dir, "darner-v2026.12.24.04.exe.bak")
+	if err := os.WriteFile(notExe, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := ValidateDarnerExe(notExe); err == nil {
-		t.Error("ValidateDarnerExe accepted wrong file name")
+		t.Error("ValidateDarnerExe accepted a non-.exe file name")
 	}
 }

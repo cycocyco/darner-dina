@@ -257,6 +257,37 @@ func TestListRuntimesDetection(t *testing.T) {
 	}
 }
 
+func TestListRuntimesBesideExeLayout(t *testing.T) {
+	paths := runtimeTestPaths(t)
+
+	// FULL package layout: NVIDIA and AMD folders sit beside darner.exe
+	// instead of under Home.
+	nvBeside := filepath.Join(paths.DarnerDir, "nvidia-sdk", "Streamline", "bin", "x64")
+	for _, name := range nvidiaRuntimeDLLs[:len(nvidiaRuntimeDLLs)-1] {
+		writeFile(t, filepath.Join(nvBeside, name), "x")
+	}
+	if findRuntime(t, ListRuntimes(paths), RuntimeNvidia).Installed {
+		t.Error("nvidia-streamline beside exe counted installed with a missing DLL")
+	}
+	writeFile(t, filepath.Join(nvBeside, nvidiaRuntimeDLLs[len(nvidiaRuntimeDLLs)-1]), "x")
+	nv := findRuntime(t, ListRuntimes(paths), RuntimeNvidia)
+	if !nv.Installed || nv.Path != nvBeside {
+		t.Errorf("nvidia-streamline beside exe installed=%v path=%q, want true at %q", nv.Installed, nv.Path, nvBeside)
+	}
+
+	amdBeside := filepath.Join(paths.DarnerDir, "amd-fidelityfx")
+	writeFile(t, filepath.Join(amdBeside, "amd_fidelityfx_loader_dx12.dll"), "x")
+	if findRuntime(t, ListRuntimes(paths), RuntimeAMD).Installed {
+		t.Error("amd-fidelityfx beside exe counted installed with only the loader")
+	}
+	writeFile(t, filepath.Join(amdBeside, "amd_fidelityfx_upscaler_dx12.dll"), "x")
+	writeFile(t, filepath.Join(amdBeside, "amd_fidelityfx_framegeneration_dx12.dll"), "x")
+	amd := findRuntime(t, ListRuntimes(paths), RuntimeAMD)
+	if !amd.Installed || amd.Path != amdBeside {
+		t.Errorf("amd-fidelityfx beside exe installed=%v path=%q, want true at %q", amd.Installed, amd.Path, amdBeside)
+	}
+}
+
 func writeSparseFile(t *testing.T, path string, size int64) {
 	t.Helper()
 	mkdir(t, filepath.Dir(path))

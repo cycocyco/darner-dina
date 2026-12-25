@@ -641,10 +641,6 @@ func TestScreenshots(t *testing.T) {
 	runtimeItems := runtimeFixtureItems(runtimePage)
 	runtimePage.app.opts.ListRuntimes = func(core.Paths) []core.RuntimeItem { return runtimeItems }
 	runtimePage.click("运行时")
-	runtimePage.app.downloadingID = "amd-fidelityfx"
-	runtimePage.app.runtimePct.Set(430)
-	runtimePage.app.setMessage("正在下载运行时「AMD FidelityFX FSR」…")
-	runtimePage.app.bump()
 	runtimePage.tt.SetScale(2)
 	runtimePage.tt.Frame()
 	img5 := runtimePage.tt.Image()
@@ -654,24 +650,17 @@ func TestScreenshots(t *testing.T) {
 	savePNG(t, filepath.Join("..", "..", "build", "screenshot-runtime.png"), img5)
 
 	toolsShot := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "saves", "slot1", "save.dat"), "slot-one")
+	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "saves", "slot2", "save.dat"), "slot-two")
+	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "storage", "account.dat"), "account")
+	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "profiles.txt"),
+		"main\t0\tPlayer 1\np2\t1\tPlayer 2\n")
+	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "profiles", "p2", "saves", "p2.dat"), "p2-save")
 	toolsShot.click("工具与日志")
-	toolsShot.app.toolRunning = core.ToolPreload
-	toolsShot.app.toolCancel = func() {}
-	toolsShot.app.toolLog = []string{
-		"> 预编译着色器",
-		"preload: scanning earlier run's pipeline list",
-		"[1/6] translating pixel shader 0x9f3c2a11 ... ok",
-		"[2/6] translating vertex shader 0x2c4e88a0 ... ok",
-		"[3/6] translating compute shader 0x71b0d9e2 ... ok",
-		"[4/6] building pipeline PSO 0x4d21 ... ok",
-		"[5/6] building pipeline PSO 0x4d22 ... ok",
-		"[6/6] writing pipelines (18.4 MB)",
-		"preload: 6 shaders translated, 6 pipelines built",
-		"preload: done in 0m 12s",
-	}
-	toolsShot.app.toolLogRev.Set(toolsShot.app.toolLogRev.Peek() + 1)
-	toolsShot.app.setMessage("正在执行：预编译着色器…")
+	toolsShot.app.setMessage("已读取当前档案存档：文件数 2，大小 18 B。")
 	toolsShot.app.bump()
+	toolsShot.tt.Frame()
+	scrollUntilInView(t, toolsShot.tt, "存档管理")
 	toolsShot.tt.SetScale(2)
 	toolsShot.tt.Frame()
 	img6 := toolsShot.tt.Image()

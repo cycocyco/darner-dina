@@ -73,14 +73,22 @@ type Options struct {
 	// copies the source saves folder into the destination with a timestamped
 	// backup of any existing destination.
 	MigrateSaves func(srcDir, dstDir string) (saves.Result, error)
+	// SavesInfo, ExportSaves and ImportSaves are hooks over saves.Info,
+	// saves.ExportZip and saves.Import. Tests inject them; the real app uses
+	// the saves package.
+	SavesInfo   func(dir string) saves.SaveInfo
+	ExportSaves func(savesDir, storageDir, zipPath string, includeStorage bool) (saves.Result, error)
+	ImportSaves func(src, savesDir, storageDir string) (saves.Result, error)
 	// LastLaunchMode and VersionNotes are hooks over core.LastLaunchMode and
 	// core.VersionNotes. Tests inject them; the real app uses core.
 	LastLaunchMode func(paths core.Paths) (mode, reason string, ok bool)
 	VersionNotes   func(version string) []string
-	// ListRuntimes and DownloadRuntime are hooks over core.ListRuntimes and
-	// core.DownloadRuntime. Tests inject them; the real app uses core.
+	// ListRuntimes, DownloadRuntime and ReuseRuntime are hooks over
+	// core.ListRuntimes, core.DownloadRuntime and core.ReuseRuntime. Tests
+	// inject them; the real app uses core.
 	ListRuntimes    func(paths core.Paths) []core.RuntimeItem
 	DownloadRuntime func(paths core.Paths, id string, progress func(done, total int64)) error
+	ReuseRuntime    func(paths core.Paths, id string, srcDir string) error
 }
 
 // App holds the window state. Signals drive the reactive parts; filesystem
@@ -119,9 +127,12 @@ type App struct {
 	runtimes       []core.RuntimeItem
 	runtimesLoaded bool
 	downloadingID  string
+	reusingID      string
 	runtimePct     *mgo.Signal[int] // download progress in permille (0..1000)
 	runtimeErrID   string
 	runtimeErr     string
+	reuseErrID     string
+	reuseErr       string
 
 	// Profile sharing (M4) state.
 	profilesOpen         bool
@@ -162,6 +173,17 @@ type App struct {
 	saveResult    string
 	saveResultErr bool
 	saving        bool
+
+	// Save management state (tools & logs page).
+	saveProfileID            string
+	saveIncludeStorage       bool
+	saveBusy                 string
+	saveMgmtResult           string
+	saveMgmtResultErr        bool
+	saveImportConfirmOpen    *mgo.Signal[bool]
+	pendingSaveImport        string
+	pendingSaveImportSaves   string
+	pendingSaveImportStorage string
 }
 
 // NewApp returns the application with default (real) dependencies. Passing nil
@@ -209,6 +231,15 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 	if opts.MigrateSaves == nil {
 		opts.MigrateSaves = saves.Migrate
 	}
+	if opts.SavesInfo == nil {
+		opts.SavesInfo = saves.Info
+	}
+	if opts.ExportSaves == nil {
+		opts.ExportSaves = saves.ExportZip
+	}
+	if opts.ImportSaves == nil {
+		opts.ImportSaves = saves.Import
+	}
 	if opts.LastLaunchMode == nil {
 		opts.LastLaunchMode = core.LastLaunchMode
 	}
@@ -221,33 +252,37 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 	if opts.DownloadRuntime == nil {
 		opts.DownloadRuntime = core.DownloadRuntime
 	}
+	if opts.ReuseRuntime == nil {
+		opts.ReuseRuntime = core.ReuseRuntime
+	}
 	a := &App{
-		win:               win,
-		opts:              opts,
-		env:               opts.Env,
-		base:              opts.BaseDir,
-		dirty:             map[string]bool{},
-		page:              mgo.NewSignal(0),
-		rev:               mgo.NewSignal(0),
-		statusRev:         mgo.NewSignal(0),
-		presetSig:         mgo.NewSignal(-1),
-		messageSig:        mgo.NewSignal(""),
-		dirtySig:          mgo.NewSignal(0),
-		maximizedSig:      mgo.NewSignal(false),
-		runtimePct:        mgo.NewSignal(0),
-		deleteModOpen:     mgo.NewSignal(false),
-		deleteProfileOpen: mgo.NewSignal(false),
-		overwriteOpen:     mgo.NewSignal(false),
-		saveDialogOpen:    mgo.NewSignal(false),
-		saveNameSig:       mgo.NewSignal(""),
-		profileSaveError:  mgo.NewSignal(""),
-		importPreviewOpen: mgo.NewSignal(false),
-		applyPreviewOpen:  mgo.NewSignal(false),
-		profileDialogErr:  mgo.NewSignal(""),
-		graphicsSearch:    mgo.NewSignal(""),
-		frameGenSearch:    mgo.NewSignal(""),
-		toolLogRev:        mgo.NewSignal(0),
-		clearConfirmOpen:  mgo.NewSignal(false),
+		win:                   win,
+		opts:                  opts,
+		env:                   opts.Env,
+		base:                  opts.BaseDir,
+		dirty:                 map[string]bool{},
+		page:                  mgo.NewSignal(0),
+		rev:                   mgo.NewSignal(0),
+		statusRev:             mgo.NewSignal(0),
+		presetSig:             mgo.NewSignal(-1),
+		messageSig:            mgo.NewSignal(""),
+		dirtySig:              mgo.NewSignal(0),
+		maximizedSig:          mgo.NewSignal(false),
+		runtimePct:            mgo.NewSignal(0),
+		deleteModOpen:         mgo.NewSignal(false),
+		deleteProfileOpen:     mgo.NewSignal(false),
+		overwriteOpen:         mgo.NewSignal(false),
+		saveDialogOpen:        mgo.NewSignal(false),
+		saveNameSig:           mgo.NewSignal(""),
+		profileSaveError:      mgo.NewSignal(""),
+		importPreviewOpen:     mgo.NewSignal(false),
+		applyPreviewOpen:      mgo.NewSignal(false),
+		profileDialogErr:      mgo.NewSignal(""),
+		graphicsSearch:        mgo.NewSignal(""),
+		frameGenSearch:        mgo.NewSignal(""),
+		toolLogRev:            mgo.NewSignal(0),
+		clearConfirmOpen:      mgo.NewSignal(false),
+		saveImportConfirmOpen: mgo.NewSignal(false),
 	}
 	a.reload()
 	return a
@@ -591,7 +626,7 @@ func (a *App) versionNoteList() []string {
 }
 
 func (a *App) statusInfo() (title, line1, line2 string, dot s.Color) {
-	if a.ws == nil || a.paths.DarnerExe == "" || core.ValidateDarnerExe(a.paths.DarnerExe) != nil {
+	if a.ws == nil || a.paths.DarnerExe == "" || validateDarnerExeUI(a.paths.DarnerExe) != nil {
 		return "未定位", "darner 版本：未定位", "当前模式：未定位", colRed
 	}
 	version := "未定位"
@@ -678,7 +713,7 @@ func (a *App) reload() {
 		a.ws = ws
 	}
 	a.version = a.cfg.DarnerVersion
-	if a.paths.DarnerExe != "" && core.ValidateDarnerExe(a.paths.DarnerExe) == nil && a.version == "" {
+	if a.paths.DarnerExe != "" && validateDarnerExeUI(a.paths.DarnerExe) == nil && a.version == "" {
 		v := a.opts.VersionProbe(a.paths.DarnerExe)
 		if v == "" {
 			v = "未知"
@@ -687,16 +722,16 @@ func (a *App) reload() {
 		a.cfg.DarnerVersion = v
 		a.saveConfig()
 	}
-	exeOK := a.paths.DarnerExe != "" && core.ValidateDarnerExe(a.paths.DarnerExe) == nil
+	exeOK := a.paths.DarnerExe != "" && validateDarnerExeUI(a.paths.DarnerExe) == nil
 	gameOK := a.paths.GameExe != "" && fileExists(a.paths.GameExe)
 	valid := exeOK && gameOK
 	a.guide = !a.cfg.OnboardingDone || !valid
 	if a.cfg.OnboardingDone && !valid {
 		switch {
 		case a.paths.DarnerExe == "":
-			a.setMessage("未定位 darner.exe，请重新选择。")
+			a.setMessage("未定位 Darner 本体（.exe），请重新选择。")
 		case !exeOK:
-			a.setMessage("darner.exe 已失效，请重新选择。")
+			a.setMessage("Darner 本体（.exe）已失效，请重新选择。")
 		case !gameOK:
 			a.setMessage("游戏目录中没有 game_scarlett_master.exe，请重新选择。")
 		}
@@ -911,14 +946,14 @@ func (a *App) afterDialogMulti(get func() ([]string, bool), apply func([]string)
 
 func (a *App) chooseDarnerExe() {
 	get := func() (string, bool) {
-		path, ok := a.pickFile("选择 darner.exe", []mygo.FileFilter{
-			{Name: "darner.exe", Extensions: []string{"exe"}},
+		path, ok := a.pickFile("选择 Darner 本体（.exe）", []mygo.FileFilter{
+			{Name: "Darner 本体（.exe）", Extensions: []string{"exe"}},
 			{Name: "所有文件", Extensions: []string{"*"}},
 		})()
 		if !ok {
 			return "", false
 		}
-		if err := core.ValidateDarnerExe(path); err != nil {
+		if err := validateDarnerExeUI(path); err != nil {
 			a.setMessage("无法使用该文件：" + err.Error())
 			return "", false
 		}
@@ -938,7 +973,7 @@ func (a *App) chooseDarnerExe() {
 		a.cfg.OnboardingDone = false
 		a.saveConfig()
 		a.reload()
-		a.setMessage("已定位 darner.exe，自动发现路径如下；确认后进入主界面。")
+		a.setMessage("已定位 Darner 本体，自动发现路径如下；确认后进入主界面。")
 		a.messageSig.Set(a.message())
 	})
 }
@@ -983,8 +1018,8 @@ func (a *App) chooseCacheDir() {
 }
 
 func (a *App) enterMain() {
-	if core.ValidateDarnerExe(a.paths.DarnerExe) != nil {
-		a.setMessage("请先选择有效的 darner.exe。")
+	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
+		a.setMessage("请先选择有效的 Darner 本体（.exe）。")
 		return
 	}
 	if !fileExists(a.paths.GameExe) {
@@ -1002,8 +1037,8 @@ func (a *App) onStartGame() {
 	if a.running {
 		return
 	}
-	if core.ValidateDarnerExe(a.paths.DarnerExe) != nil {
-		a.setMessage("未定位 darner.exe。")
+	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
+		a.setMessage("未定位 Darner 本体（.exe）。")
 		return
 	}
 	if !fileExists(a.paths.GameExe) {
@@ -1049,8 +1084,8 @@ func (a *App) onPreload() {
 	if a.running {
 		return
 	}
-	if core.ValidateDarnerExe(a.paths.DarnerExe) != nil {
-		a.setMessage("未定位 darner.exe。")
+	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
+		a.setMessage("未定位 Darner 本体（.exe）。")
 		return
 	}
 	exe := a.paths.DarnerExe

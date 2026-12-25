@@ -118,6 +118,25 @@ func smallButtonNamed(label, text string, onClick func()) mgo.Element {
 		OnClick(onClick)
 }
 
+// smallButtonPrimaryNamed is the compact primary action (white fill) used
+// beside the secondary buttons in dense rows.
+func smallButtonPrimaryNamed(label, text string, onClick func()) mgo.Element {
+	return mgo.Button(text).
+		Label(label).
+		Style(
+			s.Height(30),
+			s.Padding(0, 12),
+			s.Background(colText),
+			s.Radius(8),
+			s.FontSize(12.5),
+			s.FontWeight(s.Semibold),
+			s.TextColor(colInk),
+			s.Hover(s.Background(s.Hex("#ffffff"))),
+			s.Pressed(s.Background(colTextDim)),
+		).
+		OnClick(onClick)
+}
+
 func smallButtonDanger(label string, onClick func()) mgo.Element {
 	return mgo.Button("").
 		Style(
@@ -410,11 +429,21 @@ func cardRows(children func()) mgo.Element {
 
 // row draws one setting/check row: left title + description, right control.
 func row(title, desc, badge string, last bool, control func()) mgo.Element {
+	return rowSized(title, desc, badge, last, 46, 13.5, 12, control)
+}
+
+// rowCompact is a denser row for the overview path/environment card so the
+// added path rows stay above the fold.
+func rowCompact(title, desc, badge string, last bool, control func()) mgo.Element {
+	return rowSized(title, desc, badge, last, 38, 13, 11.5, control)
+}
+
+func rowSized(title, desc, badge string, last bool, minHeight, titleSize, descSize float32, control func()) mgo.Element {
 	rowStyle := s.Of(
 		s.Width(s.Fill),
 		s.Padding(2, 0),
-		s.MinHeight(46),
-		s.Gap(16),
+		s.MinHeight(minHeight),
+		s.Gap(12),
 		s.Align(s.Center),
 		s.Direction(s.Horizontal),
 	)
@@ -425,7 +454,7 @@ func row(title, desc, badge string, last bool, control func()) mgo.Element {
 		mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 			mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				mgo.Text(title).Style(
-					s.FontSize(13.5),
+					s.FontSize(titleSize),
 					s.FontWeight(s.Medium),
 					s.TextColor(colText),
 				)
@@ -438,9 +467,9 @@ func row(title, desc, badge string, last bool, control func()) mgo.Element {
 				}
 			})
 			mgo.Text(desc).Style(
-				s.FontSize(12),
+				s.FontSize(descSize),
 				s.TextColor(colTextFaint),
-				s.LineHeight(1.5),
+				s.LineHeight(1.4),
 				s.SingleLine(true),
 			)
 		})

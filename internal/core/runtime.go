@@ -156,14 +156,17 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 	exeDir := exeDirOf(paths)
 	items := make([]RuntimeItem, 0, 5)
 
-	nvidiaBin := ""
-	if home != "" {
-		nvidiaBin = joinPath(home, "nvidia-sdk", "Streamline", "bin", "x64")
-	}
-	nvidiaInstalled := filesPresent(nvidiaBin, nvidiaRuntimeDLLs)
+	// The FULL package carries these folders beside darner.exe, while
+	// `darner get-dlss` / `darner get-fsr` download into Home. Detect both
+	// layouts; downloads keep targeting Home.
+	nvidiaPath, nvidiaInstalled := findRuntimeDir(
+		exeDir, home, nvidiaRuntimeDLLs, "nvidia-sdk", "Streamline", "bin", "x64",
+	)
 	nvidiaNote := "NVIDIA 官方文件（Streamline + DLSS / 帧生成 / 光线重建），从 NVIDIA-RTX/Streamline GitHub 发布下载并校验 SHA-256；启动器不打包。"
-	if home == "" {
+	if home == "" && exeDir == "" {
 		nvidiaNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），无法检测或下载。"
+	} else if home == "" {
+		nvidiaNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），只能检测 darner.exe 旁的 nvidia-sdk，无法下载。"
 	}
 	items = append(items, RuntimeItem{
 		ID:           RuntimeNvidia,
@@ -171,20 +174,18 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 		Desc:         "Streamline 与 DLSS 超分 / 帧生成 / 光线重建 DLL（sl.*.dll、nvngx_dlss/g/d.dll）",
 		Installed:    nvidiaInstalled,
 		Version:      runtimeNvidiaVersion,
-		Path:         nvidiaBin,
+		Path:         nvidiaPath,
 		SizeMB:       runtimeNvidiaSizeMB,
 		Downloadable: true,
 		Note:         nvidiaNote,
 	})
 
-	amdDir := ""
-	if home != "" {
-		amdDir = joinPath(home, "amd-fidelityfx")
-	}
-	amdInstalled := filesPresent(amdDir, amdRuntimeDLLs)
+	amdPath, amdInstalled := findRuntimeDir(exeDir, home, amdRuntimeDLLs, "amd-fidelityfx")
 	amdNote := "AMD 官方文件（FSR 超分 / 帧生成 3 个 DLL + 许可），从 GPUOpen FidelityFX-SDK v2.4.0 逐文件下载并校验 SHA-256；启动器不打包。"
-	if home == "" {
+	if home == "" && exeDir == "" {
 		amdNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），无法检测或下载。"
+	} else if home == "" {
+		amdNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），只能检测 darner.exe 旁的 amd-fidelityfx，无法下载。"
 	}
 	items = append(items, RuntimeItem{
 		ID:           RuntimeAMD,
@@ -192,7 +193,7 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 		Desc:         "FSR 超分与帧生成运行时（3 个 DLL + 许可）",
 		Installed:    amdInstalled,
 		Version:      runtimeAMDVersion,
-		Path:         amdDir,
+		Path:         amdPath,
 		SizeMB:       runtimeAMDSizeMB,
 		Downloadable: true,
 		Note:         amdNote,
@@ -311,6 +312,36 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 	})
 
 	return items
+}
+
+// findRuntimeDir looks for a runtime folder under darner.exe's directory and
+// then under Home. A layout counts only when every DLL in names is present; the
+// returned path is the actual installed location in that case. When neither is
+// complete, it returns the Home location (the download target), or the
+// beside-exe location when Home is unknown.
+func findRuntimeDir(exeDir, home string, names []string, rel ...string) (string, bool) {
+	seen := map[string]bool{}
+	for _, base := range []string{exeDir, home} {
+		if base == "" {
+			continue
+		}
+		candidate := joinPath(base, rel...)
+		key := normPathKey(candidate)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if filesPresent(candidate, names) {
+			return candidate, true
+		}
+	}
+	if home != "" {
+		return joinPath(home, rel...), false
+	}
+	if exeDir != "" {
+		return joinPath(exeDir, rel...), false
+	}
+	return "", false
 }
 
 func filesPresent(dir string, names []string) bool {

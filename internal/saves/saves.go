@@ -12,11 +12,20 @@ import (
 	"time"
 )
 
-// Result reports one migration.
+// Result reports one migration, export or import.
 type Result struct {
 	FilesCopied int
 	BytesCopied int64
 	BackupDir   string // empty when destination did not exist
+
+	// Extended details for ExportZip and Import. Migrate leaves these zero
+	// except for FilesCopied, BytesCopied and BackupDir.
+	SavesFiles       int
+	SavesBytes       int64
+	StorageFiles     int
+	StorageBytes     int64
+	StorageBackupDir string // empty when storage was not replaced or did not exist
+	IncludedStorage  bool
 }
 
 // Migrate copies srcDir's contents into dstDir. If dstDir exists and is
