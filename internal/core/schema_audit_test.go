@@ -655,7 +655,13 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 				default:
 					want = ns.choices
 				}
-				if cok && nok && !sameStrings(cs.choices, ns.choices) {
+				if s.Key == "frame_generator" {
+					// XeSS 帧生成 Darner 尚未实现，启动器有意不提供该选项。
+					want = []string{"dlss", "fsr", "mvfg", "ditto"}
+					if !sameSet(got, want) {
+						t.Errorf("%s: choices = %v, want %v", s.Key, got, want)
+					}
+				} else if cok && nok && !sameStrings(cs.choices, ns.choices) {
 					if !sameSet(got, want) {
 						t.Errorf("%s: choices = %v, want union of Classic %v and Native %v", s.Key, got, cs.choices, ns.choices)
 					}
