@@ -130,10 +130,18 @@ func defaultEffectText(e EffectTiming) string {
 
 func buildSchema() {
 	// settings.ini choices.
+	// Darner has two engines sharing settings.ini: Classic
+	// (crates/darner-game/src/settings.rs) and Native
+	// (native/crates/darner-game/src/settings.rs). Where their lists differ
+	// we keep the union so a value accepted by either official engine is
+	// offered; see schema_audit_test.go for the per-engine lists.
 	resChoices := choicePairs(
-		"3840x2160", "3840 × 2160", "5120x1440", "5120 × 1440",
-		"3440x1440", "3440 × 1440", "2560x1440", "2560 × 1440",
-		"1920x1080", "1920 × 1080", "1664x936", "1664 × 936",
+		"5120x1440", "5120 × 1440", "3840x2400", "3840 × 2400",
+		"3840x2160", "3840 × 2160", "3840x1600", "3840 × 1600",
+		"3440x1440", "3440 × 1440", "2560x1600", "2560 × 1600",
+		"2560x1440", "2560 × 1440", "1920x1200", "1920 × 1200",
+		"1920x1080", "1920 × 1080", "1680x1050", "1680 × 1050",
+		"1664x936", "1664 × 936", "1280x800", "1280 × 800",
 		"1280x720", "1280 × 720",
 	)
 	// 116/138/158/224 sit just under 120/144/165/240 Hz so a variable-refresh
@@ -145,7 +153,7 @@ func buildSchema() {
 		"158", "158 FPS（165 Hz VRR）", "165", "165 FPS",
 		"224", "224 FPS（240 Hz VRR）", "240", "240 FPS", "unlimited", "无限制",
 	)
-	upscalerChoices := choicePairs("off", "关闭", "dlss", "DLSS", "fsr", "FSR", "dittosr", "DittoSR")
+	upscalerChoices := choicePairs("off", "关闭", "dlss", "DLSS", "fsr", "FSR", "dittosr", "DittoSR", "xess", "XeSS")
 	upscalerModeChoices := choicePairs(
 		"native", "原生 DLAA", "ultra quality", "超高质量", "quality", "质量",
 		"balanced", "平衡", "performance", "性能", "ultra performance", "超级性能",
@@ -157,7 +165,7 @@ func buildSchema() {
 	}
 	sharpChoices = append(sharpChoices, ch("1", "1.00"))
 	frameGenChoices := choicePairs("off", "关", "2x", "2×", "3x", "3×", "4x", "4×", "5x", "5×", "6x", "6×")
-	frameGenKindChoices := choicePairs("dlss", "DLSS", "fsr", "FSR", "mvfg", "MVFG", "ditto", "DittoSR")
+	frameGenKindChoices := choicePairs("dlss", "DLSS", "fsr", "FSR", "mvfg", "MVFG", "ditto", "DittoSR", "xess", "XeSS")
 	exposureChoices := choicePairs(
 		"-2.0", "-2.0", "-1.5", "-1.5", "-1.0", "-1.0", "-0.75", "-0.75",
 		"-0.5", "-0.5", "-0.25", "-0.25", "0.0", "0.0", "+0.25", "+0.25",
@@ -206,7 +214,7 @@ func buildSchema() {
 
 	// controls.ini choices.
 	profileChoices := choicePairs("darner", "Darner（默认）", "classic", "经典 PC", "modern", "现代 PC", "custom", "自定义")
-	sensChoices := choicePairs("0.25", "0.25", "0.5", "0.5", "0.75", "0.75", "1", "1", "1.25", "1.25", "1.5", "1.5", "2", "2", "3", "3")
+	sensChoices := choicePairs("1", "1", "0.25", "0.25", "0.5", "0.5", "0.75", "0.75", "1.25", "1.25", "1.5", "1.5", "2", "2", "3", "3")
 
 	const (
 		settingsFile = "settings.ini"
@@ -243,7 +251,7 @@ func buildSchema() {
 
 		// ---- graphics: upscaler ----
 		{Key: "upscaler", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "超分辨率",
-			About: "画面超分辨率技术：NVIDIA DLSS、AMD FSR（支持 FSR 4 则用 FSR 4，否则 FSR 3.1）或 DittoSR，替代游戏自带超分（关闭）。",
+			About: "画面超分辨率技术：NVIDIA DLSS、AMD FSR（支持 FSR 4 则用 FSR 4，否则 FSR 3.1）、DittoSR 或 XeSS，替代游戏自带超分（关闭）。",
 			Kind:  KindSegmented, Choices: upscalerChoices, Default: "default",
 			EnvVars: []string{"DARNER_UPSCALER"}, Effect: EffectReset, Pages: []string{PageGraphics}, Group: "upscale"},
 		{Key: "upscaler_mode", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "超分档位",
@@ -303,7 +311,7 @@ func buildSchema() {
 			Kind:  KindSegmented, Choices: frameGenChoices, Default: "default",
 			EnvVars: []string{"DARNER_FRAME_GENERATION"}, Effect: EffectNow, Pages: []string{PageFrameGen}, Group: "framegen"},
 		{Key: "frame_generator", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "帧生成类型",
-			About: "生成中间帧的技术：NVIDIA DLSS、AMD FSR、MVFG 或 DittoSR；可与任意超分搭配。",
+			About: "生成中间帧的技术：NVIDIA DLSS、AMD FSR、MVFG、DittoSR 或 XeSS；可与任意超分搭配。",
 			Kind:  KindSegmented, Choices: frameGenKindChoices, Default: "default",
 			EnvVars: []string{"DARNER_FRAME_GENERATOR"}, Effect: EffectNow, Pages: []string{PageFrameGen}, Group: "framegen"},
 		{Key: "reflex", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "NVIDIA Reflex",
@@ -403,7 +411,10 @@ func buildSchema() {
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "layer"},
 		{Key: "display_mode", File: KindMenuStyle, FileLabel: menuFile, Label: "无边框全屏",
 			About: "窗口或无边框全屏，立即生效；游戏中也可用 Alt+Enter 切换。",
-			Kind:  KindSegmented, Choices: displayModeChoices, Default: "borderless",
+			// Launcher override: Darner's menu row default is windowed, but the
+			// launcher defaults to borderless and injects DARNER_DISPLAY_MODE
+			// (lee's display_mode injection change).
+			Kind: KindSegmented, Choices: displayModeChoices, Default: "borderless",
 			EnvVars: []string{"DARNER_DISPLAY_MODE"}, Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "display"},
 		{Key: "hdr", File: KindMenuStyle, FileLabel: menuFile, Label: "HDR（先在 Windows 开启）",
 			About: "Windows HDR 开启时使用原生 HDR10。",
@@ -415,7 +426,7 @@ func buildSchema() {
 			EnvVars: []string{"DARNER_GPU_UPLOAD"}, Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "display"},
 		{Key: "rrb", File: KindMenuStyle, FileLabel: menuFile, Label: "Reverse ReBAR（小显存）",
 			About: "显存接近预算上限时把一部分数据放到系统内存，专为 8 GB 及以下显存设计，默认关闭。下次启动生效。",
-			Kind:  KindSwitch, Choices: rebarChoices, Default: "0",
+			Kind:  KindSwitch, Choices: zeroOneChoices(), Default: "0",
 			EnvVars: []string{"DARNER_RRB"}, Effect: EffectNextStart, Pages: []string{PageGraphics, PageAdvanced}, Group: "display"},
 		{Key: "supersampling", File: KindMenuStyle, FileLabel: menuFile, Label: "Supersampling",
 			About: "在窗口尺寸之上渲染再由 Darner 缩放回窗口，画面更锐利平稳，开销接近以该更大尺寸运行；需要 16:9 分辨率，上限 3840x2160。下次启动生效。",
