@@ -81,12 +81,18 @@ func modDirs(paths Paths) []string {
 		}
 		add(joinPath(root, "mods"))
 	}
-	local := envPathValue(env, "LOCALAPPDATA")
-	if local == "" {
-		local = paths.LocalAppData
+	home := paths.Home
+	if home == "" {
+		local := envPathValue(env, "LOCALAPPDATA")
+		if local == "" {
+			local = paths.LocalAppData
+		}
+		if local != "" {
+			home = joinPath(local, "darner")
+		}
 	}
-	if local != "" {
-		add(joinPath(local, "darner", "mods"))
+	if home != "" {
+		add(joinPath(home, "mods"))
 	}
 	if exeDir != "" && root != "" && !samePath(exeDir, root) {
 		add(joinPath(exeDir, "mods"))

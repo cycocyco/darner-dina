@@ -2,7 +2,7 @@
 
 > 第三方游戏外启动器（非官方，开源）。Darner（TrustNo1/Darner）的局外中文启动器：只负责发现路径、把 ini 配置可视化、启动游戏；不改 Darner 后端，不打包 `darner.exe`，不含任何游戏文件。
 >
-> 当前阶段：**M1 纯核心 + M2 界面 + M4 配置分享 / 模组页 / 快捷键速查 / 运行时页 + 工具与日志 / 控制 / 关于页 + 存档管理（导出 zip / 导入 / 多档案） + 自绘无边框标题栏 + exe 图标嵌入**。纯核心 `internal/core`、`internal/profile` 与 `internal/saves` 均带 Linux 单元测试；MyGo 原生界面接通概览、画面、帧生成、控制、模组、运行时、工具与日志、关于与配置分享，支持工具子命令流式日志、存档管理与迁移、设置搜索与运行时组件检测/下载/归置。
+> 当前阶段：**M1 纯核心 + M2 界面 + M4 配置分享 / 模组页 / 快捷键速查 / 运行时页 + 工具与日志 / 控制 / 关于页 + 独立目录整理 + 存档管理（导出 zip / 导入 / 多档案） + 自绘无边框标题栏 + exe 图标嵌入**。纯核心 `internal/core`、`internal/profile` 与 `internal/saves` 均带 Linux 单元测试；MyGo 原生界面接通概览、画面、帧生成、控制、模组、运行时、工具与日志、关于与配置分享，支持工具子命令流式日志、独立目录整理、存档管理与迁移、设置搜索与运行时组件检测/下载/归置。
 
 ## 功能现状
 
@@ -60,6 +60,7 @@
     - 最新日志：在页内显示最新游玩日志尾部（最多 200 行，读取文件末尾最多 64 KiB，不调用外部编辑器）；无日志时给出提示。
     - 存档管理（工具页，位于存档迁移之前）：按 Darner 源码布局读取 `<data>\<TitleID>\profiles.txt`（由 `settings.ini` 所在目录推导 TitleID 目录；无列表时仅主档案），多档案时提供下拉选择并默认主档案 `main`；主档案 saves/storage 位于 `<data>\<TitleID>\`，其他档案位于 `profiles\<id>\`。展示当前档案的存档路径、文件数、大小与最新修改时间（`saves.Info`）。导出 zip：原生保存对话框，默认文件名 `darner-saves-<YYYYMMDD>.zip`，默认只导出 `saves` 并明示，可勾选「包含 storage」（默认关闭）一并导出 `storage`；导入：提供「导入 zip…」与「导入文件夹…」两个入口（`saves.Import` 自动识别 zip、saves 文件夹或含 saves/ 的上级文件夹，源含 storage 时一并恢复），二次确认弹窗说明导入前会将现有存档备份为 `saves.bak-<时间戳>`（storage 同理），完成后反馈导入文件数/大小与备份位置；游戏运行中锁定导入（导出仍可用）。
     - 存档迁移（位于工具页，与清缓存/打包日志同属文件维护操作且同样受运行锁定）：接 `internal/saves.Migrate`，选择源/目标 saves 文件夹（目标默认为当前 Darner `<data>/<TitleID>/saves`）；目标非空时先改名 `<目标>.bak-<时间戳>` 备份再复制，源目录不动；界面明示仅迁移 `saves`、不复制 `settings.ini`/`temp`/`storage`，并反馈复制文件数、字节数与备份路径。
+    - 独立目录整理（工具页，位于存档迁移之后）：把 Darner 本体、data 与 cache 从游戏目录与 C 盘归整到独立目录，之后启动自动指向该目录。卡片说明用途并显示当前状态（`paths.IndependentDir` 非空时显示「已在独立目录」及当前目录；否则按路径是否位于游戏目录/C 盘显示「已在独立目录」/「需要整理」/「未定位」，并展示当前 Darner/data/cache 路径）；点击「选择目标目录…」后调用 `core.ScanMove(paths, targetDir)`，在页内展开扫描清单（每项 Kind、来源 → 目标、文件数、大小，以及总大小与红字 `Warnings`）；点击「确认移动…」弹出二次确认，说明移动过程会写入回退日志（`darner-dina-move.log`）并可用于手动回退；确认后调用 `core.ExecuteMove(paths, plan, progress)`，显示进度条、百分比、当前文件与已完成/总字节；完成后由 UI 把 `config.json` 的 `independent_dir` 设为 `plan.TargetDir` 并保存、调用 `reload()` 刷新路径状态（独立目录模式下 `LaunchEnv` 自动注入 `DARNER_*` 指向该目录），并提示之前运行过 `darner.exe nv-profile` 时可能需要管理员身份重新设置；游戏运行中锁定选择目录、扫描与移动。
     - 快捷键速查分区保留在页内（内容源自 `SHORTCUTS.md`，已内嵌进 `internal/ui/shortcuts.go` 以免运行时依赖开发路径；覆盖 F1/F3/F10、人物 mod 切换、Ins 热重载与说明）。
   - 控制页：接通 `controls.ini` 已有 schema 项（控制方案、启用鼠标与键盘、鼠标灵敏度、鼠标 Y 轴反转、反转滚轮滚动）与 `controls.ini` 路径/定位状态；逐键绑定未纳入 schema，页面明示只做方案切换与说明、不写未知键，并引导在游戏内 F1 菜单编辑；页内提供快捷键速查入口跳转到工具与日志页。
   - 关于页：应用版本（与 `mygo.json` 同步）、Darner 版本、项目说明、双仓库链接按钮、GPL-3.0-or-later 许可证说明、非官方声明、分发范围与 Darner 上游致谢；文案保持严肃专业。
@@ -171,6 +172,7 @@ darner-dina/
       controls.go             控制页（controls.ini schema 项、位置说明、键位绑定说明、快捷键入口）
       about.go                关于页（版本、项目说明、双仓库、许可证、非官方声明与致谢）
       tools.go                工具与日志页（流式工具输出/取消、清缓存确认、打包日志、打开目录、最新日志尾部）
+      move.go                 独立目录整理（当前状态判断、目标目录选择、扫描清单展开、二次确认、移动进度与完成刷新）
       saves_ui.go             存档管理（profiles.txt 解析、当前档案选择、存档统计、导出 zip、导入确认/备份反馈、运行锁定）
       search.go               画面/帧生成页设置搜索框与过滤
       mods.go                 模组页（列表/导入/开关/删除确认/总开关/打开目录/运行锁定）
@@ -185,6 +187,7 @@ darner-dina/
       app_test.go             无窗口 UI 测试 + 截图生成
       mods_ui_test.go / runtime_ui_test.go / titlebar_ui_test.go / profiles_ui_test.go / profiles_store_test.go  新功能测试
       tools_ui_test.go / saves_ui_test.go / pages_ui_test.go  工具/存档管理/存档迁移/控制/关于/搜索界面测试
+      move_ui_test.go         独立目录整理状态判断、扫描/移动流程、进度、错误与运行锁定测试
   tools/                      （后续）schema 生成 / 字体子集脚本
   build/                      构建产物（.gitignore 忽略）
   go.mod / go.sum             锁定 MyGo v1.0.0-beta.16
@@ -206,6 +209,7 @@ darner-dina/
 - 运行时下载在 goroutine 中调用 `core.DownloadRuntime`，progress 回调必须经 `win.Update` 回写进度信号；`ui.Tester` 无窗口时走同步路径，便于单元测试覆盖进度与失败重试。
 - 运行时复用使用 `core.ReuseRuntime(paths, id, srcDir)`：点击「复用」先用 `pickDir` 弹原生文件夹选择框（标题说明选择已有运行时所在文件夹），选好后在 goroutine 中拷贝并经 `win.Update` 回写状态、调用 `ListRuntimes` 刷新；测试无窗口时同步执行。复用说明使用 MyGo v1.0.0-beta.16 原生 `Element.Tooltip`（悬停 0.6s 显示、`RoleTooltip` 无障碍描述），不需要自绘 hover 浮层；全页只在标题旁放一个问号图标。
 - 工具子命令（preload / clear-shaders / zip-logs / nv-profile）通过 `core.RunDarnerToolContext` 流式回调输出；回调与完成状态必须经 `win.Update` 回写界面信号，`ui.Tester` 无窗口时同步执行便于测试流式日志、取消与确认弹窗。存档迁移默认目标由 `settings.ini` 所在目录推导（`paths.TitleDir` 是游戏目录而非 data 目录）。
+- 独立目录整理通过 `core.ScanMove` / `core.ExecuteMove` 契约接入（UI 用 `Options.ScanMove` / `Options.ExecuteMove` 钩子便于测试）；执行进度经 `win.Update` 回写信号，无窗口测试同步执行。核心 `ExecuteMove` 负责复制/校验/失败回滚并写入 `<目标目录>\darner-dina-move.log`；完成后由 UI 把 `config.json` 的 `independent_dir` 设为 `plan.TargetDir`（同时保留 `disable_all_mods` 等 UI 字段）并保存，再 `reload()` 刷新路径状态；独立目录模式下 `core.DiscoverPaths` 与 `core.LaunchEnv` 自动指向该目录。当前状态优先以 `paths.IndependentDir` 为准，未启用独立目录模式时按路径是否位于游戏目录/C 盘给出整理提示。
 - 存档布局：`core.Paths` 没有多档案字段，TitleID 数据目录由 `paths.SettingsFile` 所在目录推导（`TitleDir` 实为游戏目录）；`profiles.txt` 每行 `id<TAB>colour<TAB>name`，主档案固定为 `main` 且其 saves/storage 就在 TitleID 目录下，其他档案为 `profiles/<id>/saves`、`profiles/<id>/storage`；无列表或列表无 `main` 时默认主档案。存档管理卡片与原有存档迁移卡片分开保留，互不冲突；导入入口在游戏运行中禁用并拒绝执行。
 - Windows 图标由仓库根目录的 `rsrc_windows_amd64.syso` 提供，Go 交叉编译会自动链入；更新 `assets/icon.ico` 后按构建段命令重新生成并提交。`.gitignore` 只忽略 `mygo_windows_*.syso`，不会忽略该资源文件。
 - `ui.Tester` 可无窗口验证布局、配色、交互、滚动、环境变量锁定和 IME 状态，但不能替代 Windows 下真实 DirectWrite / IMM32 / 对话框 / D3D11 表现。

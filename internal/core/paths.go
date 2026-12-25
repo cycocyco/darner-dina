@@ -16,6 +16,7 @@ const (
 	PickedHomeVar     = "DARNER_HOME_PICKED"
 	PickedCacheVar    = "DARNER_CACHE_DIR_PICKED"
 	PickedDataVar     = "DARNER_DATA_DIR_PICKED"
+	GameDirVar        = "DARNER_GAME_DIR"
 	HomeVar           = "DARNER_HOME"
 	CacheVar          = "DARNER_CACHE_DIR"
 	DataVar           = "DARNER_DATA_DIR"
@@ -45,6 +46,11 @@ type ResolveOptions struct {
 	Env       Env
 	DarnerExe string
 	GameDir   string
+	// IndependentDir, when non-empty, overrides the folder layout with the
+	// selected independent directory: exe <dir>\darner.exe, home <dir>,
+	// data <dir>\data, cache <dir>\cache-next. LaunchEnv injects the four
+	// DARNER_* variables for child processes.
+	IndependentDir string
 	// Manual overrides from the launcher config; empty means automatic.
 	DataDirOverride     string
 	CacheDirOverride    string
@@ -75,6 +81,10 @@ type Paths struct {
 	DarnerDir string
 	GameDir   string
 	GameExe   string
+
+	// IndependentDir is non-empty in independent-directory mode (configured
+	// via LauncherConfig.IndependentDir); it is the Darner root and home.
+	IndependentDir string
 
 	Title               TitleInfo
 	SettingsFile        string
@@ -237,91 +247,117 @@ func ResolvePaths(opts ResolveOptions) Paths {
 		defaultHome = joinPath(base, "darner")
 	}
 
-	var lines []foldersLine
-	if p.FoldersFile != "" {
-		if b, err := os.ReadFile(p.FoldersFile); err == nil {
-			lines = parseFolders(string(b))
+	independent := strings.TrimSpace(opts.IndependentDir)
+	p.IndependentDir = independent
+	if independent != "" {
+		// Independent directory: the selected folder is the Darner root and
+		// home. exe, home contents, data and cache-next all live under it;
+		// LaunchEnv points Darner at it via DARNER_HOME/CACHE_DIR/DATA_DIR.
+		exe := strings.TrimSpace(opts.DarnerExe)
+		if exe == "" || !samePath(dirPath(exe), independent) {
+			exe = joinPath(independent, DarnerExeName)
 		}
-	}
-
-	homeOutside := outside(env, HomeVar)
-	dataOutside := outside(env, DataVar)
-	cacheOutside := outside(env, CacheVar)
-	p.HomeOutside, p.DataOutside, p.CacheOutside = homeOutside, dataOutside, cacheOutside
-
-	pickedHome := folderValue(lines, HomeVar)
-	pickedCache := folderValue(lines, CacheVar)
-	if pickedHome != "" {
-		p.PickedHome = pickedHome
-	}
-	if pickedCache != "" {
-		p.PickedCache = pickedCache
-	}
-
-	home := ""
-	if homeOutside {
-		home = envPathValue(env, HomeVar)
-	} else if pickedHome != "" {
-		home = pickedHome
-	} else {
-		home = defaultHome
-		p.HomeFromDefault = true
-	}
-	homeFrom := ""
-	if !homeOutside {
-		homeFrom = folderValue(lines, MoveHomeFromVar)
-	}
-	cacheFrom := folderValue(lines, MoveCacheFromVar)
-	if cacheOutside || !(pickedCache != "" || !homeOutside) {
-		cacheFrom = ""
-	}
-	p.MoveHomeFrom = homeFrom
-	p.MoveCacheFrom = cacheFrom
-
-	if homeFrom != "" && !samePath(homeFrom, home) {
-		p.MigrationPending = true
-		copyFn := opts.CopyHome
-		if copyFn == nil {
-			copyFn = checkHomeCopy
+		p.DarnerExe = exe
+		p.DarnerDir = dirPath(exe)
+		if p.GameDir == "" {
+			if v := envPathValue(env, GameDirVar); v != "" {
+				p.GameDir = v
+			}
 		}
-		if err := copyFn(homeFrom, home); err != nil {
-			// folders.rs: copying failed — use the old home for this run and
-			// retry on the next start.
-			p.MigrationFailed = true
-			home = homeFrom
-			p.Notes = append(p.Notes, fmt.Sprintf("Darner 目录迁移失败（%v），本次沿用旧目录 %s，下次启动重试。", err, homeFrom))
+		if p.GameDir != "" {
+			p.GameExe = joinPath(p.GameDir, GameExeName)
 		}
-	}
-	p.Home = home
-
-	inHome := pickedHome != "" || homeOutside || p.MigrationFailed
-	if dataOutside {
-		p.DataDir = envPathValue(env, DataVar)
-	} else if inHome {
-		p.DataDir = joinPath(home, "data")
+		p.Home = independent
+		p.DataDir = joinPath(independent, "data")
+		p.CacheDir = joinPath(independent, CacheInHomeName)
+		p.Notes = append(p.Notes, "独立目录模式："+independent)
 	} else {
-		p.DataDir = defaultDir(env, "data")
-	}
+		var lines []foldersLine
+		if p.FoldersFile != "" {
+			if b, err := os.ReadFile(p.FoldersFile); err == nil {
+				lines = parseFolders(string(b))
+			}
+		}
 
-	if cacheOutside {
-		p.CacheDir = envPathValue(env, CacheVar)
-	} else if pickedCache != "" {
-		p.CacheDir = pickedCache
-	} else if inHome {
-		p.CacheDir = joinPath(home, CacheInHomeName)
-	} else {
-		p.CacheDir = defaultDir(env, CacheInHomeName)
-		p.CacheFromDefault = true
-	}
-	if p.MigrationFailed && pickedCache == "" {
-		// folders.rs: a cache that follows the home waits with it and is not
-		// attempted while the home copy is retrying.
-		cacheFrom = ""
-	}
-	p.MoveCacheFrom = cacheFrom
-	p.CacheMovePending = cacheFrom != "" && !samePath(cacheFrom, p.CacheDir)
-	if p.CacheMovePending {
-		p.Notes = append(p.Notes, fmt.Sprintf("着色器缓存待迁移：%s → %s（迁移失败时保留旧目录，但本次仍使用新缓存目录）。", cacheFrom, p.CacheDir))
+		homeOutside := outside(env, HomeVar)
+		dataOutside := outside(env, DataVar)
+		cacheOutside := outside(env, CacheVar)
+		p.HomeOutside, p.DataOutside, p.CacheOutside = homeOutside, dataOutside, cacheOutside
+
+		pickedHome := folderValue(lines, HomeVar)
+		pickedCache := folderValue(lines, CacheVar)
+		if pickedHome != "" {
+			p.PickedHome = pickedHome
+		}
+		if pickedCache != "" {
+			p.PickedCache = pickedCache
+		}
+
+		home := ""
+		if homeOutside {
+			home = envPathValue(env, HomeVar)
+		} else if pickedHome != "" {
+			home = pickedHome
+		} else {
+			home = defaultHome
+			p.HomeFromDefault = true
+		}
+		homeFrom := ""
+		if !homeOutside {
+			homeFrom = folderValue(lines, MoveHomeFromVar)
+		}
+		cacheFrom := folderValue(lines, MoveCacheFromVar)
+		if cacheOutside || !(pickedCache != "" || !homeOutside) {
+			cacheFrom = ""
+		}
+		p.MoveHomeFrom = homeFrom
+		p.MoveCacheFrom = cacheFrom
+
+		if homeFrom != "" && !samePath(homeFrom, home) {
+			p.MigrationPending = true
+			copyFn := opts.CopyHome
+			if copyFn == nil {
+				copyFn = checkHomeCopy
+			}
+			if err := copyFn(homeFrom, home); err != nil {
+				// folders.rs: copying failed — use the old home for this run and
+				// retry on the next start.
+				p.MigrationFailed = true
+				home = homeFrom
+				p.Notes = append(p.Notes, fmt.Sprintf("Darner 目录迁移失败（%v），本次沿用旧目录 %s，下次启动重试。", err, homeFrom))
+			}
+		}
+		p.Home = home
+
+		inHome := pickedHome != "" || homeOutside || p.MigrationFailed
+		if dataOutside {
+			p.DataDir = envPathValue(env, DataVar)
+		} else if inHome {
+			p.DataDir = joinPath(home, "data")
+		} else {
+			p.DataDir = defaultDir(env, "data")
+		}
+
+		if cacheOutside {
+			p.CacheDir = envPathValue(env, CacheVar)
+		} else if pickedCache != "" {
+			p.CacheDir = pickedCache
+		} else if inHome {
+			p.CacheDir = joinPath(home, CacheInHomeName)
+		} else {
+			p.CacheDir = defaultDir(env, CacheInHomeName)
+			p.CacheFromDefault = true
+		}
+		if p.MigrationFailed && pickedCache == "" {
+			// folders.rs: a cache that follows the home waits with it and is not
+			// attempted while the home copy is retrying.
+			cacheFrom = ""
+		}
+		p.MoveCacheFrom = cacheFrom
+		p.CacheMovePending = cacheFrom != "" && !samePath(cacheFrom, p.CacheDir)
+		if p.CacheMovePending {
+			p.Notes = append(p.Notes, fmt.Sprintf("着色器缓存待迁移：%s → %s（迁移失败时保留旧目录，但本次仍使用新缓存目录）。", cacheFrom, p.CacheDir))
+		}
 	}
 
 	// TitleID from <gameDir>/MicrosoftGame.config, with Darner's hard-coded
@@ -564,10 +600,10 @@ func DiscoverGameDir(darnerExe string, env Env) (gameDir, gameExe string) {
 		places = append(places, dirPath(darnerExe))
 	}
 	if env != nil {
-		if v := envPathValue(env, "DARNER_GAME_DIR"); v != "" {
+		if v := envPathValue(env, GameDirVar); v != "" {
 			places = append(places, v)
 		}
-	} else if v := envPathValue(SystemEnv(), "DARNER_GAME_DIR"); v != "" {
+	} else if v := envPathValue(SystemEnv(), GameDirVar); v != "" {
 		places = append(places, v)
 	}
 	for _, dir := range places {

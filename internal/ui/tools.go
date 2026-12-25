@@ -38,7 +38,7 @@ func toolDisplayName(tool string) string {
 
 func (a *App) toolsPage() {
 	a.frameContentPadding(func() {
-		a.pageHeader("工具与日志", "预编译着色器、清理缓存、打包日志、打开常用目录、存档管理与迁移；破坏性操作在游戏运行中锁定。")
+		a.pageHeader("工具与日志", "预编译着色器、清理缓存、打包日志、打开常用目录、独立目录整理、存档管理与迁移；破坏性操作在游戏运行中锁定。")
 		if a.running {
 			mgo.Text("游戏运行中：工具执行与存档迁移已锁定（存档导入同样锁定，导出仍可用）；打开文件夹与查看日志仍可用（退出游戏后自动解锁）。").
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
@@ -51,6 +51,7 @@ func (a *App) toolsPage() {
 		a.latestLogCard()
 		a.saveManagementCard()
 		a.saveMigrationCard()
+		a.independentDirCard()
 		a.shortcutsCard()
 		mgo.Row().Style(s.Padding(10, 2, 0, 2)).Children(func() {
 			mgo.Text(a.messageSig).Style(
@@ -59,6 +60,7 @@ func (a *App) toolsPage() {
 		})
 		a.clearShadersDialog()
 		a.saveImportConfirmDialog()
+		a.moveConfirmDialog()
 	})
 }
 

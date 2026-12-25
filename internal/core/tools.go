@@ -116,6 +116,11 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 	}
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Dir = cwd
+	// Always pass the resolved environment: in independent-directory mode
+	// this redirects DARNER_HOME/CACHE/DATA/GAME_DIR so tools (preload,
+	// clear-shaders, nv-profile, zip-logs) never fall back to the C: default
+	// home and rewrite shader-replace there.
+	cmd.Env = LaunchEnv(paths)
 	cmd.Stdout = pw
 	cmd.Stderr = pw
 	hideCommandWindow(cmd)
@@ -130,11 +135,22 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 	// the reader sees EOF as soon as the process tree exits.
 	_ = pw.Close()
 
+	var nvLines []string
+	lineFn := onLine
+	if strings.TrimSpace(tool) == ToolNVProfile {
+		lineFn = func(line string) {
+			nvLines = append(nvLines, line)
+			if onLine != nil {
+				onLine(line)
+			}
+		}
+	}
+
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		defer pr.Close()
-		scanToolLines(ctx, pr, onLine)
+		scanToolLines(ctx, pr, lineFn)
 	}()
 
 	waitErr := cmd.Wait()
@@ -147,6 +163,11 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 		_ = pr.Close()
 		<-done
 	}
+	if strings.TrimSpace(tool) == ToolNVProfile && onLine != nil && ctx.Err() == nil {
+		if hint := nvProfileHint(strings.Join(nvLines, "\n")); hint != "" {
+			onLine(hint)
+		}
+	}
 	if waitErr != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
@@ -154,6 +175,23 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 		return fmt.Errorf("%s %s 执行失败：%w", basePath(exe), strings.Join(args, " "), waitErr)
 	}
 	return nil
+}
+
+// nvProfileHint inspects `darner nv-profile` status output (read-only) for a
+// renamed/moved exe or an unset shader heap and returns an administrator hint.
+// It never runs `--mb` and never elevates privileges.
+func nvProfileHint(output string) string {
+	low := strings.ToLower(output)
+	mismatch := strings.Contains(low, "not the one found by name") ||
+		strings.Contains(low, "in no profile") ||
+		strings.Contains(low, "shader heap not set") ||
+		strings.Contains(low, "invalid_user_privilege") ||
+		strings.Contains(low, "administrator") ||
+		strings.Contains(low, "privilege")
+	if !mismatch {
+		return ""
+	}
+	return "提示：nv-profile 检测到着色器堆未设置或配置失配；请以管理员身份运行 darner.exe nv-profile --mb 2048 重新设置（需要管理员权限，启动器不会自动提权）。"
 }
 
 // scanToolLines reads r line by line on '\n', stripping a trailing '\r'. The

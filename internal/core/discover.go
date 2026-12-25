@@ -17,6 +17,31 @@ func DiscoverPaths(env Env, cfg LauncherConfig) Paths {
 	}
 	exe := strings.TrimSpace(cfg.DarnerExe)
 	gameDir := strings.TrimSpace(cfg.GameDir)
+	independent := strings.TrimSpace(cfg.IndependentDir)
+	if independent != "" {
+		// Independent-directory mode: the target directory is the Darner
+		// root (exe + home + data + cache-next). Any inherited DarnerExe
+		// outside it is ignored; a DarnerExe already inside it is kept (so a
+		// versioned exe picked inside the independent directory still works).
+		if exe == "" || !samePath(dirPath(exe), independent) {
+			exe = joinPath(independent, DarnerExeName)
+		}
+		if gameDir == "" {
+			if v := envPathValue(env, GameDirVar); v != "" {
+				gameDir = v
+			}
+		} else if fi, err := os.Stat(gameDir); err == nil && !fi.IsDir() {
+			gameDir = dirPath(gameDir)
+		}
+		return ResolvePaths(ResolveOptions{
+			Env:                 env,
+			DarnerExe:           exe,
+			GameDir:             gameDir,
+			Cwd:                 dirPath(exe),
+			IndependentDir:      independent,
+			ControlsIniOverride: strings.TrimSpace(cfg.ControlsIni),
+		})
+	}
 	if gameDir == "" {
 		if d, _ := DiscoverGameDir(exe, env); d != "" {
 			gameDir = d

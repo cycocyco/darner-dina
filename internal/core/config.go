@@ -10,12 +10,20 @@ import (
 // %LOCALAPPDATA%\darner-dina\config.json. It never lives in the game or
 // Darner folders.
 type LauncherConfig struct {
-	DarnerExe      string `json:"darner_exe,omitempty"`
-	GameDir        string `json:"game_dir,omitempty"`
-	DataDir        string `json:"data_dir,omitempty"`
-	CacheDir       string `json:"cache_dir,omitempty"`
-	ControlsIni    string `json:"controls_ini,omitempty"`
-	DarnerVersion  string `json:"darner_version,omitempty"`
+	DarnerExe     string `json:"darner_exe,omitempty"`
+	GameDir       string `json:"game_dir,omitempty"`
+	DataDir       string `json:"data_dir,omitempty"`
+	CacheDir      string `json:"cache_dir,omitempty"`
+	ControlsIni   string `json:"controls_ini,omitempty"`
+	DarnerVersion string `json:"darner_version,omitempty"`
+	// IndependentDir is the user-selected independent directory for Darner.
+	// When set, DiscoverPaths treats it as the Darner root: darner.exe is
+	// <dir>\darner.exe, the Darner home is <dir> itself (data in <dir>\data,
+	// cache in <dir>\cache-next), and LaunchEnv injects DARNER_GAME_DIR,
+	// DARNER_HOME, DARNER_CACHE_DIR and DARNER_DATA_DIR for every launch/tool/
+	// verification run. It takes precedence over DarnerExe/DataDir/CacheDir.
+	// The UI sets this to MovePlan.TargetDir after a successful ExecuteMove.
+	IndependentDir string `json:"independent_dir,omitempty"`
 	OnboardingDone bool   `json:"onboarding_done,omitempty"`
 }
 

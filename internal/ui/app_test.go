@@ -649,18 +649,49 @@ func TestScreenshots(t *testing.T) {
 	}
 	savePNG(t, filepath.Join("..", "..", "build", "screenshot-runtime.png"), img5)
 
-	toolsShot := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	toolsShot := newUIFixture(t, fixtureOpts{
+		withConfig: true, onboarded: true, dirQueue: []string{`D:\Darner`},
+	})
 	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "saves", "slot1", "save.dat"), "slot-one")
 	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "saves", "slot2", "save.dat"), "slot-two")
 	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "storage", "account.dat"), "account")
 	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "profiles.txt"),
 		"main\t0\tPlayer 1\np2\t1\tPlayer 2\n")
 	writeSaveTestFile(t, filepath.Join(toolsShot.titleDir, "profiles", "p2", "saves", "p2.dat"), "p2-save")
+	// Show the card while Darner still lives in the game folder and on C:,
+	// with a scanned plan expanded for the screenshot.
+	toolsShot.app.paths.GameDir = `D:\Games\GTA VI`
+	toolsShot.app.paths.DarnerDir = `D:\Games\GTA VI\Darner`
+	toolsShot.app.paths.Home = `C:\Users\lee\AppData\Local\darner`
+	toolsShot.app.paths.DataDir = `C:\Users\lee\AppData\Local\darner\data`
+	toolsShot.app.paths.CacheDir = `C:\Users\lee\AppData\Local\darner\cache-next`
+	toolsShot.app.opts.ScanMove = func(paths core.Paths, targetDir string) (core.MovePlan, error) {
+		return core.MovePlan{
+			TargetDir:  targetDir,
+			TotalBytes: 18*1024*1024 + 850*1024*1024 + 3*1024*1024*1024,
+			Items: []core.MoveItem{
+				{
+					Src: `D:\Games\GTA VI\Darner\darner.exe`, Dst: targetDir + `\darner.exe`,
+					Kind: "darner", Bytes: 18 * 1024 * 1024, Files: 1,
+				},
+				{
+					Src: `C:\Users\lee\AppData\Local\darner\data`, Dst: targetDir + `\data`,
+					Kind: "data", Bytes: 850 * 1024 * 1024, Files: 128,
+				},
+				{
+					Src: `C:\Users\lee\AppData\Local\darner\cache-next`, Dst: targetDir + `\cache-next`,
+					Kind: "cache", Bytes: 3 * 1024 * 1024 * 1024, Files: 2140,
+				},
+			},
+			Warnings: []string{"目标目录已有同名文件，移动前会写入回退日志。"},
+		}, nil
+	}
 	toolsShot.click("工具与日志")
-	toolsShot.app.setMessage("已读取当前档案存档：文件数 2，大小 18 B。")
-	toolsShot.app.bump()
+	scrollUntilInView(t, toolsShot.tt, "独立目录整理")
+	scrollUntilInView(t, toolsShot.tt, "选择目标目录…")
+	toolsShot.click("选择目标目录…")
 	toolsShot.tt.Frame()
-	scrollUntilInView(t, toolsShot.tt, "存档管理")
+	scrollUntilInView(t, toolsShot.tt, "确认移动…")
 	toolsShot.tt.SetScale(2)
 	toolsShot.tt.Frame()
 	img6 := toolsShot.tt.Image()

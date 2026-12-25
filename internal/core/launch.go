@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -28,11 +29,19 @@ func PreloadArgs(gameExe string) []string {
 // StartProcess starts exe with exactly args, working directory fixed to cwd
 // (darner.exe's own folder unless given), and reaps it in a goroutine.
 func StartProcess(exe string, args []string, cwd string) (int, error) {
+	return StartProcessEnv(exe, args, cwd, nil)
+}
+
+// StartProcessEnv is StartProcess with an explicit environment (nil inherits
+// the current process environment). Use LaunchEnv(paths) to build the
+// environment for an independent-directory installation.
+func StartProcessEnv(exe string, args []string, cwd string, env []string) (int, error) {
 	if cwd == "" {
 		cwd = dirPath(exe)
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = cwd
+	cmd.Env = env
 	if err := cmd.Start(); err != nil {
 		return 0, err
 	}
@@ -42,14 +51,193 @@ func StartProcess(exe string, args []string, cwd string) (int, error) {
 }
 
 // LaunchGame starts darner.exe bare with cwd fixed to its own directory.
+// When the exe is in a configured independent directory (LauncherConfig.
+// IndependentDir), LaunchEnv is injected automatically so bare launches never
+// fall back to the old folders; otherwise the process inherits the current
+// environment unchanged.
 func LaunchGame(darnerExe string) (int, error) {
+	if p, ok := inferIndependentPaths(darnerExe, ""); ok {
+		return LaunchGameWithPaths(p)
+	}
 	return StartProcess(darnerExe, LaunchArgs(), dirPath(darnerExe))
 }
 
+// LaunchGameEnv starts darner.exe bare with extraEnv overlaid on the
+// environment. In independent-directory mode LaunchEnv(paths) is included
+// automatically and extraEnv (e.g. DARNER_NO_MODS=1) overlays it.
+func LaunchGameEnv(darnerExe string, extraEnv []string) (int, error) {
+	if p, ok := inferIndependentPaths(darnerExe, ""); ok {
+		return StartProcessEnv(darnerExe, LaunchArgs(), dirPath(darnerExe), mergeEnv(LaunchEnv(p), extraEnv))
+	}
+	return StartProcessEnv(darnerExe, LaunchArgs(), dirPath(darnerExe), mergeEnv(os.Environ(), extraEnv))
+}
+
 // LaunchPreload starts `darner.exe preload [gameExe]` with cwd fixed to
-// darner.exe's directory.
+// darner.exe's directory. Independent-directory installations get LaunchEnv
+// injected automatically.
 func LaunchPreload(darnerExe, gameExe string) (int, error) {
+	if p, ok := inferIndependentPaths(darnerExe, gameExe); ok {
+		return LaunchPreloadWithPaths(p)
+	}
 	return StartProcess(darnerExe, PreloadArgs(gameExe), dirPath(darnerExe))
+}
+
+// LaunchPreloadEnv is LaunchPreload with extraEnv overlaid on the environment
+// (e.g. LaunchEnv(paths)).
+func LaunchPreloadEnv(darnerExe, gameExe string, extraEnv []string) (int, error) {
+	if p, ok := inferIndependentPaths(darnerExe, gameExe); ok {
+		return StartProcessEnv(darnerExe, PreloadArgs(gameExe), dirPath(darnerExe), mergeEnv(LaunchEnv(p), extraEnv))
+	}
+	return StartProcessEnv(darnerExe, PreloadArgs(gameExe), dirPath(darnerExe), mergeEnv(os.Environ(), extraEnv))
+}
+
+// inferIndependentPaths recognises an independent-directory installation for
+// legacy callers that only pass an exe path. It first consults the launcher
+// config (IndependentDir matching the exe folder); if no config matches, a
+// preload caller with a game exe elsewhere plus independent-layout markers
+// (data/, cache-next/ or the move log beside the exe) is also treated as
+// independent. It never creates or modifies files.
+func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
+	exe = strings.TrimSpace(exe)
+	exeDir := dirPath(exe)
+	if exeDir == "" {
+		return Paths{}, false
+	}
+	env := SystemEnv()
+	if cfg, _, exists, err := LoadConfig(env, ""); err == nil && exists &&
+		strings.TrimSpace(cfg.IndependentDir) != "" && samePath(cfg.IndependentDir, exeDir) {
+		gameDir := strings.TrimSpace(cfg.GameDir)
+		if strings.TrimSpace(gameExe) != "" {
+			gameDir = dirPath(gameExe)
+		}
+		p := ResolvePaths(ResolveOptions{
+			Env:            env,
+			DarnerExe:      exe,
+			GameDir:        gameDir,
+			Cwd:            exeDir,
+			IndependentDir: strings.TrimSpace(cfg.IndependentDir),
+		})
+		return p, true
+	}
+	markers := dirExists(joinPath(exeDir, "data")) ||
+		dirExists(joinPath(exeDir, CacheInHomeName)) ||
+		fileExists(joinPath(exeDir, MoveLogFileName))
+	if !markers {
+		return Paths{}, false
+	}
+	if strings.TrimSpace(gameExe) != "" && samePath(dirPath(gameExe), exeDir) {
+		// Still a normal beside-the-game installation; never inject just
+		// because the game folder happens to contain a data directory.
+		return Paths{}, false
+	}
+	gameDir := ""
+	if strings.TrimSpace(gameExe) != "" {
+		gameDir = dirPath(gameExe)
+	} else {
+		gameDir = envPathValue(env, GameDirVar)
+	}
+	p := ResolvePaths(ResolveOptions{
+		Env:            env,
+		DarnerExe:      exe,
+		GameDir:        gameDir,
+		Cwd:            exeDir,
+		IndependentDir: exeDir,
+	})
+	return p, true
+}
+
+// LaunchGameWithPaths starts darner.exe bare using paths.DarnerExe and
+// LaunchEnv(paths) so the child always sees the independent directory.
+func LaunchGameWithPaths(paths Paths, extraEnv ...string) (int, error) {
+	return StartProcessEnv(paths.DarnerExe, LaunchArgs(), dirPath(paths.DarnerExe), mergeEnv(LaunchEnv(paths), extraEnv))
+}
+
+// LaunchPreloadWithPaths starts `darner.exe preload [gameExe]` using
+// paths.DarnerExe, paths.GameExe and LaunchEnv(paths).
+func LaunchPreloadWithPaths(paths Paths, extraEnv ...string) (int, error) {
+	return StartProcessEnv(paths.DarnerExe, PreloadArgs(paths.GameExe), dirPath(paths.DarnerExe), mergeEnv(LaunchEnv(paths), extraEnv))
+}
+
+// LaunchEnv returns the environment for launching darner.exe, running its
+// tools, or verifying an installation. In independent-directory mode it
+// starts from os.Environ() and replaces DARNER_HOME, DARNER_CACHE_DIR,
+// DARNER_DATA_DIR and (when known) DARNER_GAME_DIR with the independent
+// locations. It strips any inherited DARNER_*_PICKED markers and never sets
+// them, so Darner treats the four variables as set from outside and never
+// overrides them from folders.txt. Outside independent mode it returns
+// os.Environ() unchanged.
+func LaunchEnv(paths Paths) []string {
+	base := os.Environ()
+	ind := strings.TrimSpace(paths.IndependentDir)
+	if ind == "" {
+		return base
+	}
+	home := strings.TrimSpace(paths.Home)
+	if home == "" {
+		home = ind
+	}
+	cache := strings.TrimSpace(paths.CacheDir)
+	if cache == "" {
+		cache = joinPath(home, CacheInHomeName)
+	}
+	data := strings.TrimSpace(paths.DataDir)
+	if data == "" {
+		data = joinPath(home, "data")
+	}
+	game := strings.TrimSpace(paths.GameDir)
+	drop := map[string]bool{
+		PickedHomeVar: true, PickedCacheVar: true, PickedDataVar: true,
+		GameDirVar: true, HomeVar: true, CacheVar: true, DataVar: true,
+	}
+	out := make([]string, 0, len(base)+4)
+	for _, kv := range base {
+		key := kv
+		if i := strings.IndexByte(kv, '='); i > 0 {
+			key = kv[:i]
+		}
+		if drop[strings.ToUpper(key)] {
+			continue
+		}
+		out = append(out, kv)
+	}
+	out = append(out, GameDirVar+"="+game, HomeVar+"="+home, CacheVar+"="+cache, DataVar+"="+data)
+	return out
+}
+
+// mergeEnv overlays extra key=value entries on base, replacing existing keys
+// in place (Windows keys are compared case-insensitively).
+func mergeEnv(base, extra []string) []string {
+	if len(extra) == 0 {
+		return base
+	}
+	keyOf := func(k string) string {
+		if runtime.GOOS == "windows" {
+			return strings.ToUpper(k)
+		}
+		return k
+	}
+	out := make([]string, len(base))
+	copy(out, base)
+	idx := make(map[string]int, len(out))
+	for i, kv := range out {
+		if j := strings.IndexByte(kv, '='); j > 0 {
+			idx[keyOf(kv[:j])] = i
+		}
+	}
+	for _, kv := range extra {
+		j := strings.IndexByte(kv, '=')
+		if j <= 0 {
+			continue
+		}
+		k := keyOf(kv[:j])
+		if i, ok := idx[k]; ok {
+			out[i] = kv
+		} else {
+			idx[k] = len(out)
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // ProbeVersion asks darner.exe --version with a short timeout and extracts the
@@ -57,6 +245,25 @@ func LaunchPreload(darnerExe, gameExe string) (int, error) {
 // folders::apply or migrate anything. On non-Windows it only succeeds for an
 // executable that answers; failures return "未知".
 func ProbeVersion(exe string) string {
+	if p, ok := inferIndependentPaths(exe, ""); ok {
+		return probeVersionEnv(exe, LaunchEnv(p))
+	}
+	return probeVersionEnv(exe, nil)
+}
+
+// ProbeVersionEnv is ProbeVersion with an explicit environment (nil inherits
+// the current process environment).
+func ProbeVersionEnv(exe string, env []string) string {
+	return probeVersionEnv(exe, env)
+}
+
+// ProbeVersionWithPaths probes darner.exe with LaunchEnv(paths), so a
+// verification probe never runs bare outside the independent directory.
+func ProbeVersionWithPaths(paths Paths) string {
+	return probeVersionEnv(paths.DarnerExe, LaunchEnv(paths))
+}
+
+func probeVersionEnv(exe string, env []string) string {
 	if !fileExists(exe) {
 		return "未知"
 	}
@@ -64,6 +271,7 @@ func ProbeVersion(exe string) string {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "--version")
 	cmd.Dir = filepath.Dir(exe)
+	cmd.Env = env
 	hideCommandWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {

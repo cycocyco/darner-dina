@@ -89,6 +89,11 @@ type Options struct {
 	ListRuntimes    func(paths core.Paths) []core.RuntimeItem
 	DownloadRuntime func(paths core.Paths, id string, progress func(done, total int64)) error
 	ReuseRuntime    func(paths core.Paths, id string, srcDir string) error
+	// ScanMove and ExecuteMove are hooks over core.ScanMove and core.ExecuteMove.
+	// Tests inject them; the real app scans and moves Darner files into an
+	// independent directory.
+	ScanMove    func(paths core.Paths, targetDir string) (core.MovePlan, error)
+	ExecuteMove func(paths core.Paths, plan core.MovePlan, progress func(done, total int64, current string)) error
 }
 
 // App holds the window state. Signals drive the reactive parts; filesystem
@@ -184,6 +189,22 @@ type App struct {
 	pendingSaveImport        string
 	pendingSaveImportSaves   string
 	pendingSaveImportStorage string
+
+	// Independent directory organization state (tools & logs page).
+	moveTargetDir   string
+	movePlan        *core.MovePlan
+	moveScanning    bool
+	moveScanErr     string
+	moveBusy        bool
+	moveConfirmOpen *mgo.Signal[bool]
+	movePct         *mgo.Signal[int]
+	moveCurrentSig  *mgo.Signal[string]
+	moveProgressSig *mgo.Signal[string]
+	moveDoneBytes   int64
+	moveTotalBytes  int64
+	moveCurrent     string
+	moveResult      string
+	moveResultErr   bool
 }
 
 // NewApp returns the application with default (real) dependencies. Passing nil
@@ -214,13 +235,9 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		opts.LaunchGame = core.LaunchGame
 	}
 	if opts.LaunchGameEnv == nil {
-		base := opts.LaunchGame
-		opts.LaunchGameEnv = func(exe string, extraEnv []string) (int, error) {
-			if len(extraEnv) == 0 {
-				return base(exe)
-			}
-			return launchProcessWithEnv(exe, extraEnv)
-		}
+		// core injects the independent-directory env (DARNER_HOME etc.)
+		// alongside extra vars such as DARNER_NO_MODS=1.
+		opts.LaunchGameEnv = core.LaunchGameEnv
 	}
 	if opts.LaunchPreload == nil {
 		opts.LaunchPreload = core.LaunchPreload
@@ -255,6 +272,12 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 	if opts.ReuseRuntime == nil {
 		opts.ReuseRuntime = core.ReuseRuntime
 	}
+	if opts.ScanMove == nil {
+		opts.ScanMove = core.ScanMove
+	}
+	if opts.ExecuteMove == nil {
+		opts.ExecuteMove = core.ExecuteMove
+	}
 	a := &App{
 		win:                   win,
 		opts:                  opts,
@@ -283,6 +306,10 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		toolLogRev:            mgo.NewSignal(0),
 		clearConfirmOpen:      mgo.NewSignal(false),
 		saveImportConfirmOpen: mgo.NewSignal(false),
+		moveConfirmOpen:       mgo.NewSignal(false),
+		movePct:               mgo.NewSignal(0),
+		moveCurrentSig:        mgo.NewSignal(""),
+		moveProgressSig:       mgo.NewSignal(""),
 	}
 	a.reload()
 	return a
