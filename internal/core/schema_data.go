@@ -103,9 +103,14 @@ func buildSchema() {
 		"1920x1080", "1920 × 1080", "1664x936", "1664 × 936",
 		"1280x720", "1280 × 720",
 	)
+	// 116/138/158/224 sit just under 120/144/165/240 Hz so a variable-refresh
+	// display (G-Sync/FreeSync) stays in range without tearing (upstream).
 	fpsChoices := choicePairs(
-		"30", "30 FPS", "40", "40 FPS", "60", "60 FPS", "120", "120 FPS",
-		"144", "144 FPS", "240", "240 FPS", "unlimited", "无限制",
+		"20", "20 FPS", "30", "30 FPS", "40", "40 FPS", "60", "60 FPS",
+		"116", "116 FPS（120 Hz VRR）", "120", "120 FPS",
+		"138", "138 FPS（144 Hz VRR）", "144", "144 FPS",
+		"158", "158 FPS（165 Hz VRR）", "165", "165 FPS",
+		"224", "224 FPS（240 Hz VRR）", "240", "240 FPS", "unlimited", "无限制",
 	)
 	upscalerChoices := choicePairs("off", "关闭", "dlss", "DLSS", "fsr", "FSR", "dittosr", "DittoSR")
 	upscalerModeChoices := choicePairs(
@@ -195,7 +200,7 @@ func buildSchema() {
 			Effect:  EffectStart, EffectText: "下次启动生效：游戏仅在启动时按此尺寸创建窗口与后台缓冲区。",
 			Pages: []string{PageGraphics}, Group: "display"},
 		{Key: "frame_rate", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "帧率上限",
-			About: "游戏目标每秒帧数：决定请求的帧间隔与游戏时钟最小步长。",
+			About: "游戏目标每秒帧数：决定请求的帧间隔与游戏时钟最小步长。VRR 显示器（G-Sync/FreeSync）选略低于刷新率的档位（116/138/158/224）可避免撕裂。",
 			Kind:  KindSelect, Choices: fpsChoices, Default: "default",
 			EnvVars: []string{"DARNER_FRAME_RATE"}, Effect: EffectNow, Pages: []string{PageGraphics}, Group: "display"},
 		{Key: "motion_blur", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "动态模糊",
