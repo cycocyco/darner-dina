@@ -10,11 +10,16 @@ import (
 // %LOCALAPPDATA%\darner-dina\config.json. It never lives in the game or
 // Darner folders.
 type LauncherConfig struct {
-	DarnerExe     string `json:"darner_exe,omitempty"`
-	GameDir       string `json:"game_dir,omitempty"`
-	DataDir       string `json:"data_dir,omitempty"`
-	CacheDir      string `json:"cache_dir,omitempty"`
-	ControlsIni   string `json:"controls_ini,omitempty"`
+	DarnerExe   string `json:"darner_exe,omitempty"`
+	GameDir     string `json:"game_dir,omitempty"`
+	DataDir     string `json:"data_dir,omitempty"`
+	CacheDir    string `json:"cache_dir,omitempty"`
+	ControlsIni string `json:"controls_ini,omitempty"`
+	// ModsDir is the user-selected mods folder. Empty means automatic
+	// (Darner's normal mods search order, see ModsDir). When set, the mods
+	// page manages this folder and every launch/tool injects
+	// DARNER_MODS_DIR=<ModsDir>.
+	ModsDir       string `json:"mods_dir,omitempty"`
 	DarnerVersion string `json:"darner_version,omitempty"`
 	// IndependentDir is the user-selected independent directory for Darner.
 	// When set, DiscoverPaths treats it as the Darner root: darner.exe is

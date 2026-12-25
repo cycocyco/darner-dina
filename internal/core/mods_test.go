@@ -362,3 +362,117 @@ func TestImportModsCopiesAndReportsConflicts(t *testing.T) {
 		t.Errorf("custom imported = %#v", imported)
 	}
 }
+
+func TestConfigModsDirRoundTrip(t *testing.T) {
+	tmp := t.TempDir()
+	local := filepath.Join(tmp, "Local")
+	env := Env{"LOCALAPPDATA": local}
+	modsDir := filepath.Join(tmp, "MyMods")
+
+	cfg := LauncherConfig{
+		DarnerExe: filepath.Join(tmp, "Darner", "darner.exe"),
+		GameDir:   filepath.Join(tmp, "Game"),
+		ModsDir:   modsDir,
+	}
+	path, err := SaveConfig(env, local, cfg)
+	if err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"mods_dir": "`+strings.ReplaceAll(modsDir, `\`, `\\`)+`"`) {
+		t.Errorf("config.json missing mods_dir: %s", data)
+	}
+	got, _, exists, err := LoadConfig(env, local)
+	if err != nil || !exists {
+		t.Fatalf("LoadConfig exists=%v err=%v", exists, err)
+	}
+	if got.ModsDir != modsDir {
+		t.Errorf("ModsDir round trip = %q, want %q", got.ModsDir, modsDir)
+	}
+	paths := DiscoverPaths(env, got)
+	if paths.ModsDirOverride != modsDir {
+		t.Errorf("DiscoverPaths ModsDirOverride = %q, want %q", paths.ModsDirOverride, modsDir)
+	}
+
+	// Empty mods_dir means automatic and is omitted from JSON.
+	cfg.ModsDir = ""
+	path, err = SaveConfig(env, local, cfg)
+	if err != nil {
+		t.Fatalf("SaveConfig empty: %v", err)
+	}
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"mods_dir"`) {
+		t.Errorf("empty mods_dir should be omitted: %s", data)
+	}
+	got, _, _, err = LoadConfig(env, local)
+	if err != nil || got.ModsDir != "" {
+		t.Errorf("ModsDir after clearing = %q err=%v, want empty", got.ModsDir, err)
+	}
+}
+
+func TestModsDirOverrideRestrictsListImportAndCreates(t *testing.T) {
+	tmp := t.TempDir()
+	gameDir := filepath.Join(tmp, "Game")
+	env := Env{"LOCALAPPDATA": filepath.Join(tmp, "Local")}
+	paths := modTestPaths(gameDir, env)
+
+	// Default folders contain mods and a winmm proxy; they must be ignored
+	// once a mods folder is selected.
+	parentMods := filepath.Join(tmp, "mods")
+	writeFile(t, filepath.Join(parentMods, "alpha.dll"), "alpha")
+	writeFile(t, filepath.Join(tmp, "winmm.dll"), "proxy")
+
+	selected := filepath.Join(tmp, "SelectedMods")
+	paths.ModsDirOverride = selected
+	if got := ModsDir(paths); got != selected {
+		t.Errorf("ModsDir override = %q, want %q", got, selected)
+	}
+	if st, err := os.Stat(selected); err != nil || !st.IsDir() {
+		t.Fatalf("ModsDir override did not create %s: %v", selected, err)
+	}
+
+	writeFile(t, filepath.Join(selected, "custom.dll"), "custom")
+	writeFile(t, filepath.Join(selected, "trainer.asi.disabled"), "disabled")
+	mods, err := ListMods(paths)
+	if err != nil {
+		t.Fatalf("ListMods: %v", err)
+	}
+	if len(mods) != 2 {
+		t.Fatalf("ListMods with override = %#v, want 2 selected-dir entries", mods)
+	}
+	for _, m := range mods {
+		if m.Dir != selected {
+			t.Errorf("ListMods entry %+v outside selected dir %s", m, selected)
+		}
+	}
+
+	// Import goes into the selected folder, not the default one.
+	src := filepath.Join(tmp, "src")
+	writeFile(t, filepath.Join(src, "imported.asi"), "payload")
+	imported, err := ImportMods(paths, []string{filepath.Join(src, "imported.asi")})
+	if err != nil {
+		t.Fatalf("ImportMods override: %v", err)
+	}
+	wantImported := filepath.Join(selected, "imported.asi")
+	if !reflect.DeepEqual(imported, []string{wantImported}) {
+		t.Errorf("imported = %#v, want [%s]", imported, wantImported)
+	}
+	if _, err := os.Stat(filepath.Join(parentMods, "imported.asi")); !os.IsNotExist(err) {
+		t.Errorf("import leaked into default mods folder")
+	}
+
+	// Enable/disable on a listed path stays in the selected folder.
+	custom := filepath.Join(selected, "custom.dll")
+	if err := SetModEnabled(custom, false); err != nil {
+		t.Fatalf("SetModEnabled selected: %v", err)
+	}
+	if _, err := os.Stat(custom + ".disabled"); err != nil {
+		t.Errorf("selected mod not disabled: %v", err)
+	}
+}

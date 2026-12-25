@@ -156,6 +156,21 @@ func TestRunDarnerToolArgsAndWorkingDir(t *testing.T) {
 	}
 }
 
+func TestRunDarnerToolInjectsSelectedModsDir(t *testing.T) {
+	paths := writeFakeDarnerTool(t, "echo \"mods=$DARNER_MODS_DIR\"\n")
+	modsDir := filepath.Join(t.TempDir(), "SelectedMods")
+	paths.ModsDirOverride = modsDir
+	var lines []string
+	if err := RunDarnerTool(paths, ToolPreload, func(line string) {
+		lines = append(lines, line)
+	}); err != nil {
+		t.Fatalf("RunDarnerTool: %v", err)
+	}
+	if len(lines) != 1 || lines[0] != "mods="+modsDir {
+		t.Errorf("tool env lines = %v, want [mods=%s]", lines, modsDir)
+	}
+}
+
 func TestRunDarnerToolCancelBeforeStartDoesNotSpawn(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix shell fake darner.exe is not runnable on Windows")

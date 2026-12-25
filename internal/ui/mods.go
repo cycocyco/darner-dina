@@ -56,10 +56,7 @@ func (a *App) modsPage() {
 			mgo.Text("游戏运行中：模组管理已锁定，避免与游戏内加载冲突（退出游戏后自动解锁）。").
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 		}
-		dir := ""
-		if a.paths.DarnerExe != "" {
-			dir = core.ModsDir(a.paths)
-		}
+		dir := a.effectiveModsDir()
 		mods, err := core.ListMods(a.paths)
 		a.modsToolbarCard(dir, len(mods))
 		a.modsListCard(mods, err)
@@ -81,6 +78,26 @@ func (a *App) modsPage() {
 func (a *App) modsToolbarCard(dir string, count int) {
 	card("模组管理", fmt.Sprintf("当前生效目录 · %d 个文件", count), func() {
 		cardRows(func() {
+			selected := a.selectedModsDir()
+			mode := "自动"
+			if selected != "" {
+				mode = "手动选择"
+			}
+			dirDesc := dir
+			if dirDesc == "" {
+				dirDesc = "未定位 darner.exe，无法确定 mods 目录"
+			}
+			row("当前生效模组目录", dirDesc, mode, false, func() {
+				pick := smallButton("选择目录…", a.chooseModsDir)
+				reset := smallButton("恢复自动", a.restoreModsDirAuto)
+				if a.running {
+					pick = pick.Disabled(true)
+					reset = reset.Disabled(true)
+				}
+				_ = pick
+				_ = reset
+			})
+
 			// Master switch: stored in launcher config, injected at launch.
 			row("全部禁用模组", "开启后启动游戏时注入环境变量 DARNER_NO_MODS=1，不移动或改名现有文件；保存在启动器配置 config.json。", "", false, func() {
 				sig := mgo.NewSignal(a.disableAllMods)
@@ -97,13 +114,9 @@ func (a *App) modsToolbarCard(dir string, count int) {
 				_ = sw
 			})
 
-			dirDesc := dir
-			if dirDesc == "" {
-				dirDesc = "未定位 darner.exe，无法确定 mods 目录"
-			}
 			row("mods 目录", dirDesc, "", false, func() {
 				open := smallButtonNamed("打开 mods 目录", "打开 mods 目录", a.onOpenModsDir)
-				if a.running || a.paths.DarnerExe == "" {
+				if a.running || dir == "" {
 					open = open.Disabled(true)
 				}
 				_ = open
@@ -118,6 +131,63 @@ func (a *App) modsToolbarCard(dir string, count int) {
 			})
 		})
 	})
+}
+
+// selectedModsDir is the mods folder chosen in config.json, or "" when the
+// launcher is in automatic mode.
+func (a *App) selectedModsDir() string {
+	if v := strings.TrimSpace(a.paths.ModsDirOverride); v != "" {
+		return v
+	}
+	return strings.TrimSpace(a.cfg.ModsDir)
+}
+
+// effectiveModsDir is the actual mods folder in use, matching what the mods
+// page lists and what launch/tools inject as DARNER_MODS_DIR.
+func (a *App) effectiveModsDir() string {
+	if a.selectedModsDir() == "" && a.paths.DarnerExe == "" {
+		return ""
+	}
+	return core.ModsDir(a.paths)
+}
+
+func (a *App) chooseModsDir() {
+	if a.running {
+		a.setMessage(a.disabledMessage())
+		a.bump()
+		return
+	}
+	a.afterDialog(a.pickDir("选择模组目录"), func(path string) {
+		path = strings.TrimSpace(path)
+		if path == "" {
+			return
+		}
+		a.cfg.ModsDir = path
+		a.saveConfig()
+		a.reload()
+		a.setMessage("已选择模组目录：" + path + "（启动游戏与工具将注入 DARNER_MODS_DIR）")
+	})
+}
+
+func (a *App) restoreModsDirAuto() {
+	if a.running {
+		a.setMessage(a.disabledMessage())
+		a.bump()
+		return
+	}
+	if strings.TrimSpace(a.cfg.ModsDir) == "" {
+		a.setMessage("模组目录已是自动模式。")
+		a.bump()
+		return
+	}
+	a.cfg.ModsDir = ""
+	a.saveConfig()
+	a.reload()
+	if dir := a.effectiveModsDir(); dir != "" {
+		a.setMessage("已恢复自动模组目录：" + dir)
+	} else {
+		a.setMessage("已恢复自动模组目录。")
+	}
 }
 
 func (a *App) modsListCard(mods []core.ModInfo, err error) {
@@ -295,14 +365,9 @@ func (a *App) onOpenModsDir() {
 	if a.running {
 		return
 	}
-	if a.paths.DarnerExe == "" {
-		a.setMessage("未定位 darner.exe，无法确定 mods 目录。")
-		a.bump()
-		return
-	}
-	dir := core.ModsDir(a.paths)
+	dir := a.effectiveModsDir()
 	if dir == "" {
-		a.setMessage("无法确定 mods 目录。")
+		a.setMessage("未定位 darner.exe，无法确定 mods 目录。")
 		a.bump()
 		return
 	}

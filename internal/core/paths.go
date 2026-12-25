@@ -55,6 +55,10 @@ type ResolveOptions struct {
 	DataDirOverride     string
 	CacheDirOverride    string
 	ControlsIniOverride string
+	// ModsDirOverride is the selected mods folder (LauncherConfig.ModsDir).
+	// Empty means automatic. When set, mods operations use only this folder
+	// and LaunchEnv injects DARNER_MODS_DIR.
+	ModsDirOverride string
 	// Cwd is the working directory Darner would run in. The launcher always
 	// starts darner.exe with cwd fixed to its own folder, so it defaults to
 	// that folder when empty.
@@ -85,6 +89,9 @@ type Paths struct {
 	// IndependentDir is non-empty in independent-directory mode (configured
 	// via LauncherConfig.IndependentDir); it is the Darner root and home.
 	IndependentDir string
+	// ModsDirOverride is the user-selected mods folder, or empty for
+	// Darner's automatic mods folder search.
+	ModsDirOverride string
 
 	Title               TitleInfo
 	SettingsFile        string
@@ -249,6 +256,7 @@ func ResolvePaths(opts ResolveOptions) Paths {
 
 	independent := strings.TrimSpace(opts.IndependentDir)
 	p.IndependentDir = independent
+	p.ModsDirOverride = strings.TrimSpace(opts.ModsDirOverride)
 	if independent != "" {
 		// Independent directory: the selected folder is the Darner root and
 		// home. exe, home contents, data and cache-next all live under it;

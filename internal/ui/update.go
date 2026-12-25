@@ -15,7 +15,7 @@ import (
 // updateCheckTimeout bounds the launch-time and manual update checks. The
 // core layer also applies its own 8-second budget; the UI keeps one so a
 // stalled network call can never outlive the check or block shutdown.
-var updateCheckTimeout = 8 * time.Second
+var updateCheckTimeout = 10 * time.Second
 
 // updateInstallCheckTimeout bounds the signed-manifest fetch that starts a
 // user-approved download. The archive download itself has no UI timeout.
@@ -454,5 +454,20 @@ func (a *App) aboutUpdateCard() {
 				}
 			})
 		})
+	})
+}
+
+// updateSidebarFooter renders the manual update button and the proxy note
+// in the sidebar's empty space above the repository buttons.
+func (a *App) updateSidebarFooter() {
+	mgo.Column().Style(s.Gap(6), s.Margin(0, 0, 10, 0)).Children(func() {
+		label := "主动更新"
+		if a.updateState == updateChecking {
+			label = "正在检查更新…"
+		}
+		smallButton(label, a.onManualUpdateCheck)
+		mgo.Text("内置更新模块需要开启 VPN，软件会自动寻找可用的代理端口。").Style(
+			s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
+		)
 	})
 }

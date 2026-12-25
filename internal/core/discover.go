@@ -126,6 +126,7 @@ func DiscoverPaths(env Env, cfg LauncherConfig) Paths {
 			Cwd:                 dirPath(exe),
 			IndependentDir:      independent,
 			ControlsIniOverride: strings.TrimSpace(cfg.ControlsIni),
+			ModsDirOverride:     strings.TrimSpace(cfg.ModsDir),
 		})
 	}
 	return ResolvePaths(ResolveOptions{
@@ -136,5 +137,6 @@ func DiscoverPaths(env Env, cfg LauncherConfig) Paths {
 		DataDirOverride:     strings.TrimSpace(cfg.DataDir),
 		CacheDirOverride:    strings.TrimSpace(cfg.CacheDir),
 		ControlsIniOverride: strings.TrimSpace(cfg.ControlsIni),
+		ModsDirOverride:     strings.TrimSpace(cfg.ModsDir),
 	})
 }

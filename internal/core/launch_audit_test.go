@@ -219,6 +219,85 @@ func TestLaunchGameEnvNonIndependentInjectsGameDirAndRunArgs(t *testing.T) {
 	}
 }
 
+func TestLaunchGameEnvInjectsSelectedModsDirOverExtraEnv(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix shell fake darner.exe is not runnable on Windows")
+	}
+	tmp := t.TempDir()
+	local := filepath.Join(tmp, "local")
+	exeDir := filepath.Join(tmp, "Darner")
+	exe := filepath.Join(exeDir, DarnerExeName)
+	marker := filepath.Join(tmp, "marker.txt")
+	writeLaunchScript(t, exe, "printf '%s\\n' \"$DARNER_MODS_DIR\" \"$DARNER_NO_MODS\" \"$*\" > '"+marker+"'\n")
+	gameDir := filepath.Join(tmp, "Game")
+	writeFile(t, filepath.Join(gameDir, GameExeName), "")
+	modsDir := filepath.Join(tmp, "MyMods")
+	env := Env{"LOCALAPPDATA": local}
+	if _, err := SaveConfig(env, "", LauncherConfig{
+		DarnerExe: exe,
+		GameDir:   gameDir,
+		ModsDir:   modsDir,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("DARNER_MODS_DIR", `C:\stale\mods`)
+
+	// extraEnv carries a stale DARNER_MODS_DIR; the selected folder must win.
+	if _, err := LaunchGameEnv(exe, []string{"DARNER_MODS_DIR=C:\\stale\\extra", "DARNER_NO_MODS=1"}); err != nil {
+		t.Fatalf("LaunchGameEnv: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(waitMarker(t, marker)), "\n")
+	if len(lines) < 3 {
+		t.Fatalf("marker lines = %v", lines)
+	}
+	if lines[0] != modsDir {
+		t.Errorf("DARNER_MODS_DIR = %q, want selected %q", lines[0], modsDir)
+	}
+	if lines[1] != "1" {
+		t.Errorf("DARNER_NO_MODS = %q, want 1", lines[1])
+	}
+	if want := "run " + filepath.Join(gameDir, GameExeName) + " --execute"; lines[2] != want {
+		t.Errorf("args = %q, want %q", lines[2], want)
+	}
+}
+
+func TestLaunchGameEnvIndependentInjectsSelectedModsDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix shell fake darner.exe is not runnable on Windows")
+	}
+	tmp := t.TempDir()
+	local := filepath.Join(tmp, "local")
+	target := filepath.Join(tmp, "Standalone")
+	mkdir(t, target)
+	exe := joinPath(target, DarnerExeName)
+	marker := filepath.Join(tmp, "marker.txt")
+	writeLaunchScript(t, exe, "printf '%s\\n' \"$DARNER_MODS_DIR\" \"$DARNER_HOME\" > '"+marker+"'\n")
+	gameDir := filepath.Join(tmp, "Game")
+	writeFile(t, filepath.Join(gameDir, GameExeName), "")
+	modsDir := filepath.Join(tmp, "MyMods")
+	env := Env{"LOCALAPPDATA": local}
+	if _, err := SaveConfig(env, "", LauncherConfig{
+		DarnerExe:      exe,
+		GameDir:        gameDir,
+		IndependentDir: target,
+		ModsDir:        modsDir,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LOCALAPPDATA", local)
+	if _, err := LaunchGameEnv(exe, nil); err != nil {
+		t.Fatalf("LaunchGameEnv independent: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(waitMarker(t, marker)), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("marker lines = %v", lines)
+	}
+	if lines[0] != modsDir || lines[1] != target {
+		t.Errorf("independent env = %v, want mods=%q home=%q", lines, modsDir, target)
+	}
+}
+
 func TestLaunchGameWithPathsIndependentInjectsEnvAndRunArgs(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix shell fake darner.exe is not runnable on Windows")

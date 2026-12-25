@@ -2,10 +2,14 @@ package ui
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cycocyco/darner-dina/internal/core"
+	"github.com/egoist/mygo"
 )
 
 func writeSizedFile(t *testing.T, path string, n int) {
@@ -175,4 +179,125 @@ func TestModsInteractionsAndLock(t *testing.T) {
 	}
 	f.app.setRunningForTest(false)
 	f.tt.Frame()
+}
+
+func envHasPrefix(env []string, prefix string) bool {
+	for _, kv := range env {
+		if strings.HasPrefix(kv, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestModsDirSelectionRestoreAndLaunchEnv(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	parentMods, _ := seedMods(t, f)
+	custom := filepath.Join(f.tmp, "CustomMods")
+	writeSizedFile(t, filepath.Join(custom, "custom.dll"), 2048)
+	writeSizedFile(t, filepath.Join(custom, "custom.asi.disabled"), 1024)
+
+	var dirOpts []mygo.OpenDialogOptions
+	f.app.opts.OpenDir = func(o mygo.OpenDialogOptions) ([]string, error) {
+		dirOpts = append(dirOpts, o)
+		return []string{custom}, nil
+	}
+	f.click("模组")
+	for _, text := range []string{"当前生效模组目录", "选择目录…", "恢复自动", parentMods, "自动"} {
+		if !f.tt.HasText(text) {
+			t.Errorf("mods page missing %q; texts=%v", text, f.tt.Texts())
+		}
+	}
+	f.click("选择目录…")
+	f.tt.Frame()
+	if len(dirOpts) != 1 || !dirOpts[0].Directory {
+		t.Fatalf("folder picker opts = %+v, want one Directory dialog", dirOpts)
+	}
+	if f.app.cfg.ModsDir != custom || f.app.paths.ModsDirOverride != custom {
+		t.Fatalf("selected mods dir not applied: cfg=%q paths=%q", f.app.cfg.ModsDir, f.app.paths.ModsDirOverride)
+	}
+	cfg, _, _, err := core.LoadConfig(f.env, f.local)
+	if err != nil || cfg.ModsDir != custom {
+		t.Errorf("config.json mods_dir = %q err=%v, want %q", cfg.ModsDir, err, custom)
+	}
+	if !f.tt.HasText(custom) || !f.tt.HasText("手动选择") {
+		t.Errorf("selected dir row missing: %v", f.tt.Texts())
+	}
+	if !f.tt.HasText("custom.dll") {
+		t.Errorf("selected dir mods not listed: %v", f.tt.Texts())
+	}
+	if f.tt.HasText("alpha.dll") {
+		t.Errorf("default mods folder still listed after selecting a dir: %v", f.tt.Texts())
+	}
+
+	// Import goes into the selected folder.
+	src := filepath.Join(f.tmp, "importsrc")
+	writeSizedFile(t, filepath.Join(src, "picked.asi"), 700)
+	f.batches = [][]string{{filepath.Join(src, "picked.asi")}}
+	f.click("导入模组…")
+	if _, err := os.Stat(filepath.Join(custom, "picked.asi")); err != nil {
+		t.Errorf("import did not land in selected dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(parentMods, "picked.asi")); !os.IsNotExist(err) {
+		t.Errorf("import leaked into default mods dir")
+	}
+
+	// Enable/disable and delete operate on the selected folder.
+	f.click("启用 custom.dll")
+	if _, err := os.Stat(filepath.Join(custom, "custom.dll.disabled")); err != nil {
+		t.Errorf("toggle did not act on selected dir: %v", err)
+	}
+	f.click("删除 custom.dll.disabled")
+	if f.app.pendingDeleteMod.Path != filepath.Join(custom, "custom.dll.disabled") {
+		t.Errorf("delete target = %q, want selected dir file", f.app.pendingDeleteMod.Path)
+	}
+	f.click("取消")
+
+	// Launch injects DARNER_MODS_DIR=<selected>.
+	f.click("概览")
+	f.click("开始游戏")
+	if len(f.launchEnv) == 0 || !envHasPrefix(f.launchEnv[len(f.launchEnv)-1], "DARNER_MODS_DIR="+custom) {
+		t.Errorf("launch env = %v, want DARNER_MODS_DIR=%s", f.launchEnv, custom)
+	}
+	if !f.tt.HasText("已注入 DARNER_MODS_DIR=" + custom) {
+		t.Errorf("launch message missing mods dir note: %v", f.tt.Texts())
+	}
+
+	// Tools receive the same paths override.
+	var toolPaths core.Paths
+	f.app.opts.RunTool = func(ctx context.Context, paths core.Paths, tool string, onLine func(string)) error {
+		toolPaths = paths
+		return nil
+	}
+	f.click("工具与日志")
+	f.click("开始预编译着色器")
+	if toolPaths.ModsDirOverride != custom {
+		t.Errorf("tool paths ModsDirOverride = %q, want %q", toolPaths.ModsDirOverride, custom)
+	}
+	if !f.tt.HasText(custom) {
+		t.Errorf("tools folder card does not show selected mods dir: %v", f.tt.Texts())
+	}
+
+	// Restore automatic: config cleared, default folder and mods return.
+	f.click("模组")
+	f.click("恢复自动")
+	f.tt.Frame()
+	if f.app.cfg.ModsDir != "" || f.app.paths.ModsDirOverride != "" {
+		t.Fatalf("restore auto did not clear selection: cfg=%q paths=%q", f.app.cfg.ModsDir, f.app.paths.ModsDirOverride)
+	}
+	cfg, _, _, err = core.LoadConfig(f.env, f.local)
+	if err != nil || cfg.ModsDir != "" {
+		t.Errorf("config.json mods_dir after restore = %q err=%v, want empty", cfg.ModsDir, err)
+	}
+	if !f.tt.HasText(parentMods) || !f.tt.HasText("alpha.dll") || !f.tt.HasText("自动") {
+		t.Errorf("automatic mods dir not restored: %v", f.tt.Texts())
+	}
+	f.click("概览")
+	f.click("开始游戏")
+	if envHasPrefix(f.launchEnv[len(f.launchEnv)-1], "DARNER_MODS_DIR=") {
+		t.Errorf("launch env still injects mods dir after restore auto: %v", f.launchEnv)
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked signal reads: %v", u)
+	}
 }

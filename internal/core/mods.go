@@ -53,6 +53,12 @@ func exeDirOf(paths Paths) string {
 // running from a `native` folder) its own `mods` folder. This mirrors
 // native/crates/darner-pc/src/mods.rs dirs_of.
 func modDirs(paths Paths) []string {
+	// A user-selected mods folder replaces Darner's automatic search order
+	// for the launcher's own list/import/management. The selected folder is
+	// injected as DARNER_MODS_DIR at launch so Darner reads it first.
+	if selected := strings.TrimSpace(paths.ModsDirOverride); selected != "" {
+		return []string{selected}
+	}
 	env := modsEnv(paths)
 	var out []string
 	seen := map[string]bool{}
@@ -104,8 +110,13 @@ func modDirs(paths Paths) []string {
 // missing. DARNER_MODS_DIR wins when set; otherwise the first existing folder
 // in Darner's search order takes effect, and when none exists the natural
 // folder is created (the folder above `bin\darner.exe`, else `mods` beside
-// darner.exe).
+// darner.exe). A launcher-selected folder (Paths.ModsDirOverride) wins over
+// both and is created when missing.
 func ModsDir(paths Paths) string {
+	if selected := strings.TrimSpace(paths.ModsDirOverride); selected != "" {
+		_ = os.MkdirAll(selected, 0o755)
+		return selected
+	}
 	dirs := modDirs(paths)
 	if len(dirs) == 0 {
 		return ""
@@ -219,7 +230,10 @@ func winmmProxyCandidates(paths Paths) []string {
 // or one folder above darner.exe is included with IsWinmmProxy set.
 func ListMods(paths Paths) ([]ModInfo, error) {
 	dirs := modDirs(paths)
-	proxyPaths := winmmProxyCandidates(paths)
+	var proxyPaths []string
+	if strings.TrimSpace(paths.ModsDirOverride) == "" {
+		proxyPaths = winmmProxyCandidates(paths)
+	}
 	proxyKeys := map[string]bool{}
 	for _, p := range proxyPaths {
 		if fileExists(p) {

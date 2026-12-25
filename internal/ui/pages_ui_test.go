@@ -141,3 +141,18 @@ func TestSettingsSearchFiltersFrameGen(t *testing.T) {
 		t.Errorf("untracked signal reads: %v", u)
 	}
 }
+
+func TestFrameGenXeSSStatsNote(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	f.click("帧生成")
+	const note = "XeSS 生成帧不计入 Darner 帧率统计，统计显示的是原始帧率，属正常现象。"
+	if !f.tt.HasText(note) {
+		t.Errorf("framegen page missing XeSS stats note: %v", f.tt.Texts())
+	}
+	if !f.tt.HasText("帧生成类型") {
+		t.Errorf("framegen page missing frame_generator row: %v", f.tt.Texts())
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked signal reads: %v", u)
+	}
+}

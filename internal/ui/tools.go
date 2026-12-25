@@ -326,10 +326,7 @@ type folderTarget struct {
 }
 
 func (a *App) folderTargets() []folderTarget {
-	modsDir := ""
-	if a.paths.DarnerExe != "" {
-		modsDir = core.ModsDir(a.paths)
-	}
+	modsDir := a.effectiveModsDir()
 	return []folderTarget{
 		{"Darner 目录", "打开 Darner 目录", a.paths.DarnerDir},
 		{"游戏目录", "打开游戏目录", a.paths.GameDir},

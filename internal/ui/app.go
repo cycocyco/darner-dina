@@ -605,6 +605,11 @@ func (a *App) sidebar() {
 
 			mgo.Spacer()
 
+			mgo.Dynamic(func() {
+				a.updateRev.Get()
+				a.updateSidebarFooter()
+			})
+
 			mgo.Column().Style(s.Gap(8)).Children(func() {
 				outlineRepoButton("Darner 仓库", iconGitBranch, func() {
 					a.openURL(darnerRepoURL)
@@ -1175,10 +1180,18 @@ func (a *App) onStartGame() {
 	}
 	exe := a.paths.DarnerExe
 	extraEnv := a.launchEnv()
-	okMsg := "已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录）。"
-	if len(extraEnv) > 0 {
-		okMsg = "已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录；已注入 DARNER_NO_MODS=1 禁用全部模组）。"
+	okMsg := "已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录"
+	var notes []string
+	if a.disableAllMods {
+		notes = append(notes, "已注入 DARNER_NO_MODS=1 禁用全部模组")
 	}
+	if dir := a.selectedModsDir(); dir != "" {
+		notes = append(notes, "已注入 DARNER_MODS_DIR="+dir)
+	}
+	if len(notes) > 0 {
+		okMsg += "；" + strings.Join(notes, "，")
+	}
+	okMsg += "）。"
 	if a.win == nil {
 		if _, err := a.opts.LaunchGameEnv(exe, extraEnv); err != nil {
 			a.setMessage("启动 darner.exe 失败：" + err.Error())
@@ -1217,6 +1230,9 @@ func (a *App) launchEnv() []string {
 				out = append(out, "DARNER_DISPLAY_MODE="+ev.Raw)
 			}
 		}
+	}
+	if dir := a.selectedModsDir(); dir != "" {
+		out = append(out, core.ModsDirVar+"="+dir)
 	}
 	return out
 }

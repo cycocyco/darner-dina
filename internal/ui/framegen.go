@@ -27,7 +27,7 @@ func frameGenSettingGroups() []settingsGroup {
 	ray := takePageGroup(core.PageFrameGen, core.GroupRay, seen)
 	expert := takeExpertSettings([]string{core.PageFrameGen}, false, seen)
 	groups := []settingsGroup{
-		{Title: "帧生成", Items: frameGen},
+		{Title: "帧生成", Hint: "XeSS 生成帧不计入 Darner 帧率统计，统计显示的是原始帧率，属正常现象。", Items: frameGen},
 		{Title: "光线与模型", Items: ray},
 		{Title: "专家设置", Hint: expertGroupHint, Items: expert, Key: "framegen", Collapsible: true},
 	}

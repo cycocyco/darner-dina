@@ -403,7 +403,7 @@ func buildSchema() {
 			Kind:  KindSegmented, Choices: frameGenChoices, Default: "default",
 			EnvVars: []string{"DARNER_FRAME_GENERATION"}, Effect: EffectNow, Pages: []string{PageFrameGen}, Group: "framegen"},
 		{Key: "frame_generator", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "帧生成类型",
-			About: "生成中间帧的技术：NVIDIA DLSS、AMD FSR、MVFG、DittoSR 或 XeSS；可与任意超分搭配。",
+			About: "生成中间帧的技术：NVIDIA DLSS、AMD FSR、MVFG、DittoSR 或 XeSS；可与任意超分搭配。XeSS 生成帧不计入 Darner 帧率统计，统计显示的是原始帧率，属正常现象。",
 			Kind:  KindSegmented, Choices: frameGenKindChoices, Default: "default",
 			EnvVars: []string{"DARNER_FRAME_GENERATOR"}, Effect: EffectNow, Pages: []string{PageFrameGen}, Group: "framegen"},
 		{Key: "reflex", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "NVIDIA Reflex",

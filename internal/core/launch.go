@@ -89,7 +89,9 @@ func LaunchGameEnv(darnerExe string, extraEnv []string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	env := withoutPickedMarkers(mergeEnv(launchEnvWithConfig(p, cfg), extraEnv))
+	env := mergeEnv(launchEnvWithConfig(p, cfg), extraEnv)
+	env = withSelectedModsDir(env, launchModsDir(p, cfg))
+	env = withoutPickedMarkers(env)
 	return StartProcessEnv(p.DarnerExe, LaunchArgs(p.GameExe), dirPath(p.DarnerExe), env)
 }
 
@@ -113,7 +115,9 @@ func LaunchPreloadEnv(darnerExe, gameExe string, extraEnv []string) (int, error)
 	if err != nil {
 		return 0, err
 	}
-	env := withoutPickedMarkers(mergeEnv(launchEnvWithConfig(p, cfg), extraEnv))
+	env := mergeEnv(launchEnvWithConfig(p, cfg), extraEnv)
+	env = withSelectedModsDir(env, launchModsDir(p, cfg))
+	env = withoutPickedMarkers(env)
 	return StartProcessEnv(p.DarnerExe, PreloadArgs(p.GameExe), dirPath(p.DarnerExe), env)
 }
 
@@ -164,6 +168,7 @@ func resolveLaunch(exe, gameExe string) (Paths, LauncherConfig, error) {
 		GameDir:             gameDir,
 		Cwd:                 exeDir,
 		ControlsIniOverride: strings.TrimSpace(cfg.ControlsIni),
+		ModsDirOverride:     strings.TrimSpace(cfg.ModsDir),
 	}
 	if independent != "" {
 		opts.IndependentDir = independent
@@ -257,11 +262,12 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 			}
 		}
 		p := ResolvePaths(ResolveOptions{
-			Env:            env,
-			DarnerExe:      exe,
-			GameDir:        gameDir,
-			Cwd:            exeDir,
-			IndependentDir: strings.TrimSpace(cfg.IndependentDir),
+			Env:             env,
+			DarnerExe:       exe,
+			GameDir:         gameDir,
+			Cwd:             exeDir,
+			IndependentDir:  strings.TrimSpace(cfg.IndependentDir),
+			ModsDirOverride: strings.TrimSpace(cfg.ModsDir),
 		})
 		return p, true
 	}
@@ -289,11 +295,12 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 		}
 	}
 	p := ResolvePaths(ResolveOptions{
-		Env:            env,
-		DarnerExe:      exe,
-		GameDir:        gameDir,
-		Cwd:            exeDir,
-		IndependentDir: exeDir,
+		Env:             env,
+		DarnerExe:       exe,
+		GameDir:         gameDir,
+		Cwd:             exeDir,
+		IndependentDir:  exeDir,
+		ModsDirOverride: strings.TrimSpace(cfg.ModsDir),
 	})
 	return p, true
 }
@@ -307,7 +314,9 @@ func LaunchGameWithPaths(paths Paths, extraEnv ...string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	env := withoutPickedMarkers(mergeEnv(baseEnvForPaths(p), extraEnv))
+	env := mergeEnv(baseEnvForPaths(p), extraEnv)
+	env = withSelectedModsDir(env, p.ModsDirOverride)
+	env = withoutPickedMarkers(env)
 	return StartProcessEnv(p.DarnerExe, LaunchArgs(p.GameExe), dirPath(p.DarnerExe), env)
 }
 
@@ -319,7 +328,9 @@ func LaunchPreloadWithPaths(paths Paths, extraEnv ...string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	env := withoutPickedMarkers(mergeEnv(baseEnvForPaths(p), extraEnv))
+	env := mergeEnv(baseEnvForPaths(p), extraEnv)
+	env = withSelectedModsDir(env, p.ModsDirOverride)
+	env = withoutPickedMarkers(env)
 	return StartProcessEnv(p.DarnerExe, PreloadArgs(p.GameExe), dirPath(p.DarnerExe), env)
 }
 
@@ -330,9 +341,11 @@ func LaunchPreloadWithPaths(paths Paths, extraEnv ...string) (int, error) {
 // locations. It strips any inherited DARNER_*_PICKED markers and never sets
 // them, so Darner treats the four variables as set from outside and never
 // overrides them from folders.txt. Outside independent mode it returns
-// os.Environ() with only stale DARNER_*_PICKED markers removed.
+// os.Environ() with only stale DARNER_*_PICKED markers removed. In both
+// modes a selected mods folder (Paths.ModsDirOverride) is injected as
+// DARNER_MODS_DIR, replacing any inherited value.
 func LaunchEnv(paths Paths) []string {
-	base := os.Environ()
+	base := withSelectedModsDir(os.Environ(), paths.ModsDirOverride)
 	ind := strings.TrimSpace(paths.IndependentDir)
 	if ind == "" {
 		return withoutPickedMarkers(base)
@@ -370,6 +383,27 @@ func LaunchEnv(paths Paths) []string {
 	}
 	out = append(out, HomeVar+"="+home, CacheVar+"="+cache, DataVar+"="+data)
 	return out
+}
+
+// launchModsDir returns the selected mods folder for a launch from paths or
+// the launcher config, or "" for automatic mode.
+func launchModsDir(p Paths, cfg LauncherConfig) string {
+	if v := strings.TrimSpace(p.ModsDirOverride); v != "" {
+		return v
+	}
+	return strings.TrimSpace(cfg.ModsDir)
+}
+
+// withSelectedModsDir replaces any DARNER_MODS_DIR entry (case-insensitive)
+// with the selected folder. It is applied last so an extraEnv overlay cannot
+// overwrite the folder chosen in config.json.
+func withSelectedModsDir(env []string, dir string) []string {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return env
+	}
+	env = stripEnvKeys(env, ModsDirVar)
+	return append(env, ModsDirVar+"="+dir)
 }
 
 // stripEnvKeys removes keys (case-insensitively) from a KEY=value list.
@@ -410,7 +444,7 @@ func launchEnvWithConfig(p Paths, cfg LauncherConfig) []string {
 	if strings.TrimSpace(p.IndependentDir) != "" {
 		return LaunchEnv(p)
 	}
-	base := withoutPickedMarkers(os.Environ())
+	base := withSelectedModsDir(withoutPickedMarkers(os.Environ()), launchModsDir(p, cfg))
 	if g := strings.TrimSpace(p.GameDir); g != "" {
 		base = mergeEnv(base, []string{GameDirVar + "=" + g})
 	}
@@ -432,7 +466,7 @@ func baseEnvForPaths(p Paths) []string {
 	if strings.TrimSpace(p.IndependentDir) != "" {
 		return LaunchEnv(p)
 	}
-	base := withoutPickedMarkers(os.Environ())
+	base := withSelectedModsDir(withoutPickedMarkers(os.Environ()), p.ModsDirOverride)
 	if g := strings.TrimSpace(p.GameDir); g != "" {
 		base = mergeEnv(base, []string{GameDirVar + "=" + g})
 	}
