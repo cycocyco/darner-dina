@@ -161,7 +161,7 @@ func TestApplyProfileDiffSchemaDLSS5AndController(t *testing.T) {
 		t.Errorf("skipped = %v, want controller.evil_path skipped", diff.Skipped)
 	}
 	applied, err := applyProfileDiff(ws, f.app.paths, diff)
-	if err != nil || applied != 6 {
+	if err != nil || applied != 7 { // +1: neural_rendering mirrored to dlss5.enabled
 		t.Fatalf("apply = %d err=%v", applied, err)
 	}
 	settings := readFileString(t, f.app.paths.SettingsFile)

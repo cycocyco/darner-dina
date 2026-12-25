@@ -428,12 +428,12 @@ func TestGraphicsPageWritesDlssAndLocks(t *testing.T) {
 		t.Errorf("upscaler DLSS not written")
 	}
 	// DLSS 5 switch writes dlss5.ini with nine canonical rows.
-	f.tt.Scroll(mgo.Point{X: 600, Y: 500}, 0, 420)
+	f.tt.Scroll(mgo.Point{X: 600, Y: 500}, 0, 700)
 	f.tt.Frame()
-	f.click("启用神经渲染")
+	f.click("神经渲染（DLSS 5）")
 	dlss := f.read(dlssPath)
 	lines := strings.Split(strings.TrimRight(dlss, "\n"), "\n")
-	if len(lines) != 9 || !strings.Contains(dlss, "enabled = Off") || !strings.Contains(dlss, "intensity = 80%") {
+	if len(lines) != 9 || !strings.Contains(dlss, "enabled = On") || !strings.Contains(dlss, "intensity = 80%") {
 		t.Errorf("dlss5.ini after toggle:\n%s", dlss)
 	}
 	// Slider: focus sharpening and step with keyboard.

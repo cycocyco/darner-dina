@@ -354,17 +354,18 @@ func buildSchema() {
 			KindSwitch, offOnChoices(), EffectStart, GroupUpscale, []string{PageGraphics}, "DARNER_RR_RAW"),
 
 		// ---- graphics: DLSS 5 (dlss5.ini) ----
+		// dlss5.enabled is Classic's copy of neural_rendering; the UI shows
+		// only the latter and Workspace mirrors writes to both files.
 		{Key: "dlss5.enabled", File: KindDLSS5, FileLabel: dlssFile, Label: "启用神经渲染",
-			About: "开启 NVIDIA DLSS 5 神经渲染：在超分后的画面上再由 AI 模型调整色调与细节，会额外消耗 GPU 性能。需要 DLSS 超分或开启帧生成的 FSR/DittoSR；实验性功能。默认关。",
-			Kind:  KindSwitch, Choices: dlssOnOff, Default: "Off", Effect: EffectNextStart,
-			Pages: []string{PageGraphics}, Group: "dlss5"},
+			About: "Classic 模式的神经渲染开关，与「神经渲染（DLSS 5）」同步。",
+			Kind:  KindSwitch, Choices: dlssOnOff, Default: "Off", Effect: EffectNextStart},
 		{Key: "dlss5.preset", File: KindDLSS5, FileLabel: dlssFile, Label: "NR 预设",
 			About: "NVIDIA 的四种神经模型（A 到 D）之一；切换后会重新加载模型，可能短暂卡顿。默认 A。",
 			Kind:  KindSegmented, Choices: dlssPreset, Default: "0", Effect: EffectNextStart,
 			Pages: []string{PageGraphics}, Group: "dlss5"},
 		{Key: "dlss5.style", File: KindDLSS5, FileLabel: dlssFile, Label: "NR 风格",
 			About: "NVIDIA 模型的观感变体（0 到 3）；预设选模型，风格选观感，强度决定效果多���。默认 1。",
-			Kind:  KindStepper, Choices: dlssStyle, Default: "1", Effect: EffectNextStart,
+			Kind:  KindSegmented, Choices: dlssStyle, Default: "1", Effect: EffectNextStart,
 			Pages: []string{PageGraphics}, Group: "dlss5"},
 		{Key: "dlss5.intensity", File: KindDLSS5, FileLabel: dlssFile, Label: "神经渲染强度",
 			About: "神经结果融入画面的强度，0% 到 100%；画面过处理或与普通 DLSS 差异过大时调低。默认 100%。",

@@ -381,6 +381,27 @@ func (w *Workspace) SetValues(values map[string]string) error {
 	if len(values) == 0 {
 		return nil
 	}
+	// Native reads neural_rendering from settings.ini while Classic reads
+	// enabled from dlss5.ini; mirror the toggle so both modes agree and
+	// F1/launcher edits stay in sync.
+	if v, ok := values["neural_rendering"]; ok {
+		if _, has := values["dlss5.enabled"]; !has {
+			if v == "on" {
+				values["dlss5.enabled"] = "On"
+			} else {
+				values["dlss5.enabled"] = "Off"
+			}
+		}
+	}
+	if v, ok := values["dlss5.enabled"]; ok {
+		if _, has := values["neural_rendering"]; !has {
+			if v == "On" {
+				values["neural_rendering"] = "on"
+			} else {
+				values["neural_rendering"] = "off"
+			}
+		}
+	}
 	// Validate everything first so a locked/invalid item leaves files untouched.
 	settingsKeys := map[string]Setting{}
 	menuKeys := map[string]Setting{}
