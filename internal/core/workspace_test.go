@@ -339,19 +339,19 @@ func TestPresetsAndReset(t *testing.T) {
 	}
 
 	// Locked values are skipped, not written.
-	env2 := Env{"LOCALAPPDATA": local, "DARNER_UPSCALER": "fsr"}
+	env2 := Env{"LOCALAPPDATA": local, "DARNER_DRAW_DISTANCE": "100%"}
 	applied, skipped, err = ApplyPreset(paths, env2, "8")
 	if err != nil {
 		t.Fatal(err)
 	}
 	foundSkip := false
 	for _, k := range skipped {
-		if k == "upscaler" {
+		if k == "draw_distance" {
 			foundSkip = true
 		}
 	}
 	if !foundSkip {
-		t.Errorf("locked upscaler should be skipped: skipped=%v applied=%v", skipped, applied)
+		t.Errorf("locked draw_distance should be skipped: skipped=%v applied=%v", skipped, applied)
 	}
 
 	// ResetGraphicsDefaults touches existing files only and backs them up.

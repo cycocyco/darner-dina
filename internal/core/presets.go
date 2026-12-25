@@ -18,45 +18,66 @@ type Preset struct {
 }
 
 // Presets are the four VRAM recommendations shown on the overview page.
+// The upscaler itself is deliberately not written: the launcher has no GPU
+// vendor detection, so forcing DLSS would break AMD/Intel users. Only the
+// upscaler tier is set; the user's current upscaler choice is kept.
+// Density values use Darner's DENSITY_SCALE tokens; draw_distance uses its
+// own 20%-150% steps (65% is not a legal step, so the 8 GB tier uses 60%).
 var Presets = []Preset{
 	{
-		ID: "8", Name: "8 GB", Desc1: "Series S · 性能档超分", Desc2: "关帧生成",
+		ID: "8", Name: "8 GB", Desc1: "低配流畅优先", Desc2: "绘制 60% · 人车流量 50% · 关光追与帧生成",
 		Values: map[string]string{
 			"console":          "series-s",
-			"upscaler":         "dlss",
 			"upscaler_mode":    "performance",
 			"frame_generation": "off",
 			"texture_detail":   "1 level down",
+			"draw_distance":    "60%",
+			"traffic_density":  "50%",
+			"crowd_density":    "50%",
+			"ray_tracing":      "off",
+			"rrb":              "1",
 		},
 	},
 	{
-		ID: "12", Name: "12 GB", Desc1: "Series X · 平衡档超分", Desc2: "帧生成 2×",
+		ID: "12", Name: "12 GB", Desc1: "中配均衡", Desc2: "绘制 80% · 人车流量 75% · 软件光追 · 帧生成 2×",
 		Values: map[string]string{
 			"console":          "series-x",
-			"upscaler":         "dlss",
 			"upscaler_mode":    "balanced",
 			"frame_generation": "2x",
 			"texture_detail":   "full",
+			"draw_distance":    "80%",
+			"traffic_density":  "75%",
+			"crowd_density":    "75%",
+			"ray_tracing":      "software",
+			"rrb":              "0",
 		},
 	},
 	{
-		ID: "16", Name: "16 GB", Desc1: "Series X · 质量档超分", Desc2: "帧生成 2×",
+		ID: "16", Name: "16 GB", Desc1: "高配画质优先", Desc2: "绘制与人车流量 100% · 硬件光追 · 帧生成 2×",
 		Values: map[string]string{
 			"console":          "series-x",
-			"upscaler":         "dlss",
 			"upscaler_mode":    "quality",
 			"frame_generation": "2x",
 			"texture_detail":   "full",
+			"draw_distance":    "100%",
+			"traffic_density":  "100%",
+			"crowd_density":    "100%",
+			"ray_tracing":      "hardware",
+			"rrb":              "0",
 		},
 	},
 	{
-		ID: "24", Name: "24 GB +", Desc1: "Series X · DLAA", Desc2: "帧生成 3× 起",
+		ID: "24", Name: "24 GB +", Desc1: "顶配全开", Desc2: "绘制 125% · 人车流量 125% · 硬件光追 · 帧生成 3×",
 		Values: map[string]string{
 			"console":          "series-x",
-			"upscaler":         "dlss",
 			"upscaler_mode":    "native",
 			"frame_generation": "3x",
 			"texture_detail":   "full",
+			"draw_distance":    "125%",
+			"traffic_density":  "125%",
+			"crowd_density":    "125%",
+			"ray_tracing":      "hardware",
+			"rrb":              "0",
 		},
 	},
 }
