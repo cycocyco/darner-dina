@@ -356,7 +356,10 @@ func TestOverviewInteractionsAndRepos(t *testing.T) {
 	if !f.tt.HasText("16 GB") {
 		t.Error("preset box missing")
 	}
-	// Launch buttons.
+	// Launch buttons. The preset card now sits well below the hero (the
+	// overview also lists the extra start settings), so return to the top
+	// before clicking the hero's buttons.
+	scrollToTextNearTop(t, f.tt, "开始游戏")
 	f.click("开始游戏")
 	if len(f.launches) != 1 || f.launches[0] != f.exe {
 		t.Errorf("launches = %v, want [%s]", f.launches, f.exe)
