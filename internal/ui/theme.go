@@ -1,0 +1,66 @@
+package ui
+
+import (
+	s "github.com/egoist/mygo/style"
+	mgo "github.com/egoist/mygo/ui"
+)
+
+// Design tokens for the black / white / gray visual language. There are no
+// gradients in the interface.
+var (
+	colBackground   = s.Hex("#171717")
+	colSidebar      = s.Hex("#1c1c1c")
+	colCard         = s.Hex("#1f1f1f")
+	colStatus       = s.Hex("#202020")
+	colSurface      = s.Hex("#262626")
+	colSurfaceHover = s.Hex("#2a2a2a")
+	colBorder       = s.Hex("#2b2b2b")
+	colBorderStrong = s.Hex("#333333")
+	colBorderButton = s.Hex("#3a3a3a")
+
+	colText      = s.Hex("#ededed")
+	colTextDim   = s.Hex("#d4d4d4")
+	colTextMuted = s.Hex("#a3a3a3")
+	colTextFaint = s.Hex("#8a8a8a")
+	colInk       = s.Hex("#111111")
+
+	colGreen = s.Hex("#4ade80")
+	colAmber = s.Hex("#fbbf24")
+	colRed   = s.Hex("#ef4444")
+)
+
+// fontStack prefers the embedded Inter for Latin text and falls back to the
+// system's Chinese UI font. The faces are registered in main before the view
+// runs.
+const fontStack = "Inter, Microsoft YaHei UI, Microsoft YaHei, Noto Sans CJK SC"
+
+// newTheme returns the locked dark theme used by the spike window.
+func newTheme() *mgo.Theme {
+	t := *mgo.DarkTheme()
+	t.Dark = true
+	t.Background = colBackground
+	t.Surface = colSurface
+	t.SurfaceHover = colSurfaceHover
+	t.SurfacePressed = colSurfaceHover
+	t.Border = colBorderStrong
+	t.BorderStrong = colBorderStrong
+	t.Text = colText
+	t.TextMuted = colTextMuted
+	t.Accent = colText
+	t.AccentHover = s.Hex("#ffffff")
+	t.AccentPressed = colTextDim
+	t.AccentText = colInk
+	t.InactiveAccent = colTextFaint
+	t.Danger = colRed
+	t.Warning = colAmber
+	t.Success = colGreen
+	t.Selection = s.RGBA(237, 237, 237, 0.25)
+	t.Focus = s.RGBA(237, 237, 237, 0.65)
+	t.FocusRingWidth = 2
+	t.FocusRingOffset = 1
+	t.Radius = 8
+	t.FontSize = 13
+	t.Font = fontStack
+	t.Spacing = 4
+	return &t
+}

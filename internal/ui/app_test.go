@@ -1,0 +1,571 @@
+package ui
+
+import (
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/cycocyco/darner-dina/internal/core"
+	"github.com/egoist/mygo"
+	mgo "github.com/egoist/mygo/ui"
+)
+
+var registerFontsOnce sync.Once
+
+func ensureFonts() { registerFontsOnce.Do(RegisterFonts) }
+
+const testSettings = `; constructed UI test fixture
+[picture]
+resolution = 2560x1440
+frame_rate = 120
+motion_blur = off
+upscaler = dlss
+upscaler_mode = balanced
+upscaler_sharpening = 0.2
+frame_generation = 2x
+texture_detail = full
+unknown_key = keep_me
+[untested]
+; a comment
+`
+
+const testMenu = `; constructed UI test fixture
+engine = native
+console = series-x
+ray_reconstruction = 1
+`
+
+const testDLSS = `enabled = On
+preset = 2
+style = 1
+intensity = 80%
+tone = 100%
+structure = 90%
+skin = Auto
+mask = Off
+ui = On
+`
+
+const testControls = `; constructed UI test fixture
+profile = darner
+sensitivity = 1
+`
+
+type uiFixture struct {
+	t         *testing.T
+	tmp       string
+	local     string
+	darnerDir string
+	gameDir   string
+	exe       string
+	gameExe   string
+	titleDir  string
+	env       core.Env
+	dirs      []string
+	files     []string
+	app       *App
+	tt        *mgo.Tester
+	urls      []string
+	launches  []string
+	preloads  []string
+}
+
+type fixtureOpts struct {
+	withConfig   bool
+	onboarded    bool
+	settings     string
+	menu         string
+	dlss         string
+	controls     string
+	skipSettings bool
+	skipDLSS5DLL bool
+	skipFSR      bool
+	noGame       bool
+	envExtra     map[string]string
+	dirQueue     []string
+	fileQueue    []string
+	version      string
+	createDarner bool
+}
+
+func newUIFixture(t *testing.T, opts fixtureOpts) *uiFixture {
+	t.Helper()
+	ensureFonts()
+	tmp := t.TempDir()
+	f := &uiFixture{
+		t:         t,
+		tmp:       tmp,
+		local:     filepath.Join(tmp, "LocalAppData"),
+		darnerDir: filepath.Join(tmp, "Darner"),
+		gameDir:   filepath.Join(tmp, "Game"),
+	}
+	f.exe = filepath.Join(f.darnerDir, "darner.exe")
+	f.gameExe = filepath.Join(f.gameDir, core.GameExeName)
+	f.dirs = append(f.dirs, f.darnerDir, f.gameDir, f.local)
+	for _, d := range f.dirs {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(f.exe, []byte("dummy darner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.MkdirAll(filepath.Join(f.darnerDir, "D3D12"), 0o755)
+	_ = os.WriteFile(filepath.Join(f.darnerDir, "D3D12", "D3D12Core.dll"), []byte("d3d12"), 0o644)
+	_ = os.MkdirAll(filepath.Join(f.darnerDir, "dlss"), 0o755)
+	if !opts.skipFSR {
+		_ = os.MkdirAll(filepath.Join(f.darnerDir, "fsr"), 0o755)
+	}
+	if !opts.skipDLSS5DLL {
+		fh, err := os.Create(filepath.Join(f.darnerDir, core.DLSS5RuntimeName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fh.Truncate(core.DLSS5RuntimeSize); err != nil {
+			t.Fatal(err)
+		}
+		_ = fh.Close()
+	}
+	if !opts.noGame {
+		if err := os.WriteFile(f.gameExe, []byte("dummy game"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(f.gameDir, "MicrosoftGame.config"),
+			[]byte("<Game><TitleId>ABCD1234</TitleId></Game>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.titleDir = filepath.Join(f.local, "darner", "data", "ABCD1234")
+	if err := os.MkdirAll(f.titleDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !opts.skipSettings {
+		settings := opts.settings
+		if settings == "" {
+			settings = testSettings
+		}
+		if err := os.WriteFile(filepath.Join(f.titleDir, "settings.ini"), []byte(settings), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	menu := opts.menu
+	if menu == "" {
+		menu = testMenu
+	}
+	_ = os.WriteFile(filepath.Join(f.titleDir, "menu_style.ini"), []byte(menu), 0o644)
+	dlss := opts.dlss
+	if dlss == "" {
+		dlss = testDLSS
+	}
+	_ = os.WriteFile(filepath.Join(f.titleDir, "dlss5.ini"), []byte(dlss), 0o644)
+	controls := opts.controls
+	if controls == "" {
+		controls = testControls
+	}
+	_ = os.WriteFile(filepath.Join(f.titleDir, "controls.ini"), []byte(controls), 0o644)
+
+	f.env = core.Env{"LOCALAPPDATA": f.local}
+	for k, v := range opts.envExtra {
+		f.env[k] = v
+	}
+	if opts.withConfig {
+		cfg := core.LauncherConfig{
+			DarnerExe:      f.exe,
+			GameDir:        f.gameDir,
+			DarnerVersion:  opts.version,
+			OnboardingDone: opts.onboarded,
+		}
+		if cfg.DarnerVersion == "" {
+			cfg.DarnerVersion = "v2026.12.24.04"
+		}
+		if _, err := core.SaveConfig(f.env, f.local, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.files = append(f.files, opts.fileQueue...)
+	appOpts := Options{
+		BaseDir: f.local,
+		Env:     f.env,
+		VersionProbe: func(exe string) string {
+			if opts.version != "" {
+				return opts.version
+			}
+			return "v2026.12.24.04"
+		},
+		OpenURL: func(u string) error {
+			f.urls = append(f.urls, u)
+			return nil
+		},
+		OpenFile: func(o mygo.OpenDialogOptions) ([]string, error) {
+			if len(f.files) == 0 {
+				return nil, nil
+			}
+			p := f.files[0]
+			f.files = f.files[1:]
+			return []string{p}, nil
+		},
+		LaunchGame: func(exe string) (int, error) {
+			f.launches = append(f.launches, exe)
+			return 1234, nil
+		},
+		LaunchPreload: func(exe, game string) (int, error) {
+			f.preloads = append(f.preloads, exe+"|"+game)
+			return 1235, nil
+		},
+	}
+	// Keep only queued directories in OpenDir's response.
+	queue := append([]string{}, opts.dirQueue...)
+	appOpts.OpenDir = func(o mygo.OpenDialogOptions) ([]string, error) {
+		if len(queue) == 0 {
+			return nil, nil
+		}
+		p := queue[0]
+		queue = queue[1:]
+		return []string{p}, nil
+	}
+	f.app = NewAppWithOptions(nil, appOpts)
+	f.tt = mgo.NewTester(f.app.view, windowWidth, windowHeight)
+	return f
+}
+
+func (f *uiFixture) click(s string) {
+	f.t.Helper()
+	if err := f.tt.Click(s); err != nil {
+		f.t.Fatalf("click %q: %v", s, err)
+	}
+}
+
+func (f *uiFixture) read(path string) string {
+	f.t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		f.t.Fatalf("read %s: %v", path, err)
+	}
+	return string(b)
+}
+
+func TestOverviewLayoutAndTheme(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	img := f.tt.Image()
+	if got := img.Bounds().Size(); got.X != windowWidth || got.Y != windowHeight {
+		t.Fatalf("image size = %v", got)
+	}
+	sidebar := img.RGBAAt(4, 400)
+	if sidebar.R != 0x1c || sidebar.G != 0x1c || sidebar.B != 0x1c || sidebar.A != 0xff {
+		t.Errorf("sidebar pixel = %+v", sidebar)
+	}
+	mainBg := img.RGBAAt(1170, 750)
+	if mainBg.R != 0x17 || mainBg.G != 0x17 || mainBg.B != 0x17 || mainBg.A != 0xff {
+		t.Errorf("main pixel = %+v", mainBg)
+	}
+	for _, text := range []string{
+		"darner-dina", "第三方游戏外启动器", "概览", "画面", "帧生成", "控制",
+		"工具与日志", "关于", "Darner 仓库", "启动器仓库",
+		"开始游戏", "预编译着色器", "环境检查", "推荐预设", "12 GB",
+	} {
+		if !f.tt.HasText(text) {
+			t.Errorf("overview missing text %q; texts=%v", text, f.tt.Texts())
+		}
+	}
+	if r, ok := f.tt.Find("darner-dina 图标"); !ok || r.W <= 0 || r.H <= 0 {
+		t.Errorf("brand icon not laid out: %v ok=%v", r, ok)
+	}
+	if !strings.Contains(strings.Join(f.tt.Texts(), "|"), "darner v2026.12.24.04") {
+		t.Errorf("status version missing: %v", f.tt.Texts())
+	}
+	if !strings.Contains(strings.Join(f.tt.Texts(), "|"), "Native · Series X") {
+		t.Errorf("status mode missing: %v", f.tt.Texts())
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked signal reads: %v", u)
+	}
+}
+
+func TestOverviewInteractionsAndRepos(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	f.click("Classic")
+	if !strings.Contains(f.read(filepath.Join(f.titleDir, "menu_style.ini")), "engine = classic") {
+		t.Error("Classic did not write menu_style.ini engine")
+	}
+	f.click("Series S")
+	if !strings.Contains(f.read(filepath.Join(f.titleDir, "menu_style.ini")), "console = series-s") {
+		t.Error("Series S did not write menu_style.ini console")
+	}
+	// Preset applies its subset and backs up the pre-existing files.
+	origSettings := f.read(filepath.Join(f.titleDir, "settings.ini"))
+	f.click("16 GB")
+	settingsAfter := f.read(filepath.Join(f.titleDir, "settings.ini"))
+	if !strings.Contains(settingsAfter, "upscaler_mode = quality") ||
+		!strings.Contains(settingsAfter, "frame_generation = 2x") {
+		t.Errorf("preset 16 settings not written:\n%s", settingsAfter)
+	}
+	if bak := f.read(filepath.Join(f.titleDir, "settings.ini") + ".bak"); bak != origSettings {
+		t.Errorf("settings backup mismatch after preset")
+	}
+	if !strings.Contains(f.read(filepath.Join(f.titleDir, "menu_style.ini")), "console = series-x") {
+		t.Error("preset did not write console series-x")
+	}
+	if !f.tt.HasText("16 GB") {
+		t.Error("preset box missing")
+	}
+	// Launch buttons.
+	f.click("开始游戏")
+	if len(f.launches) != 1 || f.launches[0] != f.exe {
+		t.Errorf("launches = %v, want [%s]", f.launches, f.exe)
+	}
+	f.click("预编译着色器")
+	if len(f.preloads) != 1 || f.preloads[0] != f.exe+"|"+f.gameExe {
+		t.Errorf("preloads = %v", f.preloads)
+	}
+	// Repo buttons.
+	f.click("Darner 仓库")
+	f.click("启动器仓库")
+	if len(f.urls) != 2 || f.urls[0] != darnerRepoURL || f.urls[1] != launcherRepoURL {
+		t.Errorf("urls = %v", f.urls)
+	}
+	// Navigation to graphics and placeholders.
+	f.click("画面")
+	if !f.tt.HasText("超分辨率") || !f.tt.HasText("DLSS 5 神经渲染") {
+		t.Errorf("graphics page not shown: %v", f.tt.Texts())
+	}
+	f.click("帧生成")
+	if !f.tt.HasText("光线与模型") {
+		t.Errorf("framegen page not shown: %v", f.tt.Texts())
+	}
+	f.click("控制")
+	if !f.tt.HasText("即将推出") {
+		t.Errorf("controls placeholder missing: %v", f.tt.Texts())
+	}
+	f.click("工具与日志")
+	if !f.tt.HasText("即将推出") {
+		t.Errorf("tools placeholder missing")
+	}
+	f.click("关于")
+	if !f.tt.HasText("即将推出") || !f.tt.HasText("关于") {
+		t.Errorf("about placeholder missing")
+	}
+	f.click("概览")
+	if !f.tt.HasText("开始游戏") {
+		t.Errorf("overview not restored")
+	}
+}
+
+func TestGraphicsPageWritesDlssAndLocks(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	f.click("画面")
+	settingsPath := filepath.Join(f.titleDir, "settings.ini")
+	dlssPath := filepath.Join(f.titleDir, "dlss5.ini")
+	origSettings := f.read(settingsPath)
+	// Toggle motion blur (currently off).
+	f.click("动态模糊")
+	if !strings.Contains(f.read(settingsPath), "motion_blur = on") {
+		t.Errorf("motion_blur not written:\n%s", f.read(settingsPath))
+	}
+	if bak := f.read(settingsPath + ".bak"); bak != origSettings {
+		t.Errorf("backup mismatch")
+	}
+	if !f.tt.HasText("已修改 1 项，自动保存") {
+		t.Errorf("dirty counter not updated: %v", f.tt.Texts())
+	}
+	// Upscaler segmented control -> FSR then back to DLSS.
+	f.click("FSR")
+	if !strings.Contains(f.read(settingsPath), "upscaler = fsr") {
+		t.Errorf("upscaler not written:\n%s", f.read(settingsPath))
+	}
+	f.click("DLSS")
+	if !strings.Contains(f.read(settingsPath), "upscaler = dlss") {
+		t.Errorf("upscaler DLSS not written")
+	}
+	// DLSS 5 switch writes dlss5.ini with nine canonical rows.
+	f.tt.Scroll(mgo.Point{X: 600, Y: 500}, 0, 420)
+	f.tt.Frame()
+	f.click("启用神经渲染")
+	dlss := f.read(dlssPath)
+	lines := strings.Split(strings.TrimRight(dlss, "\n"), "\n")
+	if len(lines) != 9 || !strings.Contains(dlss, "enabled = Off") || !strings.Contains(dlss, "intensity = 80%") {
+		t.Errorf("dlss5.ini after toggle:\n%s", dlss)
+	}
+	// Slider: focus sharpening and step with keyboard.
+	if err := f.tt.Focus("锐化强度 滑杆"); err != nil {
+		t.Fatalf("focus sharpening: %v", err)
+	}
+	f.tt.Key(0, mgo.KeyRight)
+	if !strings.Contains(f.read(settingsPath), "upscaler_sharpening = 0.3") {
+		t.Errorf("slider step not written:\n%s", f.read(settingsPath))
+	}
+	// Game running locks all editing.
+	f.app.setRunningForTest(true)
+	f.tt.Frame()
+	if !f.tt.HasText("游戏运行中：已锁定全部编辑") {
+		t.Errorf("running lock banner missing: %v", f.tt.Texts())
+	}
+	before := f.read(settingsPath)
+	_ = f.tt.Click("动态模糊")
+	if after := f.read(settingsPath); after != before {
+		t.Errorf("edit while running changed file:\n%s", after)
+	}
+	f.app.setRunningForTest(false)
+	f.tt.Frame()
+	f.tt.Scroll(mgo.Point{X: 600, Y: 300}, 0, -1000)
+	f.tt.Frame()
+	f.click("动态模糊")
+	if !strings.Contains(f.read(settingsPath), "motion_blur = off") {
+		t.Errorf("unlock did not allow editing")
+	}
+}
+
+func TestGraphicsEnvLockAndAbsentSettings(t *testing.T) {
+	// settings.ini absent: page shows defaults and creates the file only on first change.
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true, skipSettings: true})
+	settingsPath := filepath.Join(f.titleDir, "settings.ini")
+	f.click("画面")
+	if !f.tt.HasText("尚未进入过游戏：当前显示默认值，首次修改后才会创建 settings.ini。") {
+		t.Errorf("absent-settings notice missing: %v", f.tt.Texts())
+	}
+	if _, err := os.Stat(settingsPath); err == nil {
+		t.Fatal("settings.ini created before any change")
+	}
+	f.click("动态模糊")
+	created := f.read(settingsPath)
+	if !strings.Contains(created, "[picture]") || !strings.Contains(created, "motion_blur = on") ||
+		strings.Contains(created, "resolution") || strings.Contains(created, "upscaler") {
+		t.Errorf("first change created unexpected settings.ini:\n%s", created)
+	}
+
+	// Env-locked setting is marked and disabled.
+	g := newUIFixture(t, fixtureOpts{
+		withConfig: true, onboarded: true,
+		envExtra: map[string]string{"DARNER_UPSCALER": "fsr"},
+	})
+	g.click("画面")
+	if !g.tt.HasText("由环境变量固定 · DARNER_UPSCALER") {
+		t.Errorf("env lock badge missing: %v", g.tt.Texts())
+	}
+	_ = g.tt.Click("DLSS")
+	gSettings := filepath.Join(g.titleDir, "settings.ini")
+	if got := g.read(gSettings); !strings.Contains(got, "upscaler = dlss") || strings.Contains(got, "upscaler = fsr") {
+		t.Errorf("locked setting should not change the ini, got:\n%s", got)
+	}
+}
+
+func TestOnboardingGuideActually(t *testing.T) {
+	tmp := t.TempDir()
+	gameDir := filepath.Join(tmp, "Game")
+	if err := os.MkdirAll(gameDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(gameDir, core.GameExeName), []byte("game"), 0o755)
+	_ = os.WriteFile(filepath.Join(gameDir, "MicrosoftGame.config"),
+		[]byte("<Game><TitleId>ABCD1234</TitleId></Game>"), 0o644)
+	f := newUIFixture(t, fixtureOpts{
+		withConfig: false,
+		envExtra:   map[string]string{"DARNER_GAME_DIR": gameDir},
+	})
+	// Point the queued file at the fixture's darner.exe.
+	f.files = []string{f.exe}
+	f.tt.Frame()
+	for _, text := range []string{"首次运行引导", "选择 darner.exe…", "选择游戏目录…", "选择 data 目录…", "选择 cache 目录…"} {
+		if !f.tt.HasText(text) {
+			t.Errorf("guide missing %q: %v", text, f.tt.Texts())
+		}
+	}
+	f.click("选择 darner.exe…")
+	if f.app.cfg.DarnerExe != f.exe {
+		t.Errorf("DarnerExe = %q", f.app.cfg.DarnerExe)
+	}
+	if f.app.cfg.GameDir != gameDir {
+		t.Errorf("auto-discovered GameDir = %q, want %q", f.app.cfg.GameDir, gameDir)
+	}
+	cfg, _, _, err := core.LoadConfig(f.env, f.local)
+	if err != nil || cfg.DarnerExe != f.exe || cfg.GameDir != gameDir {
+		t.Errorf("config not saved: %+v err=%v", cfg, err)
+	}
+	if !f.tt.HasText("进入主界面") {
+		t.Errorf("enter-main button missing after locating: %v", f.tt.Texts())
+	}
+	f.click("进入主界面")
+	if !f.tt.HasText("开始游戏") {
+		t.Errorf("overview not shown after onboarding: %v", f.tt.Texts())
+	}
+	cfg, _, _, _ = core.LoadConfig(f.env, f.local)
+	if !cfg.OnboardingDone {
+		t.Error("OnboardingDone not saved")
+	}
+}
+
+func TestManualDirSelectionInGuide(t *testing.T) {
+	tmp := t.TempDir()
+	gameDir := filepath.Join(tmp, "ManualGame")
+	if err := os.MkdirAll(gameDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(gameDir, core.GameExeName), []byte("game"), 0o755)
+	f := newUIFixture(t, fixtureOpts{
+		withConfig: false,
+		noGame:     true,
+		dirQueue:   []string{gameDir, filepath.Join(tmp, "manual-data"), filepath.Join(tmp, "manual-cache")},
+	})
+	f.tt.Frame()
+	f.click("选择游戏目录…")
+	if f.app.cfg.GameDir != gameDir {
+		t.Errorf("manual GameDir = %q, want %q", f.app.cfg.GameDir, gameDir)
+	}
+	f.click("选择 data 目录…")
+	if f.app.cfg.DataDir != filepath.Join(tmp, "manual-data") {
+		t.Errorf("manual DataDir = %q", f.app.cfg.DataDir)
+	}
+	f.click("选择 cache 目录…")
+	if f.app.cfg.CacheDir != filepath.Join(tmp, "manual-cache") {
+		t.Errorf("manual CacheDir = %q", f.app.cfg.CacheDir)
+	}
+}
+
+func TestScreenshots(t *testing.T) {
+	if os.Getenv("DARNER_WRITE_SCREENSHOTS") == "" {
+		t.Skip("set DARNER_WRITE_SCREENSHOTS=1 to write build/screenshot-*.png")
+	}
+	// Overview: all good except the optional DLSS 5 runtime, matching the
+	// design's "基本就绪 / 1 项待处理" state; 12 GB preset matches the fixture.
+	overview := newUIFixture(t, fixtureOpts{
+		withConfig: true, onboarded: true, skipDLSS5DLL: true,
+	})
+	overview.tt.SetScale(2)
+	overview.tt.Frame()
+	img := overview.tt.Image()
+	if got := img.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("overview 2x size = %v", got)
+	}
+	if err := os.MkdirAll(filepath.Join("..", "..", "build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-overview.png"), img)
+
+	graphics := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	graphics.click("画面")
+	graphics.tt.SetScale(2)
+	graphics.tt.Frame()
+	img2 := graphics.tt.Image()
+	if got := img2.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("graphics 2x size = %v", got)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-graphics.png"), img2)
+}
+
+func savePNG(t *testing.T, path string, img image.Image) {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(f, img); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

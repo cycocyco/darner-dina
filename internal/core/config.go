@@ -1,0 +1,91 @@
+package core
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+)
+
+// LauncherConfig is darner-dina's own configuration, stored at
+// %LOCALAPPDATA%\darner-dina\config.json. It never lives in the game or
+// Darner folders.
+type LauncherConfig struct {
+	DarnerExe      string `json:"darner_exe,omitempty"`
+	GameDir        string `json:"game_dir,omitempty"`
+	DataDir        string `json:"data_dir,omitempty"`
+	CacheDir       string `json:"cache_dir,omitempty"`
+	ControlsIni    string `json:"controls_ini,omitempty"`
+	DarnerVersion  string `json:"darner_version,omitempty"`
+	OnboardingDone bool   `json:"onboarding_done,omitempty"`
+}
+
+// LauncherBaseDir returns %LOCALAPPDATA% (or an XDG/HOME fallback on Linux)
+// when baseDir is not injected. Tests pass a temporary baseDir.
+func LauncherBaseDir(env Env, baseDir string) string {
+	if baseDir != "" {
+		return baseDir
+	}
+	if env == nil {
+		env = SystemEnv()
+	}
+	if v := envPathValue(env, "LOCALAPPDATA"); v != "" {
+		return v
+	}
+	if v := envPathValue(env, "XDG_CONFIG_HOME"); v != "" {
+		return v
+	}
+	if v := envPathValue(env, "HOME"); v != "" {
+		return joinPath(v, ".config")
+	}
+	return ""
+}
+
+// ConfigPath returns <base>/darner-dina/config.json. baseDir="" means the
+// current environment's %LOCALAPPDATA% (etc.).
+func ConfigPath(env Env, baseDir string) (string, error) {
+	base := LauncherBaseDir(env, baseDir)
+	if base == "" {
+		return "", errors.New("无法确定 %LOCALAPPDATA% 目录")
+	}
+	return joinPath(base, "darner-dina", "config.json"), nil
+}
+
+// LoadConfig reads the launcher config. A missing file is not an error: it
+// returns a zero config and exists=false.
+func LoadConfig(env Env, baseDir string) (cfg LauncherConfig, path string, exists bool, err error) {
+	path, err = ConfigPath(env, baseDir)
+	if err != nil {
+		return LauncherConfig{}, "", false, err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return LauncherConfig{}, path, false, nil
+		}
+		return LauncherConfig{}, path, false, err
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		return LauncherConfig{}, path, true, err
+	}
+	return cfg, path, true, nil
+}
+
+// SaveConfig writes the launcher config atomically (temp + rename).
+func SaveConfig(env Env, baseDir string, cfg LauncherConfig) (string, error) {
+	path, err := ConfigPath(env, baseDir)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	data = append(data, '\n')
+	if err := os.MkdirAll(dirPath(path), 0o755); err != nil {
+		return "", err
+	}
+	if err := atomicReplace(path, data); err != nil {
+		return "", err
+	}
+	return path, nil
+}

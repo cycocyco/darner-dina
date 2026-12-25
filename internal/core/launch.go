@@ -1,0 +1,168 @@
+package core
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// LaunchArgs returns the arguments for a bare launch: none. Darner's bare
+// start resolves to `run <game> --execute` itself (bare_start.rs); adding
+// options such as --console would force Classic (main.rs plays()).
+func LaunchArgs() []string { return nil }
+
+// PreloadArgs returns the precompile command arguments. `darner.exe --preload`
+// alone is an old shortcut for a bare launch (starts_bare in main.rs), NOT
+// precompilation; the command is the `preload` subcommand. Passing the game
+// executable uses its pipeline folder and preload settings (run.rs::settings_file).
+func PreloadArgs(gameExe string) []string {
+	if strings.TrimSpace(gameExe) == "" {
+		return []string{"preload"}
+	}
+	return []string{"preload", gameExe}
+}
+
+// StartProcess starts exe with exactly args, working directory fixed to cwd
+// (darner.exe's own folder unless given), and reaps it in a goroutine.
+func StartProcess(exe string, args []string, cwd string) (int, error) {
+	if cwd == "" {
+		cwd = dirPath(exe)
+	}
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = cwd
+	if err := cmd.Start(); err != nil {
+		return 0, err
+	}
+	pid := cmd.Process.Pid
+	go func() { _ = cmd.Wait() }()
+	return pid, nil
+}
+
+// LaunchGame starts darner.exe bare with cwd fixed to its own directory.
+func LaunchGame(darnerExe string) (int, error) {
+	return StartProcess(darnerExe, LaunchArgs(), dirPath(darnerExe))
+}
+
+// LaunchPreload starts `darner.exe preload [gameExe]` with cwd fixed to
+// darner.exe's directory.
+func LaunchPreload(darnerExe, gameExe string) (int, error) {
+	return StartProcess(darnerExe, PreloadArgs(gameExe), dirPath(darnerExe))
+}
+
+// ProbeVersion asks darner.exe --version with a short timeout and extracts the
+// version string. `--version` is in main.rs asks_help, so it does not call
+// folders::apply or migrate anything. On non-Windows it only succeeds for an
+// executable that answers; failures return "未知".
+func ProbeVersion(exe string) string {
+	if !fileExists(exe) {
+		return "未知"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "--version")
+	cmd.Dir = filepath.Dir(exe)
+	hideCommandWindow(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		return "未知"
+	}
+	return ParseVersionOutput(string(out))
+}
+
+// ParseVersionOutput extracts a version from `darner --version` output.
+func ParseVersionOutput(out string) string {
+	lines := strings.Split(out, "\n")
+	for _, line := range lines {
+		l := strings.TrimSpace(line)
+		if l == "" {
+			continue
+		}
+		low := strings.ToLower(l)
+		if strings.HasPrefix(low, "darner") {
+			rest := strings.TrimSpace(l[len("darner"):])
+			rest = strings.TrimSpace(strings.TrimPrefix(strings.ToLower(rest), "version"))
+			// Preserve original case of the version part after trimming.
+			if idx := strings.Index(strings.ToLower(l), "version"); idx >= 0 {
+				rest = strings.TrimSpace(l[idx+len("version"):])
+			}
+			if rest != "" {
+				if !strings.HasPrefix(rest, "v") && !strings.HasPrefix(rest, "V") {
+					rest = "v" + rest
+				}
+				return rest
+			}
+			return "未知"
+		}
+		fields := strings.Fields(l)
+		if len(fields) > 0 {
+			return fields[len(fields)-1]
+		}
+	}
+	return "未知"
+}
+
+// GameProcessTargets returns the exact executable paths whose running process
+// means the game (or precompiler) is active: Classic's darner.exe and Native's
+// <darner dir>\native\darner.exe.
+func GameProcessTargets(darnerExe string) []string {
+	if darnerExe == "" {
+		return nil
+	}
+	out := []string{normalizeExePath(darnerExe)}
+	native := joinPath(dirPath(darnerExe), "native", "darner.exe")
+	out = append(out, normalizeExePath(native))
+	return out
+}
+
+func normalizeExePath(p string) string {
+	p = strings.TrimSpace(p)
+	p = strings.ReplaceAll(p, "/", `\`)
+	p = strings.TrimRight(p, `\`)
+	return strings.ToLower(p)
+}
+
+// MatchingGameProcesses filters full process image paths to those whose full
+// path is darner.exe or native\darner.exe, excluding the launcher itself
+// (selfExe / selfPID). It is deliberately path-based, not name-based.
+func MatchingGameProcesses(processPaths []string, darnerExe, selfExe string, selfPID int) []string {
+	targets := GameProcessTargets(darnerExe)
+	if len(targets) == 0 {
+		return nil
+	}
+	self := normalizeExePath(selfExe)
+	var out []string
+	for i, p := range processPaths {
+		n := normalizeExePath(p)
+		if n == "" {
+			continue
+		}
+		if self != "" && n == self {
+			continue
+		}
+		if selfPID > 0 && i == -1 {
+			continue
+		}
+		for _, t := range targets {
+			if n == t {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// GameRunning reports whether darner.exe or native\darner.exe of this
+// installation is currently running, excluding the launcher itself.
+func GameRunning(darnerExe string) (bool, []string) {
+	if darnerExe == "" {
+		return false, nil
+	}
+	self, _ := os.Executable()
+	paths := runningProcessPaths()
+	matches := MatchingGameProcesses(paths, darnerExe, self, os.Getpid())
+	return len(matches) > 0, matches
+}

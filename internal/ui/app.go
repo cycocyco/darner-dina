@@ -1,0 +1,912 @@
+// Package ui draws the darner-dina window with MyGo's native UI toolkit.
+//
+// M2: formal black/white/gray interface (1180×760, 216px sidebar), first-run
+// onboarding, overview (mode/console, launch, environment check, VRAM presets)
+// and the graphics/frame-generation pages wired to internal/core.
+package ui
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/cycocyco/darner-dina/assets"
+	"github.com/cycocyco/darner-dina/internal/core"
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	mgo "github.com/egoist/mygo/ui"
+)
+
+const (
+	windowWidth  = 1180
+	windowHeight = 760
+
+	sidebarWidth = 216
+	titleBarH    = 46
+
+	darnerRepoURL   = "https://git.gtahub.st/TrustNo1/Darner"
+	launcherRepoURL = "https://github.com/cycocyco/darner-dina"
+)
+
+// Options injects test dependencies and overrides. The zero value is the real
+// application: system environment, %LOCALAPPDATA%\darner-dina\config.json,
+// native dialogs, system browser and real process launching.
+type Options struct {
+	BaseDir       string
+	Env           core.Env
+	VersionProbe  func(exe string) string
+	OpenURL       func(url string) error
+	OpenFile      func(opts mygo.OpenDialogOptions) ([]string, error)
+	OpenDir       func(opts mygo.OpenDialogOptions) ([]string, error)
+	LaunchGame    func(exe string) (int, error)
+	LaunchPreload func(exe, game string) (int, error)
+}
+
+// App holds the window state. Signals drive the reactive parts; filesystem
+// state is recomputed by reload()/refreshStatus().
+type App struct {
+	win  *mygo.Window
+	opts Options
+
+	env      core.Env
+	base     string
+	cfg      core.LauncherConfig
+	paths    core.Paths
+	ws       *core.Workspace
+	version  string
+	running  bool
+	guide    bool
+	dirty    map[string]bool
+	watchExe atomic.Value // string; read by the process monitor goroutine
+
+	page       *mgo.Signal[int]
+	rev        *mgo.Signal[int]
+	statusRev  *mgo.Signal[int]
+	presetSig  *mgo.Signal[int]
+	messageSig *mgo.Signal[string]
+	dirtySig   *mgo.Signal[int]
+}
+
+// NewApp returns the application with default (real) dependencies. Passing nil
+// is fine for view tests; window actions dereference the window only in real
+// dialogs/launching.
+func NewApp(win *mygo.Window) *App {
+	return NewAppWithOptions(win, Options{})
+}
+
+// NewAppWithOptions returns the application with injected dependencies.
+func NewAppWithOptions(win *mygo.Window, opts Options) *App {
+	if opts.Env == nil {
+		opts.Env = core.SystemEnv()
+	}
+	if opts.VersionProbe == nil {
+		opts.VersionProbe = core.ProbeVersion
+	}
+	if opts.OpenURL == nil {
+		opts.OpenURL = func(u string) error { return mygo.Shell.OpenExternal(u) }
+	}
+	if opts.LaunchGame == nil {
+		opts.LaunchGame = core.LaunchGame
+	}
+	if opts.LaunchPreload == nil {
+		opts.LaunchPreload = core.LaunchPreload
+	}
+	a := &App{
+		win:        win,
+		opts:       opts,
+		env:        opts.Env,
+		base:       opts.BaseDir,
+		dirty:      map[string]bool{},
+		page:       mgo.NewSignal(0),
+		rev:        mgo.NewSignal(0),
+		statusRev:  mgo.NewSignal(0),
+		presetSig:  mgo.NewSignal(-1),
+		messageSig: mgo.NewSignal(""),
+		dirtySig:   mgo.NewSignal(0),
+	}
+	a.reload()
+	return a
+}
+
+// SetWindow attaches the window after NewWindow returns.
+func (a *App) SetWindow(win *mygo.Window) { a.win = win }
+
+// RegisterFonts registers the bundled Inter faces. Failure is non-fatal: text
+// falls back to the system UI font.
+func RegisterFonts() {
+	for _, f := range assets.Fonts() {
+		if err := mgo.RegisterFont(f.Data, f.Family); err != nil {
+			log.Printf("register font %s: %v", f.Family, err)
+		}
+	}
+}
+
+// WindowOptions returns the main window options.
+func WindowOptions(app *App) mygo.WindowOptions {
+	return mygo.WindowOptions{
+		Title:           "darner-dina",
+		Width:           windowWidth,
+		Height:          windowHeight,
+		MinWidth:        900,
+		MinHeight:       600,
+		TitleBarStyle:   mygo.TitleBarHidden,
+		TitleBarHeight:  titleBarH,
+		CornerRadius:    14,
+		BackgroundColor: "#171717",
+		Content:         mgo.View(app.view),
+	}
+}
+
+var iconBitmapOnce sync.Once
+var iconBitmap *mgo.Bitmap
+
+func appIconBitmap() *mgo.Bitmap {
+	iconBitmapOnce.Do(func() {
+		bm, err := mgo.DecodeBitmap(assets.IconPNG())
+		if err != nil {
+			log.Printf("decode icon: %v", err)
+			return
+		}
+		iconBitmap = bm
+	})
+	return iconBitmap
+}
+
+// Icons are parsed once, outside the view.
+var (
+	iconOverview  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`))
+	iconGraphics  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6M12 17v4"/></svg>`))
+	iconFrameGen  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>`))
+	iconControls  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`))
+	iconTools     = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg>`))
+	iconAbout     = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>`))
+	iconGitHub    = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>`))
+	iconGitBranch = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3-10.5 6"/></svg>`))
+)
+
+var navItems = []struct {
+	label string
+	icon  *mgo.SVG
+}{
+	{"概览", iconOverview},
+	{"画面", iconGraphics},
+	{"帧生成", iconFrameGen},
+	{"控制", iconControls},
+	{"工具与日志", iconTools},
+	{"关于", iconAbout},
+}
+
+// view builds the window's interface. It runs once, as the window opens.
+func (a *App) view() {
+	c := mgo.Current()
+	c.SetTheme(newTheme())
+	bar := c.TitleBar()
+
+	mgo.Row().
+		Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Direction(s.Horizontal),
+			s.Align(s.Stretch),
+			s.Background(colBackground),
+		).
+		Children(func() {
+			a.sidebar()
+			mgo.Column().
+				Style(
+					s.Grow(1),
+					s.Height(s.Fill),
+					s.MinWidth(0),
+					s.Background(colBackground),
+				).
+				Children(func() {
+					mgo.Row().
+						DragWindow().
+						Style(
+							s.Width(s.Fill),
+							s.Shrink(0),
+							s.Align(s.Center),
+							s.Dynamic(func() s.Attr {
+								b := bar.Get()
+								return s.Of(
+									s.Height(max(b.Height, titleBarH)),
+									s.Padding(0, b.Right+20, 0, b.Left),
+								)
+							}),
+						)
+					mgo.ScrollView().
+						Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 32, 0, 32)).
+						Children(func() {
+							mgo.Dynamic(func() {
+								a.page.Get()
+								a.rev.Get()
+								switch a.page.Get() {
+								case 0:
+									a.overviewPage()
+								case 1:
+									a.graphicsPage()
+								case 2:
+									a.frameGenPage()
+								default:
+									a.placeholderPage(a.page.Get())
+								}
+							})
+						})
+				})
+		})
+}
+
+func (a *App) sidebar() {
+	mgo.Column().
+		Style(
+			s.Width(sidebarWidth),
+			s.Height(s.Fill),
+			s.NoShrink(true),
+			s.Background(colSidebar),
+			s.BorderWidth(0, 1, 0, 0),
+			s.BorderColor(colBorder),
+			s.Padding(20, 14, 16),
+		).
+		Children(func() {
+			// Brand block: dragonfly icon + name + subtitle; drag handle.
+			mgo.Row().
+				DragWindow().
+				Style(s.Align(s.Center), s.Gap(10), s.Padding(2, 8, 20, 8)).
+				Children(func() {
+					if bm := appIconBitmap(); bm != nil {
+						mgo.Image(bm).Label("darner-dina 图标").Style(
+							s.Width(30), s.Height(30), s.NoShrink(true),
+						)
+					} else {
+						mgo.Box().
+							Style(
+								s.Width(30), s.Height(30), s.Radius(8),
+								s.Background(colText), s.Align(s.Center),
+								s.Justify(s.Center), s.NoShrink(true),
+							).
+							Children(func() {
+								mgo.Text("D").Style(
+									s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(colInk),
+								)
+							})
+					}
+					mgo.Column().Style(s.Gap(1)).Children(func() {
+						mgo.Text("darner-dina").Style(
+							s.FontSize(14),
+							s.FontWeight(s.Semibold),
+							s.TextColor(colText),
+						)
+						mgo.Text("第三方游戏外启动器").Style(
+							s.FontSize(11),
+							s.TextColor(colTextFaint),
+						)
+					})
+				})
+
+			// Navigation; rebuilt when the active page changes.
+			mgo.Dynamic(func() {
+				active := a.page.Get()
+				mgo.Column().Style(s.Gap(2)).Children(func() {
+					for i, item := range navItems {
+						idx := i
+						item := item
+						on := idx == active
+						base := s.Of(
+							s.Height(36),
+							s.Padding(0, 10),
+							s.Gap(10),
+							s.Align(s.Center),
+							s.Radius(8),
+							s.Cursor(s.CursorPointer),
+						)
+						if on {
+							base = s.Of(base, s.Background(colSurfaceHover), s.TextColor(s.Hex("#ffffff")))
+						} else {
+							base = s.Of(base, s.TextColor(colTextMuted), s.Hover(s.Background(colSurface), s.TextColor(colTextDim)))
+						}
+						mgo.Row().
+							Label(item.label).
+							Style(base).
+							OnClick(func() { a.page.Set(idx) }).
+							Children(func() {
+								mgo.Icon(item.icon).Style(s.Width(17), s.Height(17), s.NoShrink(true))
+								mgo.Text(item.label).Style(
+									s.FontSize(13.5),
+									s.FontWeight(s.Medium),
+								)
+							})
+					}
+				})
+			})
+
+			mgo.Spacer()
+
+			mgo.Column().Style(s.Gap(8)).Children(func() {
+				outlineRepoButton("Darner 仓库", iconGitBranch, func() {
+					a.openURL(darnerRepoURL)
+				})
+				outlineRepoButton("启动器仓库", iconGitHub, func() {
+					a.openURL(launcherRepoURL)
+				})
+			})
+
+			mgo.Dynamic(func() {
+				a.statusRev.Get()
+				a.statusCard()
+			})
+		})
+}
+
+func (a *App) statusCard() {
+	title, line1, line2, dot := a.statusInfo()
+	mgo.Column().
+		Style(
+			s.Width(s.Fill),
+			s.Margin(10, 0, 0, 0),
+			s.Background(colStatus),
+			s.BorderWidth(1),
+			s.BorderColor(colBorder),
+			s.Radius(10),
+			s.Padding(12),
+			s.Gap(6),
+		).
+		Children(func() {
+			mgo.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+				mgo.Box().Style(
+					s.Width(7), s.Height(7), s.Radius(4),
+					s.Background(dot), s.NoShrink(true),
+				)
+				mgo.Text(title).Style(
+					s.FontSize(12.5),
+					s.FontWeight(s.Semibold),
+					s.TextColor(colText),
+				)
+			})
+			mgo.Text(line1).Style(
+				s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.55), s.SingleLine(true),
+			)
+			mgo.Text(line2).Style(
+				s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.55), s.SingleLine(true),
+			)
+		})
+}
+
+func (a *App) statusInfo() (title, line1, line2 string, dot s.Color) {
+	if a.ws == nil || a.paths.DarnerExe == "" || core.ValidateDarnerExe(a.paths.DarnerExe) != nil {
+		return "未定位", "darner 版本：未定位", "当前模式：未定位", colRed
+	}
+	version := "未定位"
+	if v := a.displayVersion(); v != "" {
+		version = v
+	}
+	mode := a.modeString()
+	if mode == "" {
+		mode = "未定位"
+	}
+	line1 = "darner " + version
+	line2 = mode
+	if version == "未定位" {
+		line1 = "darner 版本：未定位"
+	}
+	if a.running {
+		return "游戏运行中", line1, line2, colAmber
+	}
+	chk := core.EnvCheck(a.paths, a.env)
+	switch {
+	case chk.Bad > 0:
+		return "未就绪", line1, line2, colRed
+	case chk.Warnings > 0:
+		return "基本就绪", line1, line2, colAmber
+	case a.paths.GameExe == "" || !fileExists(a.paths.GameExe):
+		return "未就绪", line1, line2, colRed
+	default:
+		return "已就绪", line1, line2, colGreen
+	}
+}
+
+func (a *App) displayVersion() string {
+	v := strings.TrimSpace(a.version)
+	if v == "" || v == "未知" || v == "未定位" {
+		return ""
+	}
+	if !strings.HasPrefix(v, "v") && !strings.HasPrefix(v, "V") {
+		v = "v" + v
+	}
+	return v
+}
+
+func (a *App) modeString() string {
+	if a.ws == nil {
+		return ""
+	}
+	engine, err1 := a.ws.Effective("engine")
+	console, err2 := a.ws.Effective("console")
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	eng := "Native"
+	if strings.EqualFold(engine.Raw, "classic") {
+		eng = "Classic"
+	} else if !strings.EqualFold(engine.Raw, "native") {
+		eng = engine.Raw
+	}
+	con := "Series X"
+	if strings.EqualFold(console.Raw, "series-s") {
+		con = "Series S"
+	} else if !strings.EqualFold(console.Raw, "series-x") {
+		con = console.Raw
+	}
+	return eng + " · " + con
+}
+
+// ---- state management ----
+
+func (a *App) reload() {
+	cfg, _, _, err := core.LoadConfig(a.env, a.base)
+	if err != nil {
+		a.setMessage("读取启动器配置失败：" + err.Error())
+		cfg = core.LauncherConfig{}
+	}
+	a.cfg = cfg
+	a.paths = core.DiscoverPaths(a.env, a.cfg)
+	a.watchExe.Store(a.paths.DarnerExe)
+	ws, err := core.LoadWorkspace(a.paths, a.env)
+	if err != nil {
+		a.setMessage("读取配置文件失败：" + err.Error())
+	} else {
+		a.ws = ws
+	}
+	a.version = a.cfg.DarnerVersion
+	if a.paths.DarnerExe != "" && core.ValidateDarnerExe(a.paths.DarnerExe) == nil && a.version == "" {
+		v := a.opts.VersionProbe(a.paths.DarnerExe)
+		if v == "" {
+			v = "未知"
+		}
+		a.version = v
+		a.cfg.DarnerVersion = v
+		a.saveConfig()
+	}
+	exeOK := a.paths.DarnerExe != "" && core.ValidateDarnerExe(a.paths.DarnerExe) == nil
+	gameOK := a.paths.GameExe != "" && fileExists(a.paths.GameExe)
+	valid := exeOK && gameOK
+	a.guide = !a.cfg.OnboardingDone || !valid
+	if a.cfg.OnboardingDone && !valid {
+		switch {
+		case a.paths.DarnerExe == "":
+			a.setMessage("未定位 darner.exe，请重新选择。")
+		case !exeOK:
+			a.setMessage("darner.exe 已失效，请重新选择。")
+		case !gameOK:
+			a.setMessage("游戏目录中没有 game_scarlett_master.exe，请重新选择。")
+		}
+	}
+	if a.ws != nil {
+		a.presetSig.Set(core.MatchPreset(a.paths, a.env))
+	} else {
+		a.presetSig.Set(-1)
+	}
+	a.dirty = map[string]bool{}
+	a.dirtySig.Set(0)
+	a.bump()
+}
+
+func (a *App) bump() {
+	a.rev.Set(a.rev.Peek() + 1)
+	a.statusRev.Set(a.statusRev.Peek() + 1)
+	a.messageSig.Set(a.message())
+}
+
+func (a *App) reloadWorkspaceAndRedraw() {
+	ws, err := core.LoadWorkspace(a.paths, a.env)
+	if err != nil {
+		a.setMessage("重新加载配置失败：" + err.Error())
+		return
+	}
+	a.ws = ws
+	a.presetSig.Set(core.MatchPreset(a.paths, a.env))
+	a.rev.Set(a.rev.Peek() + 1)
+	a.statusRev.Set(a.statusRev.Peek() + 1)
+}
+
+func (a *App) refreshStatus() {
+	a.statusRev.Set(a.statusRev.Peek() + 1)
+}
+
+func (a *App) message() string { return a.messageSig.Peek() }
+
+func (a *App) setMessage(msg string) {
+	a.messageSig.Set(msg)
+}
+
+func (a *App) saveConfig() {
+	if _, err := core.SaveConfig(a.env, a.base, a.cfg); err != nil {
+		a.setMessage("保存启动器配置失败：" + err.Error())
+	}
+}
+
+func (a *App) openURL(u string) {
+	fn := func() {
+		if err := a.opts.OpenURL(u); err != nil {
+			a.setMessage("无法打开链接：" + err.Error())
+		}
+	}
+	if a.win == nil {
+		fn()
+		return
+	}
+	go func() {
+		if err := a.opts.OpenURL(u); err != nil {
+			a.win.Update(func() { a.setMessage("无法打开链接：" + err.Error()) })
+		}
+	}()
+}
+
+// afterDialog runs the blocking native dialog off the main thread (when a
+// window exists) and applies the result on the main thread. Tests have no
+// window, so injected stubs run synchronously.
+func (a *App) afterDialog(get func() (string, bool), apply func(string)) {
+	if a.win == nil {
+		if v, ok := get(); ok {
+			apply(v)
+		}
+		return
+	}
+	go func() {
+		v, ok := get()
+		if !ok {
+			return
+		}
+		a.win.Update(func() { apply(v) })
+	}()
+}
+
+func (a *App) pickFile(title string, filters []mygo.FileFilter) func() (string, bool) {
+	return func() (string, bool) {
+		opts := mygo.OpenDialogOptions{
+			Parent:      a.win,
+			Title:       title,
+			ButtonLabel: "选择",
+			Filters:     filters,
+		}
+		var paths []string
+		var err error
+		if a.opts.OpenFile != nil {
+			paths, err = a.opts.OpenFile(opts)
+		} else {
+			paths, err = mygo.Dialog.Open(opts)
+		}
+		if err != nil {
+			a.setMessage("打开文件对话框失败：" + err.Error())
+			return "", false
+		}
+		if len(paths) == 0 {
+			return "", false
+		}
+		return paths[0], true
+	}
+}
+
+func (a *App) pickDir(title string) func() (string, bool) {
+	return func() (string, bool) {
+		opts := mygo.OpenDialogOptions{
+			Parent:      a.win,
+			Title:       title,
+			ButtonLabel: "选择",
+			Directory:   true,
+		}
+		var paths []string
+		var err error
+		if a.opts.OpenDir != nil {
+			paths, err = a.opts.OpenDir(opts)
+		} else {
+			paths, err = mygo.Dialog.Open(opts)
+		}
+		if err != nil {
+			a.setMessage("打开文件夹对话框失败：" + err.Error())
+			return "", false
+		}
+		if len(paths) == 0 {
+			return "", false
+		}
+		return paths[0], true
+	}
+}
+
+func (a *App) chooseDarnerExe() {
+	get := func() (string, bool) {
+		path, ok := a.pickFile("选择 darner.exe", []mygo.FileFilter{
+			{Name: "darner.exe", Extensions: []string{"exe"}},
+			{Name: "所有文件", Extensions: []string{"*"}},
+		})()
+		if !ok {
+			return "", false
+		}
+		if err := core.ValidateDarnerExe(path); err != nil {
+			a.setMessage("无法使用该文件：" + err.Error())
+			return "", false
+		}
+		a.cfg.DarnerVersion = a.opts.VersionProbe(path)
+		if a.cfg.DarnerVersion == "" {
+			a.cfg.DarnerVersion = "未知"
+		}
+		return path, true
+	}
+	a.afterDialog(get, func(path string) {
+		a.cfg.DarnerExe = path
+		if a.cfg.GameDir == "" || !fileExists(joinPathUI(a.cfg.GameDir, core.GameExeName)) {
+			if d, _ := core.DiscoverGameDir(path, a.env); d != "" {
+				a.cfg.GameDir = d
+			}
+		}
+		a.cfg.OnboardingDone = false
+		a.saveConfig()
+		a.reload()
+		a.setMessage("已定位 darner.exe，自动发现路径如下；确认后进入主界面。")
+		a.messageSig.Set(a.message())
+	})
+}
+
+func (a *App) chooseGameDir() {
+	get := func() (string, bool) {
+		path, ok := a.pickDir("选择游戏目录（含 game_scarlett_master.exe）")()
+		if !ok {
+			return "", false
+		}
+		if !fileExists(joinPathUI(path, core.GameExeName)) {
+			a.setMessage("所选目录未找到 " + core.GameExeName)
+			return "", false
+		}
+		return path, true
+	}
+	a.afterDialog(get, func(path string) {
+		a.cfg.GameDir = path
+		a.cfg.OnboardingDone = false
+		a.saveConfig()
+		a.reload()
+		a.setMessage("已定位游戏目录：" + path)
+	})
+}
+
+func (a *App) chooseDataDir() {
+	a.afterDialog(a.pickDir("选择 data 目录"), func(path string) {
+		a.cfg.DataDir = path
+		a.saveConfig()
+		a.reload()
+		a.setMessage("已手动选择数据目录：" + path)
+	})
+}
+
+func (a *App) chooseCacheDir() {
+	a.afterDialog(a.pickDir("选择缓存目录"), func(path string) {
+		a.cfg.CacheDir = path
+		a.saveConfig()
+		a.reload()
+		a.setMessage("已手动选择缓存目录：" + path)
+	})
+}
+
+func (a *App) enterMain() {
+	if core.ValidateDarnerExe(a.paths.DarnerExe) != nil {
+		a.setMessage("请先选择有效的 darner.exe。")
+		return
+	}
+	if !fileExists(a.paths.GameExe) {
+		a.setMessage("请先选择包含 " + core.GameExeName + " 的游戏目录。")
+		return
+	}
+	a.cfg.OnboardingDone = true
+	a.saveConfig()
+	a.guide = false
+	a.setMessage("")
+	a.bump()
+}
+
+func (a *App) onStartGame() {
+	if a.running {
+		return
+	}
+	if core.ValidateDarnerExe(a.paths.DarnerExe) != nil {
+		a.setMessage("未定位 darner.exe。")
+		return
+	}
+	if !fileExists(a.paths.GameExe) {
+		a.setMessage("未找到 " + core.GameExeName + "。")
+		return
+	}
+	exe := a.paths.DarnerExe
+	if a.win == nil {
+		if _, err := a.opts.LaunchGame(exe); err != nil {
+			a.setMessage("启动 darner.exe 失败：" + err.Error())
+		} else {
+			a.setMessage("已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录）。")
+		}
+		return
+	}
+	go func() {
+		_, err := a.opts.LaunchGame(exe)
+		a.win.Update(func() {
+			if err != nil {
+				a.setMessage("启动 darner.exe 失败：" + err.Error())
+			} else {
+				a.setMessage("已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录）。")
+			}
+		})
+	}()
+}
+
+func (a *App) onPreload() {
+	if a.running {
+		return
+	}
+	if core.ValidateDarnerExe(a.paths.DarnerExe) != nil {
+		a.setMessage("未定位 darner.exe。")
+		return
+	}
+	exe := a.paths.DarnerExe
+	game := a.paths.GameExe
+	if !fileExists(game) {
+		game = ""
+	}
+	if a.win == nil {
+		if _, err := a.opts.LaunchPreload(exe, game); err != nil {
+			a.setMessage("启动预编译失败：" + err.Error())
+		} else {
+			a.setMessage("已启动预编译：darner.exe preload" + preloadSuffix(game))
+		}
+		return
+	}
+	go func() {
+		_, err := a.opts.LaunchPreload(exe, game)
+		a.win.Update(func() {
+			if err != nil {
+				a.setMessage("启动预编译失败：" + err.Error())
+			} else {
+				a.setMessage("已启动预编译：darner.exe preload" + preloadSuffix(game))
+			}
+		})
+	}()
+}
+
+func preloadSuffix(game string) string {
+	if game == "" {
+		return ""
+	}
+	return " " + basePathUI(game)
+}
+
+func (a *App) onApplyPreset(id string) {
+	if a.running {
+		return
+	}
+	applied, skipped, err := core.ApplyPreset(a.paths, a.env, id)
+	if err != nil {
+		a.setMessage("应用预设失败：" + err.Error())
+		a.reloadWorkspaceAndRedraw()
+		return
+	}
+	a.reloadWorkspaceAndRedraw()
+	msg := fmt.Sprintf("已应用 %s 预设，共写入 %d 项，原配置已备份为 .bak。", id, len(applied))
+	if len(skipped) > 0 {
+		msg += fmt.Sprintf(" 跳过 %d 项由环境变量固定的设置。", len(skipped))
+	}
+	a.setMessage(msg)
+}
+
+func (a *App) onResetGraphics() {
+	if a.running {
+		return
+	}
+	if err := core.ResetGraphicsDefaults(a.paths, a.env); err != nil {
+		a.setMessage("还原本页默认失败：" + err.Error())
+		a.reloadWorkspaceAndRedraw()
+		return
+	}
+	a.reloadWorkspaceAndRedraw()
+	a.setMessage("已还原本页默认值，原配置已备份为 .bak。")
+}
+
+func (a *App) commitSetting(key, raw string) {
+	if a.running || a.ws == nil {
+		return
+	}
+	if locked, _ := a.ws.Locked(key); locked {
+		return
+	}
+	if err := a.ws.SetValue(key, raw); err != nil {
+		a.onWriteError(err)
+		return
+	}
+	a.dirty[key] = true
+	a.dirtySig.Set(len(a.dirty))
+	a.presetSig.Set(core.MatchPreset(a.paths, a.env))
+	a.refreshStatus()
+	a.setMessage("")
+}
+
+func (a *App) onWriteError(err error) {
+	msg := friendlyError(err)
+	if errors.Is(err, core.ErrStampChanged) {
+		if ws, rerr := core.LoadWorkspace(a.paths, a.env); rerr == nil {
+			a.ws = ws
+			msg += "（已重新加载磁盘内容）"
+		}
+	}
+	a.setMessage(msg)
+	a.rev.Set(a.rev.Peek() + 1)
+	a.refreshStatus()
+}
+
+func friendlyError(err error) string {
+	switch {
+	case errors.Is(err, core.ErrStampChanged):
+		return "保存失败：" + err.Error()
+	case errors.Is(err, core.ErrLocked):
+		return "无法修改：" + err.Error()
+	case errors.Is(err, core.ErrInvalidValue):
+		return "无法保存：" + err.Error()
+	default:
+		return "保存失败：" + err.Error()
+	}
+}
+
+// WatchProcesses polls full-path process detection for darner.exe and
+// native\darner.exe (excluding this launcher). When the game exits, the
+// workspace is reloaded so F1's writes show up.
+func (a *App) WatchProcesses() {
+	if a.win == nil {
+		return
+	}
+	go func() {
+		last := false
+		for {
+			exe, _ := a.watchExe.Load().(string)
+			run, _ := core.GameRunning(exe)
+			if run != last {
+				last = run
+				a.win.Update(func() { a.setRunning(run) })
+			}
+			time.Sleep(time.Second)
+		}
+	}()
+}
+
+func (a *App) setRunning(run bool) {
+	if a.running == run {
+		return
+	}
+	was := a.running
+	a.running = run
+	if was && !run {
+		if ws, err := core.LoadWorkspace(a.paths, a.env); err == nil {
+			a.ws = ws
+		}
+		a.setMessage("游戏已退出，已解锁编辑并重新读取配置。")
+	}
+	a.bump()
+}
+
+// setRunningForTest is used by UI tests to exercise the lock.
+func (a *App) setRunningForTest(run bool) { a.setRunning(run) }
+
+func fileExists(path string) bool {
+	if path == "" {
+		return false
+	}
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir()
+}
+
+func joinPathUI(base string, elems ...string) string {
+	all := append([]string{base}, elems...)
+	return filepath.Join(all...)
+}
+
+func basePathUI(path string) string {
+	return filepath.Base(path)
+}
