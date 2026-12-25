@@ -240,8 +240,8 @@ func buildSchema() {
 	rtChoices := choicePairs("hardware", "硬件", "software", "软件", "off", "关")
 
 	// dlss5.ini choices (values formatted as neural.rs choices()).
-	dlssPreset := choicePairs("0", "0", "1", "1", "2", "2", "3", "3")
-	dlssStyle := choicePairs("0", "0", "1", "1", "2", "2", "3", "3")
+	dlssPreset := choicePairs("0", "A（默认）", "1", "B", "2", "C", "3", "D")
+	dlssStyle := choicePairs("0", "A", "1", "B（默认）", "2", "C", "3", "D")
 	pct := percentChoices(false)
 	skin := percentChoices(true)
 	dlssOnOff := dlssOnOffChoices()
@@ -359,8 +359,8 @@ func buildSchema() {
 			Kind:  KindSwitch, Choices: dlssOnOff, Default: "Off", Effect: EffectNextStart,
 			Pages: []string{PageGraphics}, Group: "dlss5"},
 		{Key: "dlss5.preset", File: KindDLSS5, FileLabel: dlssFile, Label: "NR 预设",
-			About: "NVIDIA 的四种神经模型（0 到 3）之一；切换后会重新加载模型，可能短暂卡顿。默认 0。",
-			Kind:  KindStepper, Choices: dlssPreset, Default: "0", Effect: EffectNextStart,
+			About: "NVIDIA 的四种神经模型（A 到 D）之一；切换后会重新加载模型，可能短暂卡顿。默认 A。",
+			Kind:  KindSegmented, Choices: dlssPreset, Default: "0", Effect: EffectNextStart,
 			Pages: []string{PageGraphics}, Group: "dlss5"},
 		{Key: "dlss5.style", File: KindDLSS5, FileLabel: dlssFile, Label: "NR 风格",
 			About: "NVIDIA 模型的观感变体（0 到 3）；预设选模型，风格选观感，强度决定效果多���。默认 1。",
@@ -380,7 +380,7 @@ func buildSchema() {
 			Pages: []string{PageGraphics}, Group: "dlss5"},
 		{Key: "dlss5.skin", File: KindDLSS5, FileLabel: dlssFile, Label: "皮肤结构",
 			About: "与局部结构相同，但只作用于皮肤。自动让 NVIDIA 模型自行选择；皮肤太滑可调高，太粗糙可调低。默认自动。",
-			Kind:  KindSelect, Choices: skin, Default: "Auto", Effect: EffectNextStart,
+			Kind:  KindSlider, Choices: skin, Default: "Auto", Effect: EffectNextStart,
 			Pages: []string{PageGraphics}, Group: "dlss5"},
 		{Key: "dlss5.mask", File: KindDLSS5, FileLabel: dlssFile, Label: "自动遮罩",
 			About: "让模型自行判断效果应作用于画面哪些区域；若出现异常斑块或边缘闪烁则关闭。默认关。",
