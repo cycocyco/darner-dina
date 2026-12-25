@@ -340,6 +340,7 @@ func TestOverviewInteractionsAndRepos(t *testing.T) {
 	}
 	// Preset applies its subset and backs up the pre-existing files.
 	origSettings := f.read(filepath.Join(f.titleDir, "settings.ini"))
+	scrollToText(t, f.tt, "16 GB")
 	f.click("16 GB")
 	settingsAfter := f.read(filepath.Join(f.titleDir, "settings.ini"))
 	if !strings.Contains(settingsAfter, "upscaler_mode = quality") ||
@@ -596,26 +597,42 @@ func TestScreenshots(t *testing.T) {
 	}
 	savePNG(t, filepath.Join("..", "..", "build", "screenshot-overview.png"), img)
 
-	graphics := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	// The graphics screenshot shows the upscale card with 原始反射 (Beer RR)
+	// switched on, next to 光线重建 (DLSS).
+	graphicsSettings := strings.Replace(testSettings, "[picture]", "[picture]\nrr_raw = on", 1)
+	graphics := newUIFixture(t, fixtureOpts{
+		withConfig: true, onboarded: true, settings: graphicsSettings,
+	})
 	graphics.click("画面")
 	graphics.tt.SetScale(2)
 	graphics.tt.Frame()
-	// When the schema includes Group=expert items, show the expanded expert
-	// group in the graphics screenshot (collapsed by default in the app).
-	if graphics.tt.HasText("专家设置") {
-		scrollToText(t, graphics.tt, "专家设置")
-		graphics.click("专家设置")
-		graphics.tt.Frame()
-		scrollToTextNearTop(t, graphics.tt, "专家设置")
-		if !graphics.tt.HasText("收起") {
-			t.Fatal("expert group not expanded in graphics screenshot")
-		}
+	scrollToTextNearTop(t, graphics.tt, "光线重建 (DLSS)")
+	ray, okRay := graphics.tt.Find("光线重建 (DLSS)")
+	raw, okRaw := graphics.tt.Find("原始反射 (Beer RR)")
+	if !okRay || !okRaw {
+		t.Fatalf("graphics screenshot missing ray_reconstruction/rr_raw: %v %v", okRay, okRaw)
+	}
+	if raw.Y <= ray.Y || raw.Y+raw.H > windowHeight-10 {
+		t.Fatalf("原始反射 (Beer RR) not visible in graphics screenshot: ray=%v raw=%v", ray, raw)
 	}
 	img2 := graphics.tt.Image()
 	if got := img2.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
 		t.Fatalf("graphics 2x size = %v", got)
 	}
 	savePNG(t, filepath.Join("..", "..", "build", "screenshot-graphics.png"), img2)
+
+	frameGenShot := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	frameGenShot.click("帧生成")
+	frameGenShot.tt.SetScale(2)
+	frameGenShot.tt.Frame()
+	if !frameGenShot.tt.HasText("帧生成") || !frameGenShot.tt.HasText("光线与模型") {
+		t.Fatalf("framegen screenshot missing cards: %v", frameGenShot.tt.Texts())
+	}
+	imgFG := frameGenShot.tt.Image()
+	if got := imgFG.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("framegen 2x size = %v", got)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-framegen.png"), imgFG)
 
 	mods := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	seedMods(t, mods)

@@ -60,7 +60,7 @@ func TestGraphicsIncludesAdvancedGroupsAndSearch(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.click("画面")
 	for _, text := range []string{
-		"显示", "显示（高级）", "质量与世界", "其他",
+		"显示", "显示（高级）", "质量与世界", "通用与启动", "管线与缓存",
 		"分辨率", "无边框全屏", "超分辨率", "DLSS 5 神经渲染",
 		"纹理质量", "行人密度", "交通密度", "绘制距离",
 		"NVAPI CPU-Visible VRAM (CVV)", "渲染比例 (游戏)", "时间性抗锯齿",

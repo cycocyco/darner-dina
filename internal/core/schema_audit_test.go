@@ -791,8 +791,8 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			t.Errorf("%s: FileLabel=%q, SettingFileLabel()=%q", s.Key, s.FileLabel, s.SettingFileLabel())
 		}
 	}
-	if audited != len(Schema) || len(Schema) != 182 {
-		t.Errorf("audited %d of %d schema items (want 182)", audited, len(Schema))
+	if audited != len(Schema) || len(Schema) != 262 {
+		t.Errorf("audited %d of %d schema items (want 262)", audited, len(Schema))
 	}
 	// Every extra.rs menu/controls row the schema claims must exist; make sure
 	// the parser resolved its choices rather than silently yielding nil.
@@ -864,9 +864,154 @@ func TestNativeSettingsSchemaCompleteness(t *testing.T) {
 	}
 }
 
+// startsExcluded records every crates/darner-hle/src/settings/extra.rs STARTS
+// key deliberately kept out of the schema, with the reason. These are the rows
+// that are action/state rows, aliases of a native settings.ini key already in
+// the schema, absent from this build, or low-level/internal tuning/debug
+// switches rather than user configuration. Every other STARTS key must be in
+// Schema (or be added here with a reason).
+var startsExcluded = map[string]string{
+	"panel_shown":         "F1/F9 的当前运行状态而非落盘值（share.rs not_kept 也排除）；持久值由 perf_overlay 控制，写入 menu_style.ini 不读回。",
+	"graphics_preset":     "F1 性能预设的动作行（应用/恢复，share.rs not_kept 也排除），不是持久配置；实际影响的是 upscaler_mode 与 texture_detail。",
+	"sharpener":           "Darner Native F1 通过 ours::NAMES 把 sharpener 映射到 settings.ini 的 upscaler_sharpener（schema 已接入该键）；同一设置不重复建项。",
+	"screen_gradient":     "Darner Native F1 通过 ours::NAMES 把 screen_gradient 映射到 settings.ini 的 dark_edges（schema 已接入该键）；同一设置不重复建项。",
+	"inplace_view":        "classic extra.rs NOT_IN_BUILD / native ready LATER：本版不包含原位页池堆功能，F1 置灰，写入不生效。",
+	"soft_views":          "classic extra.rs NOT_IN_BUILD：本版软视图始终生效（页映射拷贝不运行），写入不生效。",
+	"texture_pass_budget": "classic extra.rs NOT_IN_BUILD：本版纹理即时填充、没有每帧遍历，写入不生效。",
+	"repainted_textures":  "lighting.rs NOT_HERE：本版不按帧重查重绘纹理，写入不生效。",
+	"relay":               "advanced.rs WAITING：Darner 自带渲染器的提交中继通路，本版不包含，F1 置灰，属内部底层调参。",
+	"card_steps":          "advanced.rs WAITING：Darner 自带渲染器的显卡步骤通路，本版不包含，属 card_* 底层调参。",
+	"placed_fills":        "advanced.rs WAITING：Darner 自带渲染器的放置复制常量通路，本版不包含，属内部底层调参。",
+	"narrow_barriers":     "advanced.rs WAITING：Darner 自带渲染器的窄 GPU 屏障调参，本版不包含，属内部底层调参。",
+	"indirect_batch":      "advanced.rs WAITING：Darner 自带渲染器的间接批处理调参，本版不包含，属内部底层调参。",
+	"port_constants":      "advanced.rs WAITING：Darner 渲染器移植的常量堆就地使用开关，本版不包含，属内部底层调参。",
+	"thin":                "advanced.rs WAITING：Darner 精简列表/提交队列的底层开关，本版不包含，属内部底层调参。",
+	"join_parts":          "advanced.rs WAITING：Darner 提交队列的分块合并调参，本版不包含，属内部底层调参。",
+	"async_submit":        "advanced.rs WAITING：Darner 提交队列的异步提交开关，本版不包含，属内部底层调参。",
+	"bake_flush_narrow":   "advanced.rs WAITING：Darner 纹理提前上传的窄烘焙等待调参，本版不包含，属 bake_* 底层调参。",
+	"card_buffers_min_kb": "底层显存缓冲区拷贝/比较阈值调参（Darner 启动器才用 64，本版默认 1024），属 card_* 底层调参，不适合暴露给普通用户。",
+	"recording_threads":   "底层渲染录制线程数覆盖（默认自动取编译上限），属内部性能调参。",
+	"early_depth":         "调试/测试开关（zh-CN 说明写明“关闭仅用于测试”），底层着色器提前深度测试，非用户配置。",
+	"skip_title_asserts":  "试验性且危险的调试开关：跳过游戏自身检查继续运行，可能掩盖崩溃或破坏游戏状态。",
+}
+
+// TestStartsSchemaCompleteness guards against a key in extra.rs STARTS (the
+// menu_style.ini / controls.ini start table, 155 rows: 137 Menu + 18 Controls)
+// being silently left out of the schema: every row must be in Schema or
+// registered in startsExcluded with a reason.
+//
+// Same-name different-file rows: Darner's Native F1 writes settings.ini for
+// every row that is also a native settings.rs setting (ours::is / has_row),
+// while Classic reads them from menu_style.ini. The schema keeps one entry per
+// key and uses the native settings.ini form when the key is a native setting
+// (e.g. panel_scale, rr_raw), so a STARTS row connected as settings.ini is
+// accepted here only when that key exists in native settings.rs.
+func TestStartsSchemaCompleteness(t *testing.T) {
+	root := darnerSourceDir(t)
+	starts := parseRustStarts(
+		filepath.Join(root, "crates", "darner-hle", "src", "settings", "extra.rs"),
+		filepath.Join(root, "crates", "darner-hle", "src", "settings", "lighting.rs"),
+	)
+	if len(starts) == 0 {
+		t.Fatal("failed to parse classic extra.rs STARTS")
+	}
+	if len(starts) != 155 {
+		t.Fatalf("classic STARTS keys = %d, want 155", len(starts))
+	}
+	stores := map[string]int{}
+	for _, st := range starts {
+		stores[st.store]++
+	}
+	if stores["Menu"] != 137 || stores["Controls"] != 18 {
+		t.Errorf("STARTS stores = Menu %d / Controls %d, want 137 / 18", stores["Menu"], stores["Controls"])
+	}
+	for _, key := range []string{"dlc_owned", "controls", "lmb_melee", "stats_fps", "picture_preset", "hdr_max_nits"} {
+		if _, ok := starts[key]; !ok {
+			t.Errorf("parser missed STARTS key %q", key)
+		}
+	}
+	nativeSettings := parseRustSettings(filepath.Join(root, "native", "crates", "darner-game", "src", "settings.rs"))
+	schemaKeys := map[string]bool{}
+	for _, s := range Schema {
+		schemaKeys[s.Key] = true
+	}
+	keys := make([]string, 0, len(starts))
+	for key := range starts {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if reason, excluded := startsExcluded[key]; excluded {
+			if strings.TrimSpace(reason) == "" {
+				t.Errorf("STARTS key %q is excluded without a reason", key)
+			}
+			if schemaKeys[key] {
+				t.Errorf("STARTS key %q is both in schema and excluded", key)
+			}
+			continue
+		}
+		if !schemaKeys[key] {
+			t.Errorf("STARTS key %q is missing from schema; add it to schema_data.go or register an explicit exclusion reason in startsExcluded", key)
+		}
+	}
+	for key, reason := range startsExcluded {
+		if _, ok := starts[key]; !ok {
+			t.Errorf("stale exclusion %q: not a key of extra.rs STARTS", key)
+		}
+		if strings.TrimSpace(reason) == "" {
+			t.Errorf("exclusion %q has an empty reason", key)
+		}
+	}
+	// A STARTS row's schema item must live in the file its store names, except
+	// for same-name native settings where the launcher writes settings.ini.
+	for _, s := range Schema {
+		st, ok := starts[s.Key]
+		if !ok {
+			continue
+		}
+		if s.Label == "" || s.About == "" || s.Group == "" || len(s.Pages) == 0 {
+			t.Errorf("STARTS schema key %q is incomplete: label=%q about=%q group=%q pages=%v", s.Key, s.Label, s.About, s.Group, s.Pages)
+		}
+		switch st.store {
+		case "Menu":
+			switch s.File {
+			case KindMenuStyle:
+				// menu_style.ini row.
+			case KindSettings:
+				if _, ok := nativeSettings[s.Key]; !ok {
+					t.Errorf("%s: STARTS store=Menu but schema file is settings.ini and key is not a native settings.rs setting", s.Key)
+				}
+			default:
+				t.Errorf("%s: STARTS store=Menu but schema file is %v", s.Key, s.File)
+			}
+		case "Controls":
+			if s.File != KindControls {
+				t.Errorf("%s: STARTS store=Controls but schema file is %v", s.Key, s.File)
+			}
+		default:
+			t.Errorf("%s: unknown STARTS store %q", s.Key, st.store)
+		}
+	}
+	// dlc_owned (owned console add-ons) was the reported gap: OFF_ON, default
+	// off, DARNER_DLC_OWNED, and it must be on a page with a readable group.
+	if s, ok := SchemaSetting("dlc_owned"); !ok {
+		t.Error("dlc_owned missing from schema")
+	} else {
+		if !sameStrings(settingRaws(s), []string{"0", "1"}) || s.Default != "0" {
+			t.Errorf("dlc_owned choices=%v default=%q, want [0 1]/0", settingRaws(s), s.Default)
+		}
+		if !sameStrings(s.EnvVars, []string{"DARNER_DLC_OWNED"}) || s.File != KindMenuStyle {
+			t.Errorf("dlc_owned env=%v file=%v, want [DARNER_DLC_OWNED]/menu_style.ini", s.EnvVars, s.File)
+		}
+		if s.Label != "已拥有的主机追加内容" || s.Group != "general" || !s.OnPage(PageAdvanced) {
+			t.Errorf("dlc_owned label=%q group=%q pages=%v, want 已拥有的主机追加内容/general/advanced", s.Label, s.Group, s.Pages)
+		}
+	}
+}
+
 func TestSchemaChoicesRegression(t *testing.T) {
-	if len(Schema) != 182 {
-		t.Fatalf("schema total = %d, want 182", len(Schema))
+	if len(Schema) != 262 {
+		t.Fatalf("schema total = %d, want 262", len(Schema))
 	}
 	raws := func(key string) []string {
 		t.Helper()

@@ -19,6 +19,8 @@ var shortDescriptions = map[string]string{
 	"upscaler_mode":           "档位越低帧率越高，画面越软",
 	"upscaler_sharpening":     "超分后画面的锐利程度",
 	"ray_reconstruction":      "光线重建，提升反射与光照质量",
+	"rr_raw":                  "光线重建获得每帧未平滑的反射光线（降低帧率）",
+	"dlc_owned":               "告知游戏你拥有其主机追加内容（DLC）",
 	"dlss5.enabled":           "在超分结果上再做一轮神经网络重绘",
 	"dlss5.preset":            "NVIDIA 神经模型 0–3，切换会重新加载",
 	"dlss5.style":             "观感变体 0–3",
@@ -67,7 +69,15 @@ func settingDescription(st core.Setting) string {
 	return st.About
 }
 
+// settingRowHook is a test-only observer for rendered setting rows. Tests use
+// it to prove every schema key is rendered on its page exactly once, including
+// rows inside the collapsed expert group. It is nil in the app.
+var settingRowHook func(key string)
+
 func (a *App) settingRow(st core.Setting, last bool) mgo.Element {
+	if settingRowHook != nil {
+		settingRowHook(st.Key)
+	}
 	if a.ws == nil {
 		return row(st.Label, settingDescription(st), "", last, nil)
 	}

@@ -33,8 +33,7 @@ func graphicsSettingGroups() []settingsGroup {
 	quality := takePageGroup(core.PageAdvanced, "quality", seen)
 	displayAdvanced := takePageGroup(core.PageAdvanced, core.GroupDisplay, seen)
 	expert := takeExpertSettings([]string{core.PageGraphics, core.PageAdvanced}, true, seen)
-	rest := takeRemaining([]string{core.PageGraphics, core.PageAdvanced}, seen)
-	return nonEmptyGroups([]settingsGroup{
+	groups := []settingsGroup{
 		{Title: "显示", Hint: "分辨率与窗口模式相邻；帧率上限与动态模糊",
 			Items: display},
 		{Title: "超分辨率", Items: upscale},
@@ -45,6 +44,9 @@ func graphicsSettingGroups() []settingsGroup {
 		{Title: "显示（高级）", Hint: "HDR、ReBAR、曝光、Gamma 与同步等",
 			Items: displayAdvanced},
 		{Title: "专家设置", Hint: expertGroupHint, Items: expert, Key: "graphics", Collapsible: true},
-		{Title: "其他", Hint: "界面语言与管线缓存", Items: rest},
-	})
+	}
+	groups = append(groups,
+		takeRemainingGroups([]string{core.PageGraphics, core.PageAdvanced}, seen,
+			[]string{"general", "layer"}, "其他")...)
+	return nonEmptyGroups(groups)
 }

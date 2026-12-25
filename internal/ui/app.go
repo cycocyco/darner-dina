@@ -172,6 +172,7 @@ type App struct {
 	// Configured page search queries (graphics / frame generation).
 	graphicsSearch *mgo.Signal[string]
 	frameGenSearch *mgo.Signal[string]
+	controlsSearch *mgo.Signal[string]
 
 	// Expert settings groups start collapsed; expanded only on click or when
 	// a search matches one of their rows.
@@ -361,6 +362,7 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		profileDialogErr:      mgo.NewSignal(""),
 		graphicsSearch:        mgo.NewSignal(""),
 		frameGenSearch:        mgo.NewSignal(""),
+		controlsSearch:        mgo.NewSignal(""),
 		graphicsExpertOpen:    mgo.NewSignal(false),
 		frameGenExpertOpen:    mgo.NewSignal(false),
 		toolLogRev:            mgo.NewSignal(0),

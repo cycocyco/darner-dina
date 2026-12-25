@@ -44,6 +44,9 @@ func (a *App) overviewPage() {
 			return
 		}
 		a.heroCard()
+		for _, g := range overviewExtraSettingGroups() {
+			a.settingCard(g.Title, g.Hint, g.Items)
+		}
 		a.envCheckCard()
 		a.presetsCard()
 		a.overviewStatusCard()
@@ -218,6 +221,14 @@ func pathStatusPill(located bool) mgo.Element {
 func (a *App) heroCard() {
 	engineEv, _ := a.ws.Effective("engine")
 	consoleEv, _ := a.ws.Effective("console")
+	engineLabel := "游戏启动方式"
+	if st, ok := core.SchemaSetting("engine"); ok && st.Label != "" {
+		engineLabel = st.Label
+	}
+	consoleLabel := "主机"
+	if st, ok := core.SchemaSetting("console"); ok && st.Label != "" {
+		consoleLabel = st.Label
+	}
 	engineIdx := 0
 	if strings.EqualFold(engineEv.Raw, "classic") {
 		engineIdx = 1
@@ -246,7 +257,7 @@ func (a *App) heroCard() {
 					mgo.Row().
 						Style(s.Margin(8, 0, 0, 0), s.Gap(12), s.Align(s.Center)).
 						Children(func() {
-							label := "模式"
+							label := engineLabel
 							if engineEv.Locked {
 								label += "（由 " + engineEv.LockedBy + " 固定）"
 							}
@@ -262,7 +273,7 @@ func (a *App) heroCard() {
 								}
 								a.commitSetting("engine", raw)
 							})
-							mgo.Text("主机规格").Style(s.FontSize(12), s.TextColor(colTextFaint), s.NoShrink(true))
+							mgo.Text(consoleLabel).Style(s.FontSize(12), s.TextColor(colTextFaint), s.NoShrink(true))
 							seg2 := segmentedControl(consoleSig, "Series S", "Series X")
 							if disabledConsole {
 								seg2.Element = seg2.Element.Disabled(true)
@@ -290,6 +301,15 @@ func (a *App) heroCard() {
 					})
 			})
 	})
+}
+
+// overviewExtraSettingGroups renders any PageOverview schema item beyond the
+// engine/console controls shown in the hero card, so new menu_style start
+// options (such as dlc_owned) are never silently hidden.
+func overviewExtraSettingGroups() []settingsGroup {
+	seen := map[string]bool{"engine": true, "console": true}
+	return takeRemainingGroups([]string{core.PageOverview}, seen,
+		[]string{"start", "general"}, "其他")
 }
 
 func (a *App) envCheckCard() {

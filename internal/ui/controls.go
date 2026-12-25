@@ -16,11 +16,25 @@ func (a *App) controlsPage() {
 			return
 		}
 		a.controlsLocationCard()
-		a.settingCard("控制方案与鼠标", "写入 controls.ini；键位绑定请使用游戏内 F1 菜单", core.SettingsByPageGroup(core.PageControls, "controls"))
+		a.settingsSearchBar(a.controlsSearch, "搜索控制设置", "搜索设置项（标签 / 说明 / 键名）…")
+		a.filteredSettingCards(a.controlsSearch, controlsSettingGroups())
 		a.controlsBindingsCard()
 		a.controlsShortcutCard()
 		a.pageFooter(nil)
 	})
+}
+
+func controlsSettingGroups() []settingsGroup {
+	seen := map[string]bool{}
+	controls := takePageGroup(core.PageControls, "controls", seen)
+	groups := []settingsGroup{{
+		Title: "控制方案与鼠标",
+		Hint:  "写入 controls.ini；键位绑定请使用游戏内 F1 菜单",
+		Items: controls,
+	}}
+	groups = append(groups,
+		takeRemainingGroups([]string{core.PageControls}, seen, nil, "其他")...)
+	return nonEmptyGroups(groups)
 }
 
 func (a *App) controlsIniPath() string {

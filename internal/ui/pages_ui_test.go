@@ -38,6 +38,7 @@ func TestControlsPageSchemaAndShortcutEntry(t *testing.T) {
 	}
 
 	// The shortcut entry navigates to the tools page quick reference.
+	scrollToText(t, f.tt, "查看快捷键速查")
 	f.click("查看快捷键速查")
 	if !f.tt.HasText("快捷键速查") || !f.tt.HasText("F3") || !f.tt.HasText("Ins") {
 		t.Errorf("shortcut entry did not reach tools page: %v", f.tt.Texts())
