@@ -86,6 +86,13 @@ func expertSetting(key, label, about string, kind SettingKind, choices []Choice,
 	}
 }
 
+// densityChoices is Darner's own DENSITY_SCALE list for crowd_density and
+// traffic_density. Only these tokens are accepted; any other percentage (20%,
+// 30%, ...) is ignored by Darner and its F1 menu falls back to 100%.
+func densityChoices() []Choice {
+	return rawChoices("0%", "10%", "25%", "40%", "50%", "65%", "75%", "85%", "100%", "125%", "150%")
+}
+
 func percentChoices(withAuto bool) []Choice {
 	out := make([]Choice, 0, 22)
 	if withAuto {
@@ -355,11 +362,11 @@ func buildSchema() {
 			EnvVars: []string{"DARNER_TEXTURE_DETAIL"}, Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
 		{Key: "crowd_density", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "行人密度",
 			About: "街上行人与摊位旁的人数，按游戏自身数量的比例（0% 到 150%）。立即作用于之后出现的人。",
-			Kind:  KindSelect, Choices: percentChoices(false), Default: "default",
+			Kind:  KindSelect, Choices: densityChoices(), Default: "default",
 			EnvVars: []string{"DARNER_CROWD_DENSITY"}, Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
 		{Key: "traffic_density", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "交通密度",
 			About: "道路上行驶和停放的车辆数量，按游戏自身数量的比例（0% 到 150%）。立即作用于之后出现的车辆。",
-			Kind:  KindSelect, Choices: percentChoices(false), Default: "default",
+			Kind:  KindSelect, Choices: densityChoices(), Default: "default",
 			EnvVars: []string{"DARNER_TRAFFIC_DENSITY"}, Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
 		{Key: "draw_distance", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "绘制距离",
 			About: "物体和草地保持细节的距离，按游戏自身数值的比例（20% 到 150%）。",
