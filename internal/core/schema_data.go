@@ -369,7 +369,7 @@ func buildSchema() {
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "layer"},
 		{Key: "display_mode", File: KindMenuStyle, FileLabel: menuFile, Label: "无边框全屏",
 			About: "窗口或无边框全屏，立即生效；游戏中也可用 Alt+Enter 切换。",
-			Kind:  KindSegmented, Choices: displayModeChoices, Default: "windowed",
+			Kind:  KindSegmented, Choices: displayModeChoices, Default: "borderless",
 			EnvVars: []string{"DARNER_DISPLAY_MODE"}, Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "display"},
 		{Key: "hdr", File: KindMenuStyle, FileLabel: menuFile, Label: "HDR（先在 Windows 开启）",
 			About: "Windows HDR 开启时使用原生 HDR10。",

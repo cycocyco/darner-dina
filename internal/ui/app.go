@@ -104,6 +104,7 @@ type App struct {
 
 	env      core.Env
 	base     string
+	baseAuto bool // base came from the Darner folder beside darner.exe, not from tests
 	cfg      core.LauncherConfig
 	paths    core.Paths
 	ws       *core.Workspace
@@ -219,6 +220,18 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 	if opts.Env == nil {
 		opts.Env = core.SystemEnv()
 	}
+	baseAuto := false
+	if opts.BaseDir == "" {
+		// Our persistent files belong in the Darner folder beside darner.exe,
+		// not beside a copy of our exe that a player put on the Desktop.
+		if exe, err := os.Executable(); err == nil {
+			d := filepath.Dir(exe)
+			if fileExists(filepath.Join(d, core.DarnerExeName)) {
+				opts.BaseDir = d
+				baseAuto = true
+			}
+		}
+	}
 	if opts.VersionProbe == nil {
 		opts.VersionProbe = core.ProbeVersion
 	}
@@ -283,6 +296,7 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		opts:                  opts,
 		env:                   opts.Env,
 		base:                  opts.BaseDir,
+		baseAuto:              baseAuto,
 		dirty:                 map[string]bool{},
 		page:                  mgo.NewSignal(0),
 		rev:                   mgo.NewSignal(0),
@@ -324,6 +338,18 @@ func (a *App) SetWindow(win *mygo.Window) {
 	win.OnMaximize(func() { a.setMaximized(true) })
 	win.OnUnmaximize(func() { a.setMaximized(false) })
 	a.setMaximized(win.IsMaximized())
+}
+
+// ShowWindow brings the main window back to the front. The second instance
+// only forwards its command line and exits, so the first instance answers by
+// showing itself.
+func (a *App) ShowWindow() {
+	if a.win == nil {
+		return
+	}
+	a.win.Restore()
+	a.win.Show()
+	a.win.Focus()
 }
 
 // RegisterFonts registers the bundled Inter faces. Failure is non-fatal: text
@@ -723,14 +749,33 @@ func (a *App) modeString() string {
 // ---- state management ----
 
 func (a *App) reload() {
-	cfg, _, _, err := core.LoadConfig(a.env, a.base)
+	cfg, _, exists, err := core.LoadConfig(a.env, a.base)
 	if err != nil {
 		a.setMessage("读取启动器配置失败：" + err.Error())
 		cfg = core.LauncherConfig{}
 	}
+	// One-time migration: the launcher config used to live in
+	// %LOCALAPPDATA%\darner-dina. It now lives in the Darner folder beside
+	// darner.exe (baseAuto). When that place has none yet, take the old one.
+	if err == nil && !exists && a.baseAuto {
+		if legacy, legacyPath, lex, lerr := core.LoadConfig(a.env, ""); lerr == nil && lex {
+			cfg = legacy
+			if _, serr := core.SaveConfig(a.env, a.base, cfg); serr == nil {
+				_ = os.Remove(legacyPath)
+			}
+		}
+	}
 	a.cfg = cfg
 	a.disableAllMods = a.loadDisableAllMods()
 	a.paths = core.DiscoverPaths(a.env, a.cfg)
+	// A darner.exe that already sits in its own independent folder is detected
+	// by DiscoverPaths even when the config has no independent_dir yet (the
+	// files were moved by hand, or an older config). Remember it so later
+	// saves and the move page agree with what the paths already say.
+	if a.cfg.IndependentDir == "" && a.paths.IndependentDir != "" {
+		a.cfg.IndependentDir = a.paths.IndependentDir
+		a.saveConfig()
+	}
 	a.watchExe.Store(a.paths.DarnerExe)
 	a.runtimesLoaded = false
 	ws, err := core.LoadWorkspace(a.paths, a.env)
@@ -1099,12 +1144,25 @@ func (a *App) onStartGame() {
 }
 
 // launchEnv returns the extra environment variables injected when launching
-// the game: the "disable all mods" master switch sets DARNER_NO_MODS=1.
+// the game: the "disable all mods" master switch sets DARNER_NO_MODS=1, and
+// the chosen display_mode is passed directly. Darner's own menu bridge only
+// forwards "borderless" to DARNER_DISPLAY_MODE (run.rs menu_rows); "windowed"
+// is dropped there, so the launcher injects the value itself.
 func (a *App) launchEnv() []string {
+	var out []string
 	if a.disableAllMods {
-		return []string{"DARNER_NO_MODS=1"}
+		out = append(out, "DARNER_NO_MODS=1")
 	}
-	return nil
+	if a.ws != nil {
+		if ev, err := a.ws.Effective("display_mode"); err == nil && ev.Raw != "" {
+			// An env var already in this process is inherited by the child as
+			// it is; don't replace it with the file's value.
+			if !(ev.Locked && ev.LockedIn == "env") {
+				out = append(out, "DARNER_DISPLAY_MODE="+ev.Raw)
+			}
+		}
+	}
+	return out
 }
 
 func (a *App) onPreload() {

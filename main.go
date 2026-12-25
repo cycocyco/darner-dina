@@ -13,10 +13,18 @@ import (
 
 func main() {
 	mygo.App.SetName("darner-dina")
+	// Single instance: a later launch forwards its command line to the first
+	// instance (which shows itself) and exits without opening a window.
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	ui.RegisterFonts()
 
 	var win *mygo.Window
 	app := ui.NewApp(nil)
+	mygo.App.OnSecondInstance(func(args []string, wd string) {
+		app.ShowWindow()
+	})
 
 	mygo.App.WhenReady(func() {
 		win = mygo.NewWindow(ui.WindowOptions(app))

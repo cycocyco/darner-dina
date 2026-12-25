@@ -144,8 +144,8 @@ func TestModsInteractionsAndLock(t *testing.T) {
 	}
 	f.click("概览")
 	f.click("开始游戏")
-	if len(f.launchEnv) != 1 || len(f.launchEnv[0]) != 1 || f.launchEnv[0][0] != "DARNER_NO_MODS=1" {
-		t.Errorf("launch env = %v, want DARNER_NO_MODS=1", f.launchEnv)
+	if len(f.launchEnv) != 1 || len(f.launchEnv[0]) != 2 || f.launchEnv[0][0] != "DARNER_NO_MODS=1" || f.launchEnv[0][1] != "DARNER_DISPLAY_MODE=borderless" {
+		t.Errorf("launch env = %v, want DARNER_NO_MODS=1 + DARNER_DISPLAY_MODE=borderless", f.launchEnv)
 	}
 	if !f.tt.HasText("已注入 DARNER_NO_MODS=1") {
 		t.Errorf("launch message missing env note: %v", f.tt.Texts())
@@ -154,7 +154,7 @@ func TestModsInteractionsAndLock(t *testing.T) {
 	f.click("全部禁用模组")
 	f.click("概览")
 	f.click("开始游戏")
-	if len(f.launchEnv) != 2 || len(f.launchEnv[1]) != 0 {
+	if len(f.launchEnv) != 2 || len(f.launchEnv[1]) != 1 || f.launchEnv[1][0] != "DARNER_DISPLAY_MODE=borderless" {
 		t.Errorf("launch env after disabling master switch = %v", f.launchEnv)
 	}
 

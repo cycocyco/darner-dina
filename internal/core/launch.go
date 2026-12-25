@@ -42,6 +42,9 @@ func StartProcessEnv(exe string, args []string, cwd string, env []string) (int, 
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = cwd
 	cmd.Env = env
+	// darner.exe is a console program: without this a black console window
+	// stays on screen for the whole game session.
+	hideCommandWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		return 0, err
 	}
@@ -104,8 +107,16 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 		return Paths{}, false
 	}
 	env := SystemEnv()
-	if cfg, _, exists, err := LoadConfig(env, ""); err == nil && exists &&
-		strings.TrimSpace(cfg.IndependentDir) != "" && samePath(cfg.IndependentDir, exeDir) {
+	cfg, _, exists, _ := LoadConfig(env, "")
+	if !exists {
+		// The launcher's config now lives in the Darner folder beside
+		// darner.exe (<dir>\darner-dina\config.json), not only in
+		// %LOCALAPPDATA%\darner-dina. Look there too before giving up.
+		if c2, _, e2, _ := LoadConfig(env, exeDir); e2 {
+			cfg, exists = c2, true
+		}
+	}
+	if exists && strings.TrimSpace(cfg.IndependentDir) != "" && samePath(cfg.IndependentDir, exeDir) {
 		gameDir := strings.TrimSpace(cfg.GameDir)
 		if strings.TrimSpace(gameExe) != "" {
 			gameDir = dirPath(gameExe)
@@ -119,9 +130,7 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 		})
 		return p, true
 	}
-	markers := dirExists(joinPath(exeDir, "data")) ||
-		dirExists(joinPath(exeDir, CacheInHomeName)) ||
-		fileExists(joinPath(exeDir, MoveLogFileName))
+	markers := hasIndependentLayout(exeDir)
 	if !markers {
 		return Paths{}, false
 	}
@@ -133,6 +142,11 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 	gameDir := ""
 	if strings.TrimSpace(gameExe) != "" {
 		gameDir = dirPath(gameExe)
+	} else if exists && strings.TrimSpace(cfg.GameDir) != "" {
+		// The launcher's own config is the source of the game folder; the
+		// process environment normally has no DARNER_GAME_DIR, and an empty
+		// value makes Darner look beside its exe again.
+		gameDir = strings.TrimSpace(cfg.GameDir)
 	} else {
 		gameDir = envPathValue(env, GameDirVar)
 	}
