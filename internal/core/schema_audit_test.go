@@ -1054,7 +1054,7 @@ func TestSchemaChoicesRegression(t *testing.T) {
 
 	// Upscaler/frame generator: union of Classic and Native tokens.
 	assertRaws("upscaler", "off", "dlss", "fsr", "dittosr", "xess")
-	assertRaws("frame_generator", "dlss", "fsr", "mvfg", "ditto", "xess")
+	assertRaws("frame_generator", "dlss", "fsr", "mvfg", "ditto") // xess 上游未实现，启动器不提供
 	assertRaws("upscaler_mode", "native", "ultra quality", "quality", "balanced", "performance", "ultra performance")
 	assertRaws("frame_generation", "off", "2x", "3x", "4x", "5x", "6x")
 	assertRaws("reflex", "off", "on", "boost")

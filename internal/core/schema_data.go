@@ -199,7 +199,7 @@ func buildSchema() {
 	}
 	sharpChoices = append(sharpChoices, ch("1", "1.00"))
 	frameGenChoices := choicePairs("off", "关", "2x", "2×", "3x", "3×", "4x", "4×", "5x", "5×", "6x", "6×")
-	frameGenKindChoices := choicePairs("dlss", "DLSS", "fsr", "FSR", "mvfg", "MVFG", "ditto", "DittoSR", "xess", "XeSS")
+	frameGenKindChoices := choicePairs("dlss", "DLSS", "fsr", "FSR", "mvfg", "MVFG", "ditto", "DittoSR") // XeSS 帧生成 Darner 尚未实现，不提供选项
 	exposureChoices := choicePairs(
 		"-2.0", "-2.0", "-1.5", "-1.5", "-1.0", "-1.0", "-0.75", "-0.75",
 		"-0.5", "-0.5", "-0.25", "-0.25", "0.0", "0.0", "+0.25", "+0.25",
