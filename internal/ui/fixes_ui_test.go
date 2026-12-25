@@ -65,7 +65,7 @@ func TestGraphicsIncludesAdvancedGroupsAndSearch(t *testing.T) {
 		"纹理质量", "行人密度", "交通密度", "绘制距离",
 		"NVAPI CPU-Visible VRAM (CVV)", "渲染比例 (游戏)", "时间性抗锯齿",
 		"HDR（先在 Windows 开启）", "ReBAR", "Reverse ReBAR（小显存）",
-		"曝光", "Gamma", "垂直同步间隔", "Supersampling",
+		"曝光", "Gamma", "垂直同步间隔", "超级采样",
 		"动态模糊上限", "动态模糊强度",
 		"界面语言", "管线缓存目录", "保留图形管线的常驻内存",
 	} {
