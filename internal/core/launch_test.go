@@ -9,8 +9,15 @@ import (
 )
 
 func TestLaunchAndPreloadArgs(t *testing.T) {
-	if args := LaunchArgs(); len(args) != 0 {
-		t.Fatalf("bare launch must have no arguments, got %v", args)
+	gameExe := `D:\Games\game_scarlett_master.exe`
+	if got := LaunchArgs(gameExe); !reflect.DeepEqual(got, []string{"run", gameExe, "--execute"}) {
+		t.Fatalf("launch args = %v, want explicit run <game> --execute", got)
+	}
+	if args := LaunchArgs(""); len(args) != 0 {
+		t.Fatalf("empty game must not build a bare launch command: %v", args)
+	}
+	if strings.Contains(strings.Join(LaunchArgs(gameExe), " "), "--console") {
+		t.Fatal("--console would make Darner fall back to Classic")
 	}
 	if got := PreloadArgs(`D:\Games\game_scarlett_master.exe`); !reflect.DeepEqual(got, []string{"preload", `D:\Games\game_scarlett_master.exe`}) {
 		t.Fatalf("preload args = %v", got)

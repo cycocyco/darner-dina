@@ -78,6 +78,45 @@ func LoadConfig(env Env, baseDir string) (cfg LauncherConfig, path string, exist
 	return cfg, path, true, nil
 }
 
+// loadLaunchConfig reads the launcher config using the same location rules
+// as the UI: when the launcher itself sits beside darner.exe its config is
+// <exeDir>\darner-dina\config.json (the config "moved" into the Darner
+// folder); otherwise it is under %LOCALAPPDATA%. The other location is tried
+// as a fallback, ignoring unreadable or malformed files. This keeps core
+// launch paths from picking a stale legacy config when both exist.
+func loadLaunchConfig(env Env, exeDir string) (LauncherConfig, bool) {
+	selfDir := ""
+	if self, err := os.Executable(); err == nil {
+		selfDir = dirPath(self)
+	}
+	return loadLaunchConfigFor(env, exeDir, selfDir)
+}
+
+// loadLaunchConfigFor is loadLaunchConfig with an explicit launcher directory
+// so tests can exercise both precedence orders without moving the test binary.
+func loadLaunchConfigFor(env Env, exeDir, selfDir string) (LauncherConfig, bool) {
+	order := []string{"", exeDir}
+	if exeDir != "" && selfDir != "" && samePath(selfDir, exeDir) && fileExists(joinPath(exeDir, DarnerExeName)) {
+		order = []string{exeDir, ""}
+	}
+	seen := map[string]bool{}
+	for _, base := range order {
+		key := "<local>"
+		if base != "" {
+			key = normPathKey(base)
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		cfg, _, exists, err := LoadConfig(env, base)
+		if err == nil && exists {
+			return cfg, true
+		}
+	}
+	return LauncherConfig{}, false
+}
+
 // SaveConfig writes the launcher config atomically (temp + rename).
 func SaveConfig(env Env, baseDir string, cfg LauncherConfig) (string, error) {
 	path, err := ConfigPath(env, baseDir)

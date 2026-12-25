@@ -593,7 +593,10 @@ func ValidateDarnerExe(path string) error {
 }
 
 // DiscoverGameDir finds game_scarlett_master.exe beside darner.exe first,
-// then in DARNER_GAME_DIR (bare_start.rs:33-47).
+// then in DARNER_GAME_DIR (bare_start.rs:33-47). When no folder actually
+// contains the executable it returns ("", ""): returning the exe folder as a
+// guess made callers record an empty GameDir that later suppressed
+// independent-directory detection (exeDir == GameDir).
 func DiscoverGameDir(darnerExe string, env Env) (gameDir, gameExe string) {
 	places := []string{}
 	if darnerExe != "" {
@@ -614,9 +617,6 @@ func DiscoverGameDir(darnerExe string, env Env) (gameDir, gameExe string) {
 		if fileExists(exe) {
 			return dir, exe
 		}
-	}
-	if len(places) > 0 {
-		return places[0], ""
 	}
 	return "", ""
 }

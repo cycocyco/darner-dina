@@ -25,15 +25,18 @@ func hasIndependentLayout(dir string) bool {
 	if strings.TrimSpace(dir) == "" {
 		return false
 	}
+	// A folder that holds the game executable is the game folder, even when
+	// it also has data\, cache-next\, a move log or feature folders: games
+	// commonly ship a data\ folder of their own. Checking this first keeps a
+	// beside-the-game Darner install from being misjudged independent (which
+	// would point DARNER_HOME/DATA_DIR at the game directory).
+	if fileExists(joinPath(dir, GameExeName)) {
+		return false
+	}
 	if dirExists(joinPath(dir, "data")) ||
 		dirExists(joinPath(dir, CacheInHomeName)) ||
 		fileExists(joinPath(dir, MoveLogFileName)) {
 		return true
-	}
-	// Feature folders alone never make a game directory independent: the
-	// game folder may itself contain dlss\, native\ or similar folders.
-	if fileExists(joinPath(dir, GameExeName)) {
-		return false
 	}
 	for _, name := range independentFeatureDirs {
 		if dirExists(joinPath(dir, name)) {
@@ -92,7 +95,11 @@ func DiscoverPaths(env Env, cfg LauncherConfig) Paths {
 
 	if independent == "" && exe != "" {
 		exeDir := dirPath(exe)
-		if !samePath(exeDir, gameDir) && hasIndependentLayout(exeDir) {
+		// hasIndependentLayout already refuses a folder that contains the
+		// game executable, so the samePath check is not what protects a
+		// beside-the-game install; a stale GameDir pointing at exeDir with
+		// no game exe must not hide a real independent directory.
+		if hasIndependentLayout(exeDir) {
 			independent = exeDir
 		}
 	}
@@ -106,7 +113,9 @@ func DiscoverPaths(env Env, cfg LauncherConfig) Paths {
 			exe = joinPath(independent, DarnerExeName)
 		}
 		if gameDir == "" {
-			if v := envPathValue(env, GameDirVar); v != "" {
+			if d, ge := DiscoverGameDir(exe, env); d != "" && ge != "" {
+				gameDir = d
+			} else if v := envPathValue(env, GameDirVar); v != "" {
 				gameDir = v
 			}
 		}

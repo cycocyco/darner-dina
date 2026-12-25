@@ -527,6 +527,7 @@ func TestToolsAndLaunchInjectLaunchEnv(t *testing.T) {
 		GameDir:        gameDir,
 		GameExe:        joinPath(gameDir, GameExeName),
 	}
+	writeFile(t, paths.GameExe, "")
 	var lines []string
 	if err := RunDarnerTool(paths, ToolZipLogs, func(line string) { lines = append(lines, line) }); err != nil {
 		t.Fatalf("RunDarnerTool: %v", err)
@@ -648,6 +649,7 @@ func TestLegacyLaunchInjectsIndependentEnvFromConfig(t *testing.T) {
 	mkdir(t, target)
 	gameDir := t.TempDir()
 	gameExe := joinPath(gameDir, GameExeName)
+	writeFile(t, gameExe, "")
 	marker := filepath.Join(target, "legacy-launch.txt")
 	script := "#!/bin/sh\n" +
 		"printf '%s\\n' \"$DARNER_HOME\" \"$DARNER_CACHE_DIR\" \"$DARNER_DATA_DIR\" \"$DARNER_GAME_DIR\" \"$@\" > '" + marker + "'\n"

@@ -131,6 +131,14 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 		_ = pw.Close()
 		return fmt.Errorf("启动 %s %s 失败：%w", basePath(exe), strings.Join(args, " "), err)
 	}
+	// The process scanner sees any darner.exe child. Preload is the only tool
+	// that means the game/precompiler is active; read-only tools (zip-logs,
+	// nv-profile, clear-shaders) must not set the "game running" lock.
+	releaseIgnored := func() {}
+	if strings.TrimSpace(tool) != ToolPreload {
+		releaseIgnored = ignoreProcessPID(cmd.Process.Pid)
+	}
+	defer releaseIgnored()
 	// The child owns its inherited pipe handle now; close the parent's copy so
 	// the reader sees EOF as soon as the process tree exits.
 	_ = pw.Close()

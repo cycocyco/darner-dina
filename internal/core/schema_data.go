@@ -429,7 +429,7 @@ func buildSchema() {
 		{Key: "dlss_preset", File: KindMenuStyle, FileLabel: menuFile, Label: "DLSS 模型",
 			About: "DLSS 模型：K、J、M 或 L。需要较新的 DLSS 文件。",
 			Kind:  KindSelect, Choices: dlssPresetChoices, Default: "default",
-			EnvVars: []string{"DARNER_DLSS_PRESET"}, Effect: EffectNextStart, Pages: []string{PageFrameGen}, Group: "ray"},
+			EnvVars: []string{"DARNER_DLSS_PRESET"}, Effect: EffectNextStart, Pages: []string{PageGraphics}, Group: "upscale"},
 		{Key: "rr_preset", File: KindMenuStyle, FileLabel: menuFile, Label: "光线重建预设",
 			About: "光线重建使用的模型：自动（由 NVIDIA 选择），或 Transformer 预设 D、E。仅在开启光线重建时有效。",
 			Kind:  KindSelect, Choices: choicePairs("", "自动 (F)", "d", "D", "e", "E"), Default: "",

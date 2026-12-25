@@ -1,19 +1,32 @@
 package core
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
-// LaunchArgs returns the arguments for a bare launch: none. Darner's bare
-// start resolves to `run <game> --execute` itself (bare_start.rs); adding
-// options such as --console would force Classic (main.rs plays()).
-func LaunchArgs() []string { return nil }
+// LaunchArgs returns the command line for starting the game: the explicit
+// `run <gameExe> --execute` form, which main.rs::plays recognizes as the
+// native start. It is the same command Darner's bare start would build, but
+// passing the validated game executable avoids bare_start.rs's beside-exe
+// search picking another copy (and keeps the start from waiting on Enter in
+// a hidden console when the game is missing). Adding options such as
+// --console makes plays() fall back to Classic.
+func LaunchArgs(gameExe string) []string {
+	gameExe = strings.TrimSpace(gameExe)
+	if gameExe == "" {
+		return nil
+	}
+	return []string{"run", gameExe, "--execute"}
+}
 
 // PreloadArgs returns the precompile command arguments. `darner.exe --preload`
 // alone is an old shortcut for a bare launch (starts_bare in main.rs), NOT
@@ -53,53 +66,179 @@ func StartProcessEnv(exe string, args []string, cwd string, env []string) (int, 
 	return pid, nil
 }
 
-// LaunchGame starts darner.exe bare with cwd fixed to its own directory.
-// When the exe is in a configured independent directory (LauncherConfig.
-// IndependentDir), LaunchEnv is injected automatically so bare launches never
-// fall back to the old folders; otherwise the process inherits the current
-// environment unchanged.
+// LaunchGame starts darner.exe with the validated game executable and cwd
+// fixed to darner.exe's own directory. It refuses to launch when the game
+// directory or game_scarlett_master.exe is unknown, instead of letting Darner
+// search for it (an independent directory has no game beside darner.exe).
 func LaunchGame(darnerExe string) (int, error) {
-	if p, ok := inferIndependentPaths(darnerExe, ""); ok {
-		return LaunchGameWithPaths(p)
+	p, cfg, err := resolveLaunch(darnerExe, "")
+	if err != nil {
+		return 0, err
 	}
-	return StartProcess(darnerExe, LaunchArgs(), dirPath(darnerExe))
+	env := withoutPickedMarkers(launchEnvWithConfig(p, cfg))
+	return StartProcessEnv(p.DarnerExe, LaunchArgs(p.GameExe), dirPath(p.DarnerExe), env)
 }
 
-// LaunchGameEnv starts darner.exe bare with extraEnv overlaid on the
-// environment. In independent-directory mode LaunchEnv(paths) is included
-// automatically and extraEnv (e.g. DARNER_NO_MODS=1) overlays it.
+// LaunchGameEnv is LaunchGame with extraEnv overlaid on the environment.
+// In independent-directory mode LaunchEnv(paths) is included automatically
+// and extraEnv (e.g. DARNER_NO_MODS=1) overlays it; outside independent mode
+// DARNER_GAME_DIR and manual data/cache overrides are injected so Darner uses
+// the same folders as the launcher.
 func LaunchGameEnv(darnerExe string, extraEnv []string) (int, error) {
-	if p, ok := inferIndependentPaths(darnerExe, ""); ok {
-		return StartProcessEnv(darnerExe, LaunchArgs(), dirPath(darnerExe), mergeEnv(LaunchEnv(p), extraEnv))
+	p, cfg, err := resolveLaunch(darnerExe, "")
+	if err != nil {
+		return 0, err
 	}
-	return StartProcessEnv(darnerExe, LaunchArgs(), dirPath(darnerExe), mergeEnv(os.Environ(), extraEnv))
+	env := withoutPickedMarkers(mergeEnv(launchEnvWithConfig(p, cfg), extraEnv))
+	return StartProcessEnv(p.DarnerExe, LaunchArgs(p.GameExe), dirPath(p.DarnerExe), env)
 }
 
 // LaunchPreload starts `darner.exe preload [gameExe]` with cwd fixed to
 // darner.exe's directory. Independent-directory installations get LaunchEnv
-// injected automatically.
+// injected automatically. A missing game executable is refused: preloading
+// without it silently uses the default pipeline folder instead of the game's.
 func LaunchPreload(darnerExe, gameExe string) (int, error) {
-	if p, ok := inferIndependentPaths(darnerExe, gameExe); ok {
-		return LaunchPreloadWithPaths(p)
+	p, cfg, err := resolveLaunch(darnerExe, gameExe)
+	if err != nil {
+		return 0, err
 	}
-	return StartProcess(darnerExe, PreloadArgs(gameExe), dirPath(darnerExe))
+	env := withoutPickedMarkers(launchEnvWithConfig(p, cfg))
+	return StartProcessEnv(p.DarnerExe, PreloadArgs(p.GameExe), dirPath(p.DarnerExe), env)
 }
 
 // LaunchPreloadEnv is LaunchPreload with extraEnv overlaid on the environment
 // (e.g. LaunchEnv(paths)).
 func LaunchPreloadEnv(darnerExe, gameExe string, extraEnv []string) (int, error) {
-	if p, ok := inferIndependentPaths(darnerExe, gameExe); ok {
-		return StartProcessEnv(darnerExe, PreloadArgs(gameExe), dirPath(darnerExe), mergeEnv(LaunchEnv(p), extraEnv))
+	p, cfg, err := resolveLaunch(darnerExe, gameExe)
+	if err != nil {
+		return 0, err
 	}
-	return StartProcessEnv(darnerExe, PreloadArgs(gameExe), dirPath(darnerExe), mergeEnv(os.Environ(), extraEnv))
+	env := withoutPickedMarkers(mergeEnv(launchEnvWithConfig(p, cfg), extraEnv))
+	return StartProcessEnv(p.DarnerExe, PreloadArgs(p.GameExe), dirPath(p.DarnerExe), env)
+}
+
+// resolveLaunch resolves paths and the launcher config for an exe-only
+// launch, then validates that both darner.exe and the game executable exist.
+// It loads the config from the same location the UI uses (see
+// loadLaunchConfig), resolves the game directory from config, discovery or
+// the environment, and never falls back to an unvalidated bare launch.
+func resolveLaunch(exe, gameExe string) (Paths, LauncherConfig, error) {
+	exe = strings.TrimSpace(exe)
+	if exe == "" {
+		return Paths{}, LauncherConfig{}, errors.New("未定位 darner.exe，无法启动")
+	}
+	if st, err := os.Stat(exe); err != nil {
+		return Paths{}, LauncherConfig{}, fmt.Errorf("无法读取 darner.exe %s：%w", exe, err)
+	} else if st.IsDir() {
+		return Paths{}, LauncherConfig{}, fmt.Errorf("%s 是目录，不是 darner.exe", exe)
+	}
+	exeDir := dirPath(exe)
+	env := SystemEnv()
+	cfg, _ := loadLaunchConfig(env, exeDir)
+
+	independent := ""
+	if strings.TrimSpace(cfg.IndependentDir) != "" && samePath(cfg.IndependentDir, exeDir) {
+		independent = strings.TrimSpace(cfg.IndependentDir)
+	} else if hasIndependentLayout(exeDir) {
+		independent = exeDir
+	}
+
+	gameDir := ""
+	if strings.TrimSpace(gameExe) != "" {
+		gameDir = dirPath(strings.TrimSpace(gameExe))
+	} else {
+		gameDir = normalizeGameDir(cfg.GameDir)
+		if gameDir == "" {
+			if d, ge := DiscoverGameDir(exe, env); d != "" && ge != "" {
+				gameDir = d
+			}
+		}
+		if gameDir == "" {
+			gameDir = envPathValue(env, GameDirVar)
+		}
+	}
+
+	opts := ResolveOptions{
+		Env:                 env,
+		DarnerExe:           exe,
+		GameDir:             gameDir,
+		Cwd:                 exeDir,
+		ControlsIniOverride: strings.TrimSpace(cfg.ControlsIni),
+	}
+	if independent != "" {
+		opts.IndependentDir = independent
+	} else {
+		opts.DataDirOverride = strings.TrimSpace(cfg.DataDir)
+		opts.CacheDirOverride = strings.TrimSpace(cfg.CacheDir)
+	}
+	p := ResolvePaths(opts)
+	p, err := normalizeLaunchPaths(p)
+	if err != nil {
+		return Paths{}, cfg, err
+	}
+	return p, cfg, nil
+}
+
+func normalizeGameDir(dir string) string {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return ""
+	}
+	if fi, err := os.Stat(dir); err == nil && !fi.IsDir() {
+		return dirPath(dir)
+	}
+	return dir
+}
+
+// normalizeLaunchPaths fills in GameDir/GameExe and refuses to launch when
+// either the Darner executable or the game executable is missing. Refusing
+// here is what keeps an unknown GameDir from becoming an empty
+// DARNER_GAME_DIR and a silent bare start that cannot find the game.
+func normalizeLaunchPaths(p Paths) (Paths, error) {
+	p.DarnerExe = strings.TrimSpace(p.DarnerExe)
+	if p.DarnerExe == "" {
+		return p, errors.New("未定位 darner.exe，无法启动")
+	}
+	if st, err := os.Stat(p.DarnerExe); err != nil {
+		return p, fmt.Errorf("未找到 darner.exe：%s（%v）", p.DarnerExe, err)
+	} else if st.IsDir() {
+		return p, fmt.Errorf("%s 是目录，不是 darner.exe", p.DarnerExe)
+	}
+	p.GameDir = strings.TrimSpace(p.GameDir)
+	p.GameExe = strings.TrimSpace(p.GameExe)
+	if p.GameExe != "" {
+		p.GameDir = dirPath(p.GameExe)
+	} else if p.GameDir == "" {
+		env := p.Env
+		if env == nil {
+			env = SystemEnv()
+		}
+		if v := envPathValue(env, GameDirVar); v != "" {
+			p.GameDir = v
+		}
+	}
+	if p.GameDir == "" {
+		return p, errors.New("未定位游戏目录，无法启动：请先选择包含 " + GameExeName + " 的游戏目录")
+	}
+	if p.GameExe == "" {
+		p.GameExe = joinPath(p.GameDir, GameExeName)
+	}
+	if !fileExists(p.GameExe) {
+		return p, fmt.Errorf("游戏目录中未找到 %s：%s（请重新选择游戏目录）", GameExeName, joinPath(p.GameDir, GameExeName))
+	}
+	if p.DarnerDir == "" {
+		p.DarnerDir = dirPath(p.DarnerExe)
+	}
+	return p, nil
 }
 
 // inferIndependentPaths recognises an independent-directory installation for
 // legacy callers that only pass an exe path. It first consults the launcher
-// config (IndependentDir matching the exe folder); if no config matches, a
-// preload caller with a game exe elsewhere plus independent-layout markers
-// (data/, cache-next/ or the move log beside the exe) is also treated as
-// independent. It never creates or modifies files.
+// config (using the same location order as the UI; IndependentDir matching
+// the exe folder); if no config matches, independent-layout markers beside
+// the exe (data/, cache-next/, the move log or feature folders, and no
+// game_scarlett_master.exe there) are also treated as independent. It never
+// creates or modifies files.
 func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 	exe = strings.TrimSpace(exe)
 	exeDir := dirPath(exe)
@@ -107,19 +246,15 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 		return Paths{}, false
 	}
 	env := SystemEnv()
-	cfg, _, exists, _ := LoadConfig(env, "")
-	if !exists {
-		// The launcher's config now lives in the Darner folder beside
-		// darner.exe (<dir>\darner-dina\config.json), not only in
-		// %LOCALAPPDATA%\darner-dina. Look there too before giving up.
-		if c2, _, e2, _ := LoadConfig(env, exeDir); e2 {
-			cfg, exists = c2, true
-		}
-	}
+	cfg, exists := loadLaunchConfig(env, exeDir)
 	if exists && strings.TrimSpace(cfg.IndependentDir) != "" && samePath(cfg.IndependentDir, exeDir) {
-		gameDir := strings.TrimSpace(cfg.GameDir)
+		gameDir := normalizeGameDir(cfg.GameDir)
 		if strings.TrimSpace(gameExe) != "" {
-			gameDir = dirPath(gameExe)
+			gameDir = dirPath(strings.TrimSpace(gameExe))
+		} else if gameDir == "" {
+			if d, ge := DiscoverGameDir(exe, env); d != "" && ge != "" {
+				gameDir = d
+			}
 		}
 		p := ResolvePaths(ResolveOptions{
 			Env:            env,
@@ -130,8 +265,7 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 		})
 		return p, true
 	}
-	markers := hasIndependentLayout(exeDir)
-	if !markers {
+	if !hasIndependentLayout(exeDir) {
 		return Paths{}, false
 	}
 	if strings.TrimSpace(gameExe) != "" && samePath(dirPath(gameExe), exeDir) {
@@ -141,14 +275,18 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 	}
 	gameDir := ""
 	if strings.TrimSpace(gameExe) != "" {
-		gameDir = dirPath(gameExe)
+		gameDir = dirPath(strings.TrimSpace(gameExe))
 	} else if exists && strings.TrimSpace(cfg.GameDir) != "" {
 		// The launcher's own config is the source of the game folder; the
 		// process environment normally has no DARNER_GAME_DIR, and an empty
 		// value makes Darner look beside its exe again.
-		gameDir = strings.TrimSpace(cfg.GameDir)
+		gameDir = normalizeGameDir(cfg.GameDir)
 	} else {
-		gameDir = envPathValue(env, GameDirVar)
+		if d, ge := DiscoverGameDir(exe, env); d != "" && ge != "" {
+			gameDir = d
+		} else {
+			gameDir = envPathValue(env, GameDirVar)
+		}
 	}
 	p := ResolvePaths(ResolveOptions{
 		Env:            env,
@@ -160,16 +298,29 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 	return p, true
 }
 
-// LaunchGameWithPaths starts darner.exe bare using paths.DarnerExe and
-// LaunchEnv(paths) so the child always sees the independent directory.
+// LaunchGameWithPaths starts darner.exe with the explicit game executable
+// using paths.DarnerExe and an environment that carries paths (LaunchEnv in
+// independent mode, DARNER_GAME_DIR otherwise). It refuses to start when the
+// game directory or game executable is missing.
 func LaunchGameWithPaths(paths Paths, extraEnv ...string) (int, error) {
-	return StartProcessEnv(paths.DarnerExe, LaunchArgs(), dirPath(paths.DarnerExe), mergeEnv(LaunchEnv(paths), extraEnv))
+	p, err := normalizeLaunchPaths(paths)
+	if err != nil {
+		return 0, err
+	}
+	env := withoutPickedMarkers(mergeEnv(baseEnvForPaths(p), extraEnv))
+	return StartProcessEnv(p.DarnerExe, LaunchArgs(p.GameExe), dirPath(p.DarnerExe), env)
 }
 
 // LaunchPreloadWithPaths starts `darner.exe preload [gameExe]` using
-// paths.DarnerExe, paths.GameExe and LaunchEnv(paths).
+// paths.DarnerExe, paths.GameExe and paths' environment. It refuses to start
+// when the game executable is missing.
 func LaunchPreloadWithPaths(paths Paths, extraEnv ...string) (int, error) {
-	return StartProcessEnv(paths.DarnerExe, PreloadArgs(paths.GameExe), dirPath(paths.DarnerExe), mergeEnv(LaunchEnv(paths), extraEnv))
+	p, err := normalizeLaunchPaths(paths)
+	if err != nil {
+		return 0, err
+	}
+	env := withoutPickedMarkers(mergeEnv(baseEnvForPaths(p), extraEnv))
+	return StartProcessEnv(p.DarnerExe, PreloadArgs(p.GameExe), dirPath(p.DarnerExe), env)
 }
 
 // LaunchEnv returns the environment for launching darner.exe, running its
@@ -179,12 +330,12 @@ func LaunchPreloadWithPaths(paths Paths, extraEnv ...string) (int, error) {
 // locations. It strips any inherited DARNER_*_PICKED markers and never sets
 // them, so Darner treats the four variables as set from outside and never
 // overrides them from folders.txt. Outside independent mode it returns
-// os.Environ() unchanged.
+// os.Environ() with only stale DARNER_*_PICKED markers removed.
 func LaunchEnv(paths Paths) []string {
 	base := os.Environ()
 	ind := strings.TrimSpace(paths.IndependentDir)
 	if ind == "" {
-		return base
+		return withoutPickedMarkers(base)
 	}
 	home := strings.TrimSpace(paths.Home)
 	if home == "" {
@@ -214,8 +365,78 @@ func LaunchEnv(paths Paths) []string {
 		}
 		out = append(out, kv)
 	}
-	out = append(out, GameDirVar+"="+game, HomeVar+"="+home, CacheVar+"="+cache, DataVar+"="+data)
+	if game != "" {
+		out = append(out, GameDirVar+"="+game)
+	}
+	out = append(out, HomeVar+"="+home, CacheVar+"="+cache, DataVar+"="+data)
 	return out
+}
+
+// stripEnvKeys removes keys (case-insensitively) from a KEY=value list.
+func stripEnvKeys(base []string, keys ...string) []string {
+	if len(keys) == 0 {
+		return base
+	}
+	drop := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		drop[strings.ToUpper(k)] = true
+	}
+	out := make([]string, 0, len(base))
+	for _, kv := range base {
+		key := kv
+		if i := strings.IndexByte(kv, '='); i > 0 {
+			key = kv[:i]
+		}
+		if drop[strings.ToUpper(key)] {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// withoutPickedMarkers strips inherited DARNER_*_PICKED markers so Darner
+// never mistakes an inherited variable for one it set itself in folders::apply.
+func withoutPickedMarkers(env []string) []string {
+	return stripEnvKeys(env, PickedHomeVar, PickedCacheVar, PickedDataVar)
+}
+
+// launchEnvWithConfig builds the child environment for a resolved launch.
+// Independent mode uses LaunchEnv(paths); outside independent mode it keeps
+// the process environment (minus stale picked markers) and injects
+// DARNER_GAME_DIR plus any manual data/cache directory overrides from the
+// launcher config.
+func launchEnvWithConfig(p Paths, cfg LauncherConfig) []string {
+	if strings.TrimSpace(p.IndependentDir) != "" {
+		return LaunchEnv(p)
+	}
+	base := withoutPickedMarkers(os.Environ())
+	if g := strings.TrimSpace(p.GameDir); g != "" {
+		base = mergeEnv(base, []string{GameDirVar + "=" + g})
+	}
+	var overrides []string
+	if v := strings.TrimSpace(cfg.DataDir); v != "" {
+		overrides = append(overrides, DataVar+"="+v)
+	}
+	if v := strings.TrimSpace(cfg.CacheDir); v != "" {
+		overrides = append(overrides, CacheVar+"="+v)
+	}
+	if len(overrides) > 0 {
+		base = mergeEnv(base, overrides)
+	}
+	return base
+}
+
+// baseEnvForPaths is launchEnvWithConfig for callers that only have Paths.
+func baseEnvForPaths(p Paths) []string {
+	if strings.TrimSpace(p.IndependentDir) != "" {
+		return LaunchEnv(p)
+	}
+	base := withoutPickedMarkers(os.Environ())
+	if g := strings.TrimSpace(p.GameDir); g != "" {
+		base = mergeEnv(base, []string{GameDirVar + "=" + g})
+	}
+	return base
 }
 
 // mergeEnv overlays extra key=value entries on base, replacing existing keys
@@ -284,14 +505,20 @@ func probeVersionEnv(exe string, env []string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "--version")
-	cmd.Dir = filepath.Dir(exe)
+	cmd.Dir = dirPath(exe)
 	cmd.Env = env
 	hideCommandWindow(cmd)
-	out, err := cmd.Output()
-	if err != nil {
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Start(); err != nil {
 		return "未知"
 	}
-	return ParseVersionOutput(string(out))
+	release := ignoreProcessPID(cmd.Process.Pid)
+	defer release()
+	if err := cmd.Wait(); err != nil {
+		return "未知"
+	}
+	return ParseVersionOutput(out.String())
 }
 
 // ParseVersionOutput extracts a version from `darner --version` output.
@@ -346,9 +573,38 @@ func normalizeExePath(p string) string {
 	return strings.ToLower(p)
 }
 
+// processInfo is one running process: its PID and full image path.
+type processInfo struct {
+	PID  int
+	Path string
+}
+
+// ignoredProcessPIDs holds launcher-spawned helper processes that must not be
+// mistaken for the running game (for example `darner.exe --version` or a
+// read-only tool). Preload/game processes are deliberately not ignored.
+var ignoredProcessPIDs sync.Map
+
+func ignoreProcessPID(pid int) func() {
+	if pid <= 0 {
+		return func() {}
+	}
+	ignoredProcessPIDs.Store(pid, struct{}{})
+	return func() { ignoredProcessPIDs.Delete(pid) }
+}
+
+func processPIDIgnored(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	_, ok := ignoredProcessPIDs.Load(pid)
+	return ok
+}
+
 // MatchingGameProcesses filters full process image paths to those whose full
 // path is darner.exe or native\darner.exe, excluding the launcher itself
-// (selfExe / selfPID). It is deliberately path-based, not name-based.
+// (selfExe). It is deliberately path-based, not name-based. selfPID is kept
+// for API compatibility; GameRunning uses PID-aware matching so a probe child
+// is never counted.
 func MatchingGameProcesses(processPaths []string, darnerExe, selfExe string, selfPID int) []string {
 	targets := GameProcessTargets(darnerExe)
 	if len(targets) == 0 {
@@ -356,15 +612,12 @@ func MatchingGameProcesses(processPaths []string, darnerExe, selfExe string, sel
 	}
 	self := normalizeExePath(selfExe)
 	var out []string
-	for i, p := range processPaths {
+	for _, p := range processPaths {
 		n := normalizeExePath(p)
 		if n == "" {
 			continue
 		}
 		if self != "" && n == self {
-			continue
-		}
-		if selfPID > 0 && i == -1 {
 			continue
 		}
 		for _, t := range targets {
@@ -377,14 +630,40 @@ func MatchingGameProcesses(processPaths []string, darnerExe, selfExe string, sel
 	return out
 }
 
+// matchingGameProcessInfos is MatchingGameProcesses with PIDs so the launcher
+// itself and its short-lived probe/tool children are excluded by PID instead
+// of by path (excluding by path could hide a real game process).
+func matchingGameProcessInfos(infos []processInfo, darnerExe string, selfPID int) []string {
+	targets := GameProcessTargets(darnerExe)
+	if len(targets) == 0 {
+		return nil
+	}
+	var out []string
+	for _, info := range infos {
+		if info.PID == selfPID || processPIDIgnored(info.PID) {
+			continue
+		}
+		n := normalizeExePath(info.Path)
+		if n == "" {
+			continue
+		}
+		for _, t := range targets {
+			if n == t {
+				out = append(out, info.Path)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // GameRunning reports whether darner.exe or native\darner.exe of this
-// installation is currently running, excluding the launcher itself.
+// installation is currently running, excluding the launcher itself and its
+// --version/read-only tool child processes.
 func GameRunning(darnerExe string) (bool, []string) {
 	if darnerExe == "" {
 		return false, nil
 	}
-	self, _ := os.Executable()
-	paths := runningProcessPaths()
-	matches := MatchingGameProcesses(paths, darnerExe, self, os.Getpid())
+	matches := matchingGameProcessInfos(runningProcesses(), darnerExe, os.Getpid())
 	return len(matches) > 0, matches
 }
