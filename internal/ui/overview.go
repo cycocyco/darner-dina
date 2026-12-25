@@ -25,7 +25,20 @@ func (a *App) overviewPage() {
 		if a.guide {
 			lede = "首次使用：先定位 darner.exe 与游戏目录，再确认路径。"
 		}
-		a.pageHeader("概览", lede)
+		mgo.Row().
+			Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Direction(s.Horizontal)).
+			Children(func() {
+				mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+					a.pageHeader("概览", lede)
+				})
+				if !a.guide {
+					entry := smallButtonNamed("打开方案库", "配置分享", func() {
+						a.profilesOpen = true
+						a.bump()
+					})
+					_ = entry
+				}
+			})
 		if a.guide || a.ws == nil {
 			a.guideCard()
 			return
@@ -33,10 +46,47 @@ func (a *App) overviewPage() {
 		a.heroCard()
 		a.envCheckCard()
 		a.presetsCard()
+		a.overviewStatusCard()
 		mgo.Row().Style(s.Padding(10, 2, 0, 2)).Children(func() {
 			mgo.Text(a.messageSig).Style(
 				s.FontSize(12), s.TextColor(colTextMuted), s.Grow(1), s.SingleLine(true),
 			)
+		})
+	})
+}
+
+// overviewStatusCard shows the actual mode of the previous launch (from
+// Darner's log) and version-specific notes such as raw-ray-reconstruction
+// guidance.
+func (a *App) overviewStatusCard() {
+	mode, reason, ok := a.opts.LastLaunchMode(a.paths)
+	label, why := launchModeDisplay(mode, reason)
+	notes := a.versionNoteList()
+	hasNotes := len(notes) > 0
+	card("启动状态与版本提示", "上次启动实际模式与版本说明", func() {
+		cardRows(func() {
+			if ok && label != "" {
+				desc := "从 Darner 日志读取到的上次启动模式"
+				if r := strings.TrimSpace(why); r != "" {
+					desc = "原因：" + r
+				}
+				dot := colGreen
+				if strings.Contains(label, "Classic") {
+					dot = colAmber
+				}
+				row("上次启动", desc, "", !hasNotes, func() {
+					statusPill(label, dot)
+				})
+			} else {
+				row("上次启动", "尚无启动日志（首次启动游戏后显示实际 Native / 回退 Classic）", "", !hasNotes, func() {
+					statusPill("尚无记录", colTextFaint)
+				})
+			}
+			if hasNotes {
+				row("版本提示", strings.Join(notes, "；"), "", true, func() {
+					statusPill("提示", colAmber)
+				})
+			}
 		})
 	})
 }

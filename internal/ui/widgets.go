@@ -94,7 +94,13 @@ func ghostButton(label string, onClick func()) mgo.Element {
 }
 
 func smallButton(label string, onClick func()) mgo.Element {
-	return mgo.Button(label).
+	return smallButtonNamed(label, label, onClick)
+}
+
+// smallButtonNamed uses label as the visible text while giving the button a
+// distinct accessible name (used when several rows repeat the same action).
+func smallButtonNamed(label, text string, onClick func()) mgo.Element {
+	return mgo.Button(text).
 		Label(label).
 		Style(
 			s.Height(30),
@@ -112,9 +118,74 @@ func smallButton(label string, onClick func()) mgo.Element {
 		OnClick(onClick)
 }
 
+func smallButtonDanger(label string, onClick func()) mgo.Element {
+	return mgo.Button("").
+		Label(label).
+		Style(
+			s.Height(30),
+			s.Padding(0, 12),
+			s.Background(colSurface),
+			s.BorderWidth(1),
+			s.BorderColor(colBorderButton),
+			s.Radius(8),
+			s.FontSize(12.5),
+			s.FontWeight(s.Medium),
+			s.TextColor(colRed),
+			s.Hover(s.Background(colSurfaceHover)),
+			s.Pressed(s.Background(colBorderStrong)),
+		).
+		OnClick(onClick)
+}
+
+// dialogButton is a compact button for in-app dialogs.
+func dialogButton(label string, primary bool, onClick func()) mgo.Element {
+	base := s.Of(
+		s.Height(34),
+		s.Padding(0, 15),
+		s.Radius(8),
+		s.FontSize(12.5),
+		s.FontWeight(s.Medium),
+	)
+	if primary {
+		base = s.Of(base,
+			s.Background(colText),
+			s.TextColor(colInk),
+			s.FontWeight(s.Semibold),
+			s.Hover(s.Background(s.Hex("#ffffff"))),
+			s.Pressed(s.Background(colTextDim)),
+		)
+	} else {
+		base = s.Of(base,
+			s.Background(colSurface),
+			s.BorderWidth(1),
+			s.BorderColor(colBorderButton),
+			s.TextColor(colTextDim),
+			s.Hover(s.Background(colSurfaceHover), s.TextColor(colText)),
+			s.Pressed(s.Background(colBorderStrong)),
+		)
+	}
+	return mgo.Button(label).Label(label).Style(base).OnClick(onClick)
+}
+
+// tagBadge is a small bordered label used for mod/profile annotations.
+func tagBadge(label string, color s.Color) mgo.Element {
+	return mgo.Text(label).Style(
+		s.FontSize(10.5),
+		s.FontWeight(s.Medium),
+		s.TextColor(color),
+		s.Background(colSurface),
+		s.BorderWidth(1),
+		s.BorderColor(colBorderStrong),
+		s.Radius(6),
+		s.Padding(2, 6),
+		s.NoWrap(true),
+		s.NoShrink(true),
+	)
+}
+
 // primaryButton is the large white "开始游戏" button.
 func primaryButton(label string, onClick func()) mgo.Element {
-	return mgo.Button(label).
+	return mgo.Button("").
 		Label(label).
 		Style(
 			s.Width(s.Fill),
@@ -132,7 +203,7 @@ func primaryButton(label string, onClick func()) mgo.Element {
 
 // outlineRepoButton is the outlined repository link button in the sidebar.
 func outlineRepoButton(label string, icon *mgo.SVG, onClick func()) mgo.Element {
-	return mgo.Button(label).
+	return mgo.Button("").
 		Label(label).
 		Style(
 			s.Width(s.Fill),

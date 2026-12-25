@@ -2,7 +2,7 @@
 
 > 第三方游戏外启动器（非官方，开源）。Darner（TrustNo1/Darner）的局外中文启动器：只负责发现路径、把 ini 配置可视化、启动游戏；不改 Darner 后端，不打包 `darner.exe`，不含任何游戏文件。
 >
-> 当前阶段：**M1 纯核心 + M2 界面**。纯核心 `internal/core` 已完成并有 Linux 单元测试；MyGo 原生界面已从 M0 spike 改造成正式界面，接通概览页、画面页与简版帧生成页。
+> 当前阶段：**M1 纯核心 + M2 界面 + M4 配置分享 / 模组页 / 快捷键速查**。纯核心 `internal/core` 与 `internal/profile` 均带 Linux 单元测试；MyGo 原生界面接通概览、画面、帧生成、模组、配置分享与快捷键速查，支持模组全功能（导入/启停/回收站删除/全部禁用）。
 
 ## 功能现状
 
@@ -27,23 +27,38 @@
   - 裸启动 `darner.exe`（无任何参数，cwd 固定为 exe 所在目录）；预编译使用源码确认的 `darner.exe preload [game_exe]`（单独 `--preload` 是旧的裸启动兼容形式，不是预编译）。
   - 游戏运行检测按完整路径匹配 `darner.exe` 与 `<darner 目录>\native\darner.exe`，排除启动器自身；运行中锁定全部编辑。
   - 不自动运行 `darner config`；不预创建 `settings.ini`（首次改动时才写文件）。
+- **模组管理（`internal/core` + 界面）**
+  - 搜索顺序按 Darner 源码：`DARNER_MODS_DIR` > exe 上级 `mods` > exe 同级 `mods` > `%LOCALAPPDATA%\darner\mods`（以及 `native\` 布局补全）；`ModsDir` 返回当前生效目录并自动创建。
+  - 列出 `.dll` / `.asi` 与 `.disabled` 禁用文件，计算大小、目录、同名遮蔽（先到者生效）、`vicehook.dll` 宿主与 `winmm.dll` 代理标注；`SetModEnabled` 通过 `.disabled` 后缀启停并防重名冲突；`ImportMods` 复制文件且同名不覆盖。
+  - `DeleteModToRecycleBin` 在 Windows 使用 `shell32!SHFileOperationW` + `FOF_ALLOWUNDO` 移入回收站（纯 Go syscall，无 cgo），非 Windows 返回明确错误。
+  - 全部禁用总开关保存在启动器配置 `config.json` 的 `disable_all_mods` 字段（UI 层合并写入，不改 `core.LauncherConfig` 结构）；开启后启动游戏注入 `DARNER_NO_MODS=1`（裸启动参数与 cwd 语义不变）。
+- **上次启动模式与版本提示（`internal/core`）**
+  - `LastLaunchMode` 定位最新 Darner 游玩日志，判断实际 Native 或回退 Classic 及原因（ReBAR、游戏文件校验、仅 Classic 选项、设置选择 Classic 等）；找不到日志返回 `ok=false`。
+  - `VersionNotes` 版本知识表（如 `v2026.12.24.04` 建议关闭原始反射改用光线重建；未知版本返回空）。
+- **配置分享（M4，`internal/profile` + UI 方案库）**
+  - 方案文件采用 `internal/profile` 分层格式：Darner 官方导出格式（`[darner-settings]` + `[settings]`/`[menu]`/`[controls]`/`[controller]`）+ `[darner-dina]` 元数据 + `[darner-dina-dlss5]`（DLSS 5 的 9 项）；方案库文件用稳定 ID 命名存于 `<启动器配置目录>/profiles/`（`local-*` 本地、`imported-*` 导入），显示名存元数据。
+  - 保存当前为方案（命名弹窗、重名校验与覆盖确认）；方案列表（内置群友预设 + 本地/导入，显示名称、作者、显卡/显存、创建时间、来源、备注）。
+  - 应用（先显示差异预览，应用前自动备份到 `profiles/.pre-apply/` 并只保留最近 5 份；环境变量固定项跳过；不含 DLSS 5 段时保持 `dlss5.ini` 不变）；导出（原生保存对话框，默认文件名 `darner-settings-export.ini`；页面与结果消息明示 F1 导入不含 DLSS 5 段、忽略元数据段的丢失范围）；导入（原生打开对话框，校验格式头/版本，复刻 F1 的注释剥离、`renamed_key`、环境变量固定跳过、机器相关/路径值跳过、未知键忽略、`[controller]` 绑定校验；差异预览后可选仅保存或保存并应用）；删除方案（二次确认，内置只读）。
 - **界面（MyGo v1.0.0-beta.16，纯 Go 无 cgo、无 WebView，1180×760，216px 侧边栏，黑白灰）**
-  - 侧边栏：黑白线条蜻蜓图标（`assets/icon.png`）+ `darner-dina` + 「第三方游戏外启动器」；导航 概览/画面/帧生成/控制/工具与日志/关于；底部两个描边按钮「Darner 仓库」→ `https://git.gtahub.st/TrustNo1/Darner`、「启动器仓库」→ `https://github.com/cycocyco/darner-dina`；状态卡（就绪状态 + darner 版本 + 当前模式，读不到时显示未定位）。
+  - 侧边栏：黑白线条蜻蜓图标（`assets/icon.png`）+ `darner-dina` + 「第三方游戏外启动器」；导航共 7 项：概览/画面/帧生成/控制/**模组**/工具与日志/关于；底部两个描边按钮「Darner 仓库」→ `https://git.gtahub.st/TrustNo1/Darner`、「启动器仓库」→ `https://github.com/cycocyco/darner-dina`；状态卡（就绪状态 + darner 版本 + 当前模式 + 上次启动实际模式/回退原因 + 版本提示，读不到时显示未定位/尚无记录）。
   - 首次运行引导：未定位 `darner.exe` 时概览页显示引导卡；原生打开对话框选 `darner.exe`，自动在 exe 同目录或 `DARNER_GAME_DIR` 找 `game_scarlett_master.exe`，展示 data/cache/settings 路径；darner.exe、游戏目录、data、cache 提供手动选择；选后写入 `%LOCALAPPDATA%\darner-dina\config.json`。
-  - 概览页：Native/Classic 分段（写 `menu_style.ini` `engine`）、Series S/X 分段（写精确小写 `console`）、开始游戏大按钮、预编译着色器按钮、环境检查卡、显存推荐预设卡（8/12/16/24GB+，明确标注为启动器建议、非 Darner 官方预设，点击应用对应设置子集并保留 `.bak` 备份）。
+  - 概览页：右上「配置分享」入口打开方案库；Native/Classic 分段（写 `menu_style.ini` `engine`）、Series S/X 分段（写精确小写 `console`）、开始游戏大按钮、预编译着色器按钮、环境检查卡、显存推荐预设卡（8/12/16/24GB+，明确标注为启动器建议、非 Darner 官方预设，点击应用对应设置子集并保留 `.bak` 备份）、启动状态与版本提示卡（`LastLaunchMode` 与 `VersionNotes`）。
   - 画面页：显示 / 超分辨率 / DLSS 5 神经渲染分组；控件与 schema 子集接通写 `settings.ini` 与 `dlss5.ini`；未进过游戏时只读展示默认值、首次改动才创建 `settings.ini`；环境变量固定项显示锁定徽标并禁用；游戏运行中锁定全部编辑；支持「还原本页默认」。
   - 帧生成页：采用**简版共享 schema 子集**（不是占位页），复用画面页的控件渲染器读取/写入帧生成与光线/模型相关键。
-  - 控制 / 工具与日志 / 关于：占位页，写明「即将推出」。
+  - 模组页：列表（文件名/大小/目录/启用开关/遮蔽警告/ViceHook 宿主与 winmm 代理标注）、导入（原生多选对话框）、删除（确认后进回收站）、全部禁用总开关、一键打开 mods 目录；游戏运行中锁定全部模组操作。删除在非 Windows 会显示核心返回的明确错误。
+  - 配置分享页（概览入口）：F1 兼容与丢失范围说明卡、保存当前为方案（命名弹窗）、导入方案、方案库列表（内置群友预设 + 本地/导入）、每行应用/导出/删除；应用与导入均有差异预览弹窗。
+  - 工具与日志页：快捷键速查分区（内容源自 `SHORTCUTS.md`，已内嵌进 `internal/ui/shortcuts.go` 以免运行时依赖开发路径；覆盖 F1/F3/F10、人物 mod 切换、Ins 热重载与说明）；其余 M5 工具保留「即将推出」提示。
+  - 控制 / 关于：占位页，写明「即将推出」。
 
 ### 未完成 / 后续里程碑
 
-- **配置分享 M4**：方案保存/导出/导入/删除/应用、官方导出格式兼容、`darner-dina` 元数据段、差异预览。
 - **工具与日志 M5**：预编译日志与取消、清缓存、打包日志、获取 DLSS/FSR、`darner config` 诊断按钮（需先提示副作用）。
 - **托盘**：托盘图标与最小化到托盘（当前保持窗口打开并锁定编辑）。
 - **exe 图标嵌入**：`assets/icon.ico` 已就绪，但本轮未做 winres/rsrc 嵌入（`-H=windowsgui` 产物未嵌资源图标）。
 - **控制页完整实现**（键位绑定、提示图标、震动等）与 **关于页完整内容**。
 - 环境检查中的 Resizable BAR 探测、着色器缓存大小、VC++ 运行库、多玩家档案说明等。
 - 高级设置项 UI（`internal/core` schema 已包含部分常用 advanced 键，但未在页面展开）。
+- 方案分享的范围限制（按 PLAN §14.3/§14.5）：方案只承载启动器 schema 子集 + DLSS 5 九项 + `[controller]` 绑定，不承载未知键、`[layer]` 原始行、`DARNER_*` 行或原始文件快照；F1 导入不包含 DLSS 5 / 元数据段已在界面明示；导出与 F1 的实际互通仍待 Windows 实机验收。
 - 真实 Windows 10/11 实机验证仍需 lee 进行（窗口/中文渲染/原生对话框/进程锁定/启动游戏/托盘等）。
 
 ## 构建与检查
@@ -74,11 +89,13 @@ DARNER_WRITE_SCREENSHOTS=1 go test ./internal/ui -run TestScreenshots -count=1
 
 当前产物：
 
-- `build/darner-dina.exe`：**14,115,840 字节（约 13.46 MiB）**，PE32+ x86-64 GUI 可执行文件。
-- SHA256：`afbe4d389bb6f3101f2b90b6976a15d4457c7e91d00437dde6602be3f87b6f1a`
+- `build/darner-dina.exe`：**14,624,256 字节（约 13.95 MiB）**，PE32+ x86-64 GUI 可执行文件。
+- SHA256：`f947a7e791b2a718727c56556b2fb849b39c34b5577f5695b3a048bd3dcfe895`
 - 截图（ui.Tester 无窗口渲染，2 倍缩放 2360×1520）：
   - `build/screenshot-overview.png`
   - `build/screenshot-graphics.png`
+  - `build/screenshot-mods.png`
+  - `build/screenshot-profiles.png`
 
 ## 与 Darner 源码对齐的注意点（PLAN 与源码冲突时以源码为准）
 
@@ -118,14 +135,24 @@ darner-dina/
       presets.go              显存推荐预设与还原默认
       envcheck.go             环境检查项
       launch.go               裸启动 / preload / 进程路径检测 / 版本探测
+      mods.go / mods_windows.go / mods_other.go  模组搜索、列目录、启停、导入、回收站删除
+      logdetect.go            上次启动实际模式/回退原因日志解析
+      versionnotes.go         版本知识表（原始反射等提示）
       process_linux.go / process_windows.go / process_other.go
       config.go               %LOCALAPPDATA%\darner-dina\config.json
       testdata/               自己构造的 ini / manifest 测试夹具
+    profile/                  方案格式包（黛娜）：Parse/Serialize/Metadata + 群友内置预设
     ui/
       app.go / overview.go / graphics.go / framegen.go / placeholders.go
+      mods.go                 模组页（列表/导入/开关/删除确认/总开关/打开目录/运行锁定）
+      profiles.go / profiles_store.go  配置分享页与方案库（快照/差异/应用/备份/导出/导入/删除）
+      shortcuts.go            工具与日志页 + 快捷键速查
+      launch_env.go           带 DARNER_NO_MODS=1 的裸启动
+      uistate.go              config.json 中 UI 字段合并、原子写
       settings_ui.go          设置行与控件绑定
       widgets.go / theme.go   黑白灰主题与自绘控件
       app_test.go             无窗口 UI 测试 + 截图生成
+      mods_ui_test.go / profiles_ui_test.go / profiles_store_test.go  新功能测试
   tools/                      （后续）schema 生成 / 字体子集脚本
   build/                      构建产物（.gitignore 忽略）
   go.mod / go.sum             锁定 MyGo v1.0.0-beta.16
@@ -139,4 +166,7 @@ darner-dina/
 - `mygo.Dialog.Open/Save` 阻塞当前 goroutine；在 `OnClick` 主线程里要放进 goroutine，并用 `win.Update` 回写。
 - 裸 `go build` 交叉编译产物默认 console 子系统；桌面应用必须加 `-ldflags "-H=windowsgui"`。
 - 同一标签文本同时出现在行标题和控件 `Label` 上时，`ui.Tester.Focus` 会先找到不可聚焦的文本元素；滑杆 Label 加了「滑杆」后缀以区分。
+- `mygo.FileFilter` / `mygo.OpenDialogOptions` / `mygo.SaveDialogOptions` 在 `mygo` 包（不是 `ui` 子包）；`ui.TextInput` 的 `MaxLength`/`OnSubmit` 需在 `.Style()`/`.Label()` 之前调用（链式返回类型会退化为 `ui.Element`）。
+- 多行操作按钮用独立 `Label`（如「应用 方案名」）区分 `ui.Tester.Click`，界面显示文本仍可重复。
+- 对话框 `ui.Dialog` 的构建函数在每次打开时运行，适合读取待处理状态；`AlertDialog` 的 title 是字符串、message 可传 `func() string` 以反映打开时的状态。
 - `ui.Tester` 可无窗口验证布局、配色、交互、滚动、环境变量锁定和 IME 状态，但不能替代 Windows 下真实 DirectWrite / IMM32 / 对话框 / D3D11 表现。

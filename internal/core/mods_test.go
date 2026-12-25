@@ -1,0 +1,364 @@
+package core
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func modTestPaths(gameDir string, env Env) Paths {
+	return Paths{
+		Env:          env,
+		DarnerExe:    filepath.Join(gameDir, "darner.exe"),
+		DarnerDir:    gameDir,
+		LocalAppData: env["LOCALAPPDATA"],
+		Home:         filepath.Join(env["LOCALAPPDATA"], "darner"),
+	}
+}
+
+func TestModDirsSearchOrderAndEnvPriority(t *testing.T) {
+	tmp := t.TempDir()
+	gameDir := filepath.Join(tmp, "Game")
+	local := filepath.Join(tmp, "Local")
+	env := Env{"LOCALAPPDATA": local}
+	paths := modTestPaths(gameDir, env)
+
+	want := []string{
+		filepath.Join(tmp, "mods"),
+		filepath.Join(gameDir, "mods"),
+		filepath.Join(local, "darner", "mods"),
+	}
+	if got := modDirs(paths); !reflect.DeepEqual(got, want) {
+		t.Errorf("modDirs = %#v, want %#v", got, want)
+	}
+
+	custom := filepath.Join(tmp, "custom-mods")
+	env[ModsDirVar] = custom
+	want = append([]string{custom}, want...)
+	if got := modDirs(paths); !reflect.DeepEqual(got, want) {
+		t.Errorf("modDirs with DARNER_MODS_DIR = %#v, want %#v", got, want)
+	}
+
+	// bin layout: Darner\bin\darner.exe -> Darner\mods before Darner\bin\mods.
+	binDir := filepath.Join(tmp, "Darner", "bin")
+	binPaths := modTestPaths(binDir, Env{"LOCALAPPDATA": local})
+	wantBin := []string{
+		filepath.Join(tmp, "Darner", "mods"),
+		filepath.Join(binDir, "mods"),
+		filepath.Join(local, "darner", "mods"),
+	}
+	if got := modDirs(binPaths); !reflect.DeepEqual(got, wantBin) {
+		t.Errorf("modDirs bin layout = %#v, want %#v", got, wantBin)
+	}
+
+	// Duplicate entries (DARNER_MODS_DIR equal to a standard folder) are listed once.
+	env[ModsDirVar] = filepath.Join(gameDir, "mods")
+	if got := modDirs(paths); len(got) != 3 {
+		t.Errorf("modDirs dedup = %#v, want 3 entries", got)
+	}
+}
+
+func TestModsDirCreatesPreferredDirectory(t *testing.T) {
+	tmp := t.TempDir()
+	local := filepath.Join(tmp, "Local")
+	env := Env{"LOCALAPPDATA": local}
+
+	// Default: no folder exists -> create mods beside darner.exe.
+	gameDir := filepath.Join(tmp, "Game1")
+	paths := modTestPaths(gameDir, env)
+	want := filepath.Join(gameDir, "mods")
+	if got := ModsDir(paths); got != want {
+		t.Errorf("ModsDir = %q, want %q", got, want)
+	}
+	if st, err := os.Stat(want); err != nil || !st.IsDir() {
+		t.Errorf("ModsDir did not create %s: %v", want, err)
+	}
+
+	// bin layout: create the folder above bin.
+	binDir := filepath.Join(tmp, "Darner", "bin")
+	binPaths := modTestPaths(binDir, env)
+	wantBin := filepath.Join(tmp, "Darner", "mods")
+	if got := ModsDir(binPaths); got != wantBin {
+		t.Errorf("ModsDir bin layout = %q, want %q", got, wantBin)
+	}
+	if st, err := os.Stat(wantBin); err != nil || !st.IsDir() {
+		t.Errorf("ModsDir did not create %s: %v", wantBin, err)
+	}
+
+	// DARNER_MODS_DIR is created when missing and wins over all others.
+	gameDir2 := filepath.Join(tmp, "Game2")
+	custom := filepath.Join(tmp, "explicit", "mods")
+	env2 := Env{"LOCALAPPDATA": local, ModsDirVar: custom}
+	paths2 := modTestPaths(gameDir2, env2)
+	if got := ModsDir(paths2); got != custom {
+		t.Errorf("ModsDir explicit = %q, want %q", got, custom)
+	}
+	if st, err := os.Stat(custom); err != nil || !st.IsDir() {
+		t.Errorf("ModsDir did not create explicit dir %s: %v", custom, err)
+	}
+
+	// First existing folder in search order wins.
+	gameDir3 := filepath.Join(tmp, "Game3")
+	parentMods := filepath.Join(tmp, "mods")
+	mkdir(t, parentMods)
+	paths3 := modTestPaths(gameDir3, env)
+	if got := ModsDir(paths3); got != parentMods {
+		t.Errorf("ModsDir existing parent = %q, want %q", got, parentMods)
+	}
+	if _, err := os.Stat(filepath.Join(gameDir3, "mods")); !os.IsNotExist(err) {
+		t.Errorf("ModsDir unexpectedly created beside-exe folder when parent existed")
+	}
+}
+
+func TestListModsShadowDisabledHostAndProxy(t *testing.T) {
+	tmp := t.TempDir()
+	gameDir := filepath.Join(tmp, "Game")
+	local := filepath.Join(tmp, "Local")
+	env := Env{"LOCALAPPDATA": local}
+	paths := modTestPaths(gameDir, env)
+
+	parentMods := filepath.Join(tmp, "mods")
+	exeMods := filepath.Join(gameDir, "mods")
+	localMods := filepath.Join(local, "darner", "mods")
+	mkdir(t, parentMods)
+	mkdir(t, exeMods)
+	mkdir(t, localMods)
+
+	parentAlpha := filepath.Join(parentMods, "alpha.dll")
+	parentCommon := filepath.Join(parentMods, "Common.dll")
+	parentVice := filepath.Join(parentMods, "vicehook.dll")
+	parentTrainerDisabled := filepath.Join(parentMods, "trainer.asi.disabled")
+	writeFile(t, parentAlpha, "0123456789")
+	writeFile(t, parentCommon, "common-11bd")
+	writeFile(t, parentVice, "vicehook-12")
+	writeFile(t, parentTrainerDisabled, "trainer-disabled")
+	writeFile(t, filepath.Join(parentMods, "notes.txt"), "ignored")
+
+	exeCommon := filepath.Join(exeMods, "common.DLL")
+	exeBeta := filepath.Join(exeMods, "beta.asi")
+	exeTrainer := filepath.Join(exeMods, "trainer.asi")
+	writeFile(t, exeCommon, "shadowed-common")
+	writeFile(t, exeBeta, "beta-asi")
+	writeFile(t, exeTrainer, "trainer-enabled")
+
+	localGamma := filepath.Join(localMods, "gamma.dll.disabled")
+	localAlpha := filepath.Join(localMods, "alpha.dll")
+	writeFile(t, localGamma, "gamma-disabled")
+	writeFile(t, localAlpha, "shadowed-alpha")
+
+	// winmm proxy one folder above darner.exe's folder.
+	proxy := filepath.Join(tmp, "winmm.dll")
+	writeFile(t, proxy, "winmm-proxy")
+
+	mods, err := ListMods(paths)
+	if err != nil {
+		t.Fatalf("ListMods: %v", err)
+	}
+	byPath := map[string]ModInfo{}
+	for _, m := range mods {
+		byPath[m.Path] = m
+	}
+
+	check := func(path string, want ModInfo) {
+		t.Helper()
+		got, ok := byPath[path]
+		if !ok {
+			t.Fatalf("missing entry %s (got %#v)", path, mods)
+		}
+		got.Path = want.Path
+		if got != want {
+			t.Errorf("entry %s = %+v, want %+v", path, got, want)
+		}
+	}
+	check(parentAlpha, ModInfo{Name: "alpha.dll", Path: parentAlpha, Dir: parentMods, Size: 10, Enabled: true})
+	check(parentCommon, ModInfo{Name: "Common.dll", Path: parentCommon, Dir: parentMods, Size: 11, Enabled: true})
+	check(parentVice, ModInfo{Name: "vicehook.dll", Path: parentVice, Dir: parentMods, Size: 11, Enabled: true, IsHost: true})
+	check(parentTrainerDisabled, ModInfo{Name: "trainer.asi.disabled", Path: parentTrainerDisabled, Dir: parentMods, Size: 16, Enabled: false})
+	check(exeCommon, ModInfo{Name: "common.DLL", Path: exeCommon, Dir: exeMods, Size: 15, Enabled: true, Shadowed: true})
+	check(exeBeta, ModInfo{Name: "beta.asi", Path: exeBeta, Dir: exeMods, Size: 8, Enabled: true})
+	// Disabled trainer in the earlier folder does not shadow an enabled one later.
+	check(exeTrainer, ModInfo{Name: "trainer.asi", Path: exeTrainer, Dir: exeMods, Size: 15, Enabled: true})
+	check(localGamma, ModInfo{Name: "gamma.dll.disabled", Path: localGamma, Dir: localMods, Size: 14, Enabled: false})
+	check(localAlpha, ModInfo{Name: "alpha.dll", Path: localAlpha, Dir: localMods, Size: 14, Enabled: true, Shadowed: true})
+	check(proxy, ModInfo{Name: "winmm.dll", Path: proxy, Dir: tmp, Size: 11, Enabled: true, IsWinmmProxy: true})
+
+	if _, ok := byPath[filepath.Join(parentMods, "notes.txt")]; ok {
+		t.Errorf("notes.txt should not be listed")
+	}
+	if len(mods) != 10 {
+		t.Errorf("ListMods returned %d entries, want 10: %#v", len(mods), mods)
+	}
+}
+
+func TestListModsWinmmProxyBesideExe(t *testing.T) {
+	tmp := t.TempDir()
+	gameDir := filepath.Join(tmp, "Game")
+	env := Env{"LOCALAPPDATA": filepath.Join(tmp, "Local")}
+	paths := modTestPaths(gameDir, env)
+	proxy := filepath.Join(gameDir, "winmm.dll")
+	writeFile(t, proxy, "proxy")
+
+	mods, err := ListMods(paths)
+	if err != nil {
+		t.Fatalf("ListMods: %v", err)
+	}
+	found := false
+	for _, m := range mods {
+		if m.Path == proxy && m.IsWinmmProxy && m.Enabled {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("winmm proxy beside exe not marked: %#v", mods)
+	}
+}
+
+func TestSetModEnabledRenameAndConflict(t *testing.T) {
+	tmp := t.TempDir()
+	active := filepath.Join(tmp, "foo.dll")
+	disabled := active + ".disabled"
+	writeFile(t, active, "payload")
+
+	if err := SetModEnabled(active, false); err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	if _, err := os.Stat(active); !os.IsNotExist(err) {
+		t.Errorf("active file still exists after disable")
+	}
+	if b, err := os.ReadFile(disabled); err != nil || string(b) != "payload" {
+		t.Errorf("disabled file = %q, %v", b, err)
+	}
+	// No-op when already disabled.
+	if err := SetModEnabled(disabled, false); err != nil {
+		t.Fatalf("disable already disabled: %v", err)
+	}
+	if err := SetModEnabled(disabled, true); err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	if b, err := os.ReadFile(active); err != nil || string(b) != "payload" {
+		t.Errorf("active file after enable = %q, %v", b, err)
+	}
+	if _, err := os.Stat(disabled); !os.IsNotExist(err) {
+		t.Errorf("disabled file still exists after enable")
+	}
+	// No-op when already enabled.
+	if err := SetModEnabled(active, true); err != nil {
+		t.Fatalf("enable already enabled: %v", err)
+	}
+
+	// Disabling must not overwrite an existing .disabled file.
+	writeFile(t, disabled, "other")
+	if err := SetModEnabled(active, false); err == nil {
+		t.Fatalf("disable collision succeeded, want error")
+	}
+	if b, _ := os.ReadFile(active); string(b) != "payload" {
+		t.Errorf("active changed on failed disable: %q", b)
+	}
+	if b, _ := os.ReadFile(disabled); string(b) != "other" {
+		t.Errorf("disabled overwritten on failed disable: %q", b)
+	}
+
+	// Enabling must not overwrite an existing active file.
+	writeFile(t, active, "newer")
+	if err := SetModEnabled(disabled, true); err == nil {
+		t.Fatalf("enable collision succeeded, want error")
+	}
+	if b, _ := os.ReadFile(active); string(b) != "newer" {
+		t.Errorf("active overwritten on failed enable: %q", b)
+	}
+	if b, _ := os.ReadFile(disabled); string(b) != "other" {
+		t.Errorf("disabled changed on failed enable: %q", b)
+	}
+
+	if err := SetModEnabled(filepath.Join(tmp, "missing.dll"), false); err == nil {
+		t.Errorf("missing file: want error")
+	}
+	notMod := filepath.Join(tmp, "notes.txt")
+	writeFile(t, notMod, "x")
+	if err := SetModEnabled(notMod, false); err == nil {
+		t.Errorf("non-mod file: want error")
+	}
+
+	// Uppercase .DLL is accepted.
+	upper := filepath.Join(tmp, "Upper.DLL")
+	writeFile(t, upper, "upper")
+	if err := SetModEnabled(upper, false); err != nil {
+		t.Fatalf("disable uppercase: %v", err)
+	}
+	if _, err := os.Stat(upper + ".disabled"); err != nil {
+		t.Errorf("uppercase disabled missing: %v", err)
+	}
+}
+
+func TestImportModsCopiesAndReportsConflicts(t *testing.T) {
+	tmp := t.TempDir()
+	gameDir := filepath.Join(tmp, "Game")
+	env := Env{"LOCALAPPDATA": filepath.Join(tmp, "Local")}
+	paths := modTestPaths(gameDir, env)
+	srcDir := filepath.Join(tmp, "src")
+	srcA := filepath.Join(srcDir, "modA.dll")
+	srcB := filepath.Join(srcDir, "modB.asi")
+	srcBad := filepath.Join(srcDir, "readme.txt")
+	srcMissing := filepath.Join(srcDir, "missing.dll")
+	writeFile(t, srcA, "content-A")
+	writeFile(t, srcB, "content-B")
+	writeFile(t, srcBad, "text")
+
+	imported, err := ImportMods(paths, []string{srcA, srcB, srcBad, srcMissing})
+	if err == nil {
+		t.Fatalf("expected error for invalid/missing files")
+	}
+	if !strings.Contains(err.Error(), "readme.txt") || !strings.Contains(err.Error(), "missing.dll") {
+		t.Errorf("error does not name all failures: %v", err)
+	}
+	modsDir := filepath.Join(gameDir, "mods")
+	wantImported := []string{filepath.Join(modsDir, "modA.dll"), filepath.Join(modsDir, "modB.asi")}
+	if !reflect.DeepEqual(imported, wantImported) {
+		t.Errorf("imported = %#v, want %#v", imported, wantImported)
+	}
+	if b, err := os.ReadFile(filepath.Join(modsDir, "modA.dll")); err != nil || string(b) != "content-A" {
+		t.Errorf("copied modA = %q, %v", b, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(modsDir, "modB.asi")); err != nil || string(b) != "content-B" {
+		t.Errorf("copied modB = %q, %v", b, err)
+	}
+
+	// Existing file with the same name is not overwritten and is reported.
+	writeFile(t, filepath.Join(modsDir, "modA.dll"), "keep-me")
+	imported, err = ImportMods(paths, []string{srcA})
+	if err == nil || !strings.Contains(err.Error(), "modA.dll") || !strings.Contains(err.Error(), "已存在") {
+		t.Errorf("conflict error = %v", err)
+	}
+	if len(imported) != 0 {
+		t.Errorf("imported on conflict = %#v, want empty", imported)
+	}
+	if b, _ := os.ReadFile(filepath.Join(modsDir, "modA.dll")); string(b) != "keep-me" {
+		t.Errorf("existing mod was overwritten: %q", b)
+	}
+
+	// Two sources with the same name in one call: first imported, second conflict.
+	otherDir := filepath.Join(tmp, "other")
+	srcA2 := filepath.Join(otherDir, "modB.asi")
+	writeFile(t, srcA2, "second")
+	imported, err = ImportMods(paths, []string{srcA2})
+	if err == nil {
+		t.Errorf("existing modB conflict: want error")
+	}
+	if len(imported) != 0 {
+		t.Errorf("modB conflict imported = %#v", imported)
+	}
+
+	// Import into explicit DARNER_MODS_DIR.
+	custom := filepath.Join(tmp, "custom", "mods")
+	env2 := Env{"LOCALAPPDATA": env["LOCALAPPDATA"], ModsDirVar: custom}
+	paths2 := modTestPaths(gameDir, env2)
+	imported, err = ImportMods(paths2, []string{srcB})
+	if err != nil {
+		t.Fatalf("import custom: %v", err)
+	}
+	if !reflect.DeepEqual(imported, []string{filepath.Join(custom, "modB.asi")}) {
+		t.Errorf("custom imported = %#v", imported)
+	}
+}

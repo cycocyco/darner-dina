@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cycocyco/darner-dina/internal/core"
+	"github.com/cycocyco/darner-dina/internal/profile"
 	"github.com/egoist/mygo"
 	mgo "github.com/egoist/mygo/ui"
 )
@@ -70,8 +71,14 @@ type uiFixture struct {
 	app       *App
 	tt        *mgo.Tester
 	urls      []string
+	opened    []string
 	launches  []string
+	launchEnv [][]string
 	preloads  []string
+	batches   [][]string
+	saveQueue []string
+	openCalls []mygo.OpenDialogOptions
+	saveCalls []mygo.SaveDialogOptions
 }
 
 type fixtureOpts struct {
@@ -88,6 +95,8 @@ type fixtureOpts struct {
 	envExtra     map[string]string
 	dirQueue     []string
 	fileQueue    []string
+	fileBatches  [][]string
+	saveQueue    []string
 	version      string
 	createDarner bool
 }
@@ -187,6 +196,8 @@ func newUIFixture(t *testing.T, opts fixtureOpts) *uiFixture {
 		}
 	}
 	f.files = append(f.files, opts.fileQueue...)
+	f.batches = append(f.batches, opts.fileBatches...)
+	f.saveQueue = append(f.saveQueue, opts.saveQueue...)
 	appOpts := Options{
 		BaseDir: f.local,
 		Env:     f.env,
@@ -200,7 +211,17 @@ func newUIFixture(t *testing.T, opts fixtureOpts) *uiFixture {
 			f.urls = append(f.urls, u)
 			return nil
 		},
+		OpenPath: func(p string) error {
+			f.opened = append(f.opened, p)
+			return nil
+		},
 		OpenFile: func(o mygo.OpenDialogOptions) ([]string, error) {
+			f.openCalls = append(f.openCalls, o)
+			if len(f.batches) > 0 {
+				p := f.batches[0]
+				f.batches = f.batches[1:]
+				return p, nil
+			}
 			if len(f.files) == 0 {
 				return nil, nil
 			}
@@ -208,8 +229,22 @@ func newUIFixture(t *testing.T, opts fixtureOpts) *uiFixture {
 			f.files = f.files[1:]
 			return []string{p}, nil
 		},
+		SaveFile: func(o mygo.SaveDialogOptions) (string, error) {
+			f.saveCalls = append(f.saveCalls, o)
+			if len(f.saveQueue) == 0 {
+				return "", nil
+			}
+			p := f.saveQueue[0]
+			f.saveQueue = f.saveQueue[1:]
+			return p, nil
+		},
 		LaunchGame: func(exe string) (int, error) {
 			f.launches = append(f.launches, exe)
+			return 1234, nil
+		},
+		LaunchGameEnv: func(exe string, extraEnv []string) (int, error) {
+			f.launches = append(f.launches, exe)
+			f.launchEnv = append(f.launchEnv, append([]string{}, extraEnv...))
 			return 1234, nil
 		},
 		LaunchPreload: func(exe, game string) (int, error) {
@@ -553,6 +588,50 @@ func TestScreenshots(t *testing.T) {
 		t.Fatalf("graphics 2x size = %v", got)
 	}
 	savePNG(t, filepath.Join("..", "..", "build", "screenshot-graphics.png"), img2)
+
+	mods := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	seedMods(t, mods)
+	mods.click("模组")
+	mods.tt.SetScale(2)
+	mods.tt.Frame()
+	img3 := mods.tt.Image()
+	if got := img3.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("mods 2x size = %v", got)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-mods.png"), img3)
+
+	profiles := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	profilesDir := uiProfilesDir(profiles)
+	if err := os.MkdirAll(profilesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed := &profile.Profile{
+		Meta: profile.Metadata{
+			Name: "夜航 · 2K 平衡", Author: "lee", GPU: "RTX 5070 Ti", VRAMGB: 16,
+			DarnerVersion: "v2026.12.24.04", CreatedAt: "2026-12-25T12:00:00+08:00",
+			Note: "2K 质量档 + 光线重建，日常用",
+		},
+		Sections: map[string]map[string]string{
+			"settings": {"resolution": "2560x1440", "upscaler": "dlss", "upscaler_mode": "quality"},
+			"menu":     {"console": "series-x", "ray_reconstruction": "1"},
+		},
+		DLSS5: map[string]string{"enabled": "On", "intensity": "80%"},
+	}
+	seedData, err := seed.Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(profilesDir, "local-20261225-120000-a1b2.ini"), seedData, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	profiles.click("打开方案库")
+	profiles.tt.SetScale(2)
+	profiles.tt.Frame()
+	img4 := profiles.tt.Image()
+	if got := img4.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("profiles 2x size = %v", got)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-profiles.png"), img4)
 }
 
 func savePNG(t *testing.T, path string, img image.Image) {

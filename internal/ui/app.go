@@ -18,6 +18,7 @@ import (
 
 	"github.com/cycocyco/darner-dina/assets"
 	"github.com/cycocyco/darner-dina/internal/core"
+	"github.com/cycocyco/darner-dina/internal/profile"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	mgo "github.com/egoist/mygo/ui"
@@ -42,10 +43,17 @@ type Options struct {
 	Env           core.Env
 	VersionProbe  func(exe string) string
 	OpenURL       func(url string) error
+	OpenPath      func(path string) error
 	OpenFile      func(opts mygo.OpenDialogOptions) ([]string, error)
 	OpenDir       func(opts mygo.OpenDialogOptions) ([]string, error)
+	SaveFile      func(opts mygo.SaveDialogOptions) (string, error)
 	LaunchGame    func(exe string) (int, error)
+	LaunchGameEnv func(exe string, extraEnv []string) (int, error)
 	LaunchPreload func(exe, game string) (int, error)
+	// LastLaunchMode and VersionNotes are hooks over core.LastLaunchMode and
+	// core.VersionNotes. Tests inject them; the real app uses core.
+	LastLaunchMode func(paths core.Paths) (mode, reason string, ok bool)
+	VersionNotes   func(version string) []string
 }
 
 // App holds the window state. Signals drive the reactive parts; filesystem
@@ -71,6 +79,29 @@ type App struct {
 	presetSig  *mgo.Signal[int]
 	messageSig *mgo.Signal[string]
 	dirtySig   *mgo.Signal[int]
+
+	// Mods page state.
+	disableAllMods   bool
+	pendingDeleteMod core.ModInfo
+	deleteModOpen    *mgo.Signal[bool]
+
+	// Profile sharing (M4) state.
+	profilesOpen         bool
+	pendingDeleteEntry   profileEntry
+	deleteProfileOpen    *mgo.Signal[bool]
+	pendingOverwriteID   string
+	pendingOverwriteName string
+	overwriteOpen        *mgo.Signal[bool]
+	saveDialogOpen       *mgo.Signal[bool]
+	saveNameSig          *mgo.Signal[string]
+	profileSaveError     *mgo.Signal[string]
+	importPreviewOpen    *mgo.Signal[bool]
+	pendingImport        *profile.Profile
+	pendingImportDiff    profileDiff
+	applyPreviewOpen     *mgo.Signal[bool]
+	pendingApplyEntry    profileEntry
+	pendingApplyDiff     profileDiff
+	profileDialogErr     *mgo.Signal[string]
 }
 
 // NewApp returns the application with default (real) dependencies. Passing nil
@@ -91,24 +122,51 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 	if opts.OpenURL == nil {
 		opts.OpenURL = func(u string) error { return mygo.Shell.OpenExternal(u) }
 	}
+	if opts.OpenPath == nil {
+		opts.OpenPath = func(p string) error { return mygo.Shell.OpenPath(p) }
+	}
 	if opts.LaunchGame == nil {
 		opts.LaunchGame = core.LaunchGame
+	}
+	if opts.LaunchGameEnv == nil {
+		base := opts.LaunchGame
+		opts.LaunchGameEnv = func(exe string, extraEnv []string) (int, error) {
+			if len(extraEnv) == 0 {
+				return base(exe)
+			}
+			return launchProcessWithEnv(exe, extraEnv)
+		}
 	}
 	if opts.LaunchPreload == nil {
 		opts.LaunchPreload = core.LaunchPreload
 	}
+	if opts.LastLaunchMode == nil {
+		opts.LastLaunchMode = core.LastLaunchMode
+	}
+	if opts.VersionNotes == nil {
+		opts.VersionNotes = core.VersionNotes
+	}
 	a := &App{
-		win:        win,
-		opts:       opts,
-		env:        opts.Env,
-		base:       opts.BaseDir,
-		dirty:      map[string]bool{},
-		page:       mgo.NewSignal(0),
-		rev:        mgo.NewSignal(0),
-		statusRev:  mgo.NewSignal(0),
-		presetSig:  mgo.NewSignal(-1),
-		messageSig: mgo.NewSignal(""),
-		dirtySig:   mgo.NewSignal(0),
+		win:               win,
+		opts:              opts,
+		env:               opts.Env,
+		base:              opts.BaseDir,
+		dirty:             map[string]bool{},
+		page:              mgo.NewSignal(0),
+		rev:               mgo.NewSignal(0),
+		statusRev:         mgo.NewSignal(0),
+		presetSig:         mgo.NewSignal(-1),
+		messageSig:        mgo.NewSignal(""),
+		dirtySig:          mgo.NewSignal(0),
+		deleteModOpen:     mgo.NewSignal(false),
+		deleteProfileOpen: mgo.NewSignal(false),
+		overwriteOpen:     mgo.NewSignal(false),
+		saveDialogOpen:    mgo.NewSignal(false),
+		saveNameSig:       mgo.NewSignal(""),
+		profileSaveError:  mgo.NewSignal(""),
+		importPreviewOpen: mgo.NewSignal(false),
+		applyPreviewOpen:  mgo.NewSignal(false),
+		profileDialogErr:  mgo.NewSignal(""),
 	}
 	a.reload()
 	return a
@@ -164,6 +222,7 @@ var (
 	iconGraphics  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6M12 17v4"/></svg>`))
 	iconFrameGen  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>`))
 	iconControls  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`))
+	iconMods      = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9L12 3z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>`))
 	iconTools     = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg>`))
 	iconAbout     = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>`))
 	iconGitHub    = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>`))
@@ -178,6 +237,7 @@ var navItems = []struct {
 	{"画面", iconGraphics},
 	{"帧生成", iconFrameGen},
 	{"控制", iconControls},
+	{"模组", iconMods},
 	{"工具与日志", iconTools},
 	{"关于", iconAbout},
 }
@@ -228,11 +288,19 @@ func (a *App) view() {
 								a.rev.Get()
 								switch a.page.Get() {
 								case 0:
-									a.overviewPage()
+									if a.profilesOpen {
+										a.profilesPage()
+									} else {
+										a.overviewPage()
+									}
 								case 1:
 									a.graphicsPage()
 								case 2:
 									a.frameGenPage()
+								case 4:
+									a.modsPage()
+								case 5:
+									a.toolsPage()
 								default:
 									a.placeholderPage(a.page.Get())
 								}
@@ -313,7 +381,13 @@ func (a *App) sidebar() {
 						mgo.Row().
 							Label(item.label).
 							Style(base).
-							OnClick(func() { a.page.Set(idx) }).
+							OnClick(func() {
+								if idx == 0 && a.profilesOpen {
+									a.profilesOpen = false
+									a.bump()
+								}
+								a.page.Set(idx)
+							}).
 							Children(func() {
 								mgo.Icon(item.icon).Style(s.Width(17), s.Height(17), s.NoShrink(true))
 								mgo.Text(item.label).Style(
@@ -374,7 +448,85 @@ func (a *App) statusCard() {
 			mgo.Text(line2).Style(
 				s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.55), s.SingleLine(true),
 			)
+			if line, ok := a.lastLaunchLine(); ok {
+				mgo.Text(line).Style(
+					s.FontSize(11), s.TextColor(colTextFaint), s.LineHeight(1.45), s.SingleLine(true),
+				)
+			}
+			for _, note := range a.versionNoteList() {
+				mgo.Text("提示："+note).Style(
+					s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
+				)
+			}
 		})
+}
+
+// lastLaunchLine describes the actual mode of the previous launch, read from
+// Darner's log (Native or fell back to Classic plus the reason).
+func (a *App) lastLaunchLine() (string, bool) {
+	mode, reason, ok := a.opts.LastLaunchMode(a.paths)
+	if !ok {
+		return "", false
+	}
+	label, reason := launchModeDisplay(mode, reason)
+	if label == "" {
+		return "", false
+	}
+	line := "上次启动：" + label
+	if r := strings.TrimSpace(reason); r != "" {
+		line += "（" + r + "）"
+	}
+	return line, true
+}
+
+func launchModeLabel(mode string) string {
+	label, _ := launchModeDisplay(mode, "")
+	return label
+}
+
+// launchModeDisplay turns core.LastLaunchMode's mode/reason into a user
+// label: Native, Classic, or 回退 Classic when Classic came from a fallback.
+func launchModeDisplay(mode, reason string) (label, why string) {
+	m := strings.TrimSpace(mode)
+	if m == "" {
+		return "", ""
+	}
+	low := strings.ToLower(m)
+	why = strings.TrimSpace(reason)
+	switch {
+	case low == "native":
+		return "Native", why
+	case low == "classic":
+		if why != "" && !strings.Contains(why, "设置选择了 Classic") {
+			return "回退 Classic", why
+		}
+		return "Classic", why
+	case strings.Contains(m, "回退") || strings.Contains(low, "fallback"):
+		return "回退 Classic", why
+	case strings.Contains(low, "native"):
+		return "Native", why
+	case strings.Contains(low, "classic"):
+		if why != "" && !strings.Contains(why, "设置选择了 Classic") {
+			return "回退 Classic", why
+		}
+		return "Classic", why
+	default:
+		return m, why
+	}
+}
+
+func (a *App) versionNoteList() []string {
+	v := strings.TrimSpace(a.version)
+	if v == "" || v == "未知" || v == "未定位" {
+		return nil
+	}
+	var out []string
+	for _, n := range a.opts.VersionNotes(v) {
+		if strings.TrimSpace(n) != "" {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func (a *App) statusInfo() (title, line1, line2 string, dot s.Color) {
@@ -454,6 +606,7 @@ func (a *App) reload() {
 		cfg = core.LauncherConfig{}
 	}
 	a.cfg = cfg
+	a.disableAllMods = a.loadDisableAllMods()
 	a.paths = core.DiscoverPaths(a.env, a.cfg)
 	a.watchExe.Store(a.paths.DarnerExe)
 	ws, err := core.LoadWorkspace(a.paths, a.env)
@@ -491,6 +644,9 @@ func (a *App) reload() {
 	} else {
 		a.presetSig.Set(-1)
 	}
+	if a.guide {
+		a.profilesOpen = false
+	}
 	a.dirty = map[string]bool{}
 	a.dirtySig.Set(0)
 	a.bump()
@@ -527,7 +683,9 @@ func (a *App) setMessage(msg string) {
 func (a *App) saveConfig() {
 	if _, err := core.SaveConfig(a.env, a.base, a.cfg); err != nil {
 		a.setMessage("保存启动器配置失败：" + err.Error())
+		return
 	}
+	a.mergeDisableAllModsIntoConfig()
 }
 
 func (a *App) openURL(u string) {
@@ -616,6 +774,77 @@ func (a *App) pickDir(title string) func() (string, bool) {
 		}
 		return paths[0], true
 	}
+}
+
+func (a *App) pickFiles(title string, filters []mygo.FileFilter, multiple bool) func() ([]string, bool) {
+	return func() ([]string, bool) {
+		opts := mygo.OpenDialogOptions{
+			Parent:      a.win,
+			Title:       title,
+			ButtonLabel: "选择",
+			Filters:     filters,
+			Multiple:    multiple,
+		}
+		var paths []string
+		var err error
+		if a.opts.OpenFile != nil {
+			paths, err = a.opts.OpenFile(opts)
+		} else {
+			paths, err = mygo.Dialog.Open(opts)
+		}
+		if err != nil {
+			a.setMessage("打开文件对话框失败：" + err.Error())
+			return nil, false
+		}
+		if len(paths) == 0 {
+			return nil, false
+		}
+		return paths, true
+	}
+}
+
+func (a *App) pickSave(title, defaultName string, filters []mygo.FileFilter) func() (string, bool) {
+	return func() (string, bool) {
+		opts := mygo.SaveDialogOptions{
+			Parent:      a.win,
+			Title:       title,
+			DefaultPath: defaultName,
+			ButtonLabel: "保存",
+			Filters:     filters,
+		}
+		var path string
+		var err error
+		if a.opts.SaveFile != nil {
+			path, err = a.opts.SaveFile(opts)
+		} else {
+			path, err = mygo.Dialog.Save(opts)
+		}
+		if err != nil {
+			a.setMessage("打开保存对话框失败：" + err.Error())
+			return "", false
+		}
+		if strings.TrimSpace(path) == "" {
+			return "", false
+		}
+		return path, true
+	}
+}
+
+// afterDialogMulti is afterDialog for dialogs returning several paths.
+func (a *App) afterDialogMulti(get func() ([]string, bool), apply func([]string)) {
+	if a.win == nil {
+		if v, ok := get(); ok {
+			apply(v)
+		}
+		return
+	}
+	go func() {
+		v, ok := get()
+		if !ok {
+			return
+		}
+		a.win.Update(func() { apply(v) })
+	}()
 }
 
 func (a *App) chooseDarnerExe() {
@@ -720,24 +949,38 @@ func (a *App) onStartGame() {
 		return
 	}
 	exe := a.paths.DarnerExe
+	extraEnv := a.launchEnv()
+	okMsg := "已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录）。"
+	if len(extraEnv) > 0 {
+		okMsg = "已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录；已注入 DARNER_NO_MODS=1 禁用全部模组）。"
+	}
 	if a.win == nil {
-		if _, err := a.opts.LaunchGame(exe); err != nil {
+		if _, err := a.opts.LaunchGameEnv(exe, extraEnv); err != nil {
 			a.setMessage("启动 darner.exe 失败：" + err.Error())
 		} else {
-			a.setMessage("已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录）。")
+			a.setMessage(okMsg)
 		}
 		return
 	}
 	go func() {
-		_, err := a.opts.LaunchGame(exe)
+		_, err := a.opts.LaunchGameEnv(exe, extraEnv)
 		a.win.Update(func() {
 			if err != nil {
 				a.setMessage("启动 darner.exe 失败：" + err.Error())
 			} else {
-				a.setMessage("已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录）。")
+				a.setMessage(okMsg)
 			}
 		})
 	}()
+}
+
+// launchEnv returns the extra environment variables injected when launching
+// the game: the "disable all mods" master switch sets DARNER_NO_MODS=1.
+func (a *App) launchEnv() []string {
+	if a.disableAllMods {
+		return []string{"DARNER_NO_MODS=1"}
+	}
+	return nil
 }
 
 func (a *App) onPreload() {
