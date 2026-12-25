@@ -15,8 +15,11 @@ func (a *App) frameGenPage() {
 			return
 		}
 		a.settingsAbsentNotice()
-		a.settingCard("帧生成", "", core.SettingsByPageGroup(core.PageFrameGen, core.GroupFrameGen))
-		a.settingCard("光线与模型", "", core.SettingsByPageGroup(core.PageFrameGen, core.GroupRay))
+		a.settingsSearchBar(a.frameGenSearch, "搜索帧生成设置", "搜索设置项（标签 / 说明 / 键名）…")
+		a.filteredSettingCards(a.frameGenSearch, []settingsGroup{
+			{Title: "帧生成", Items: core.SettingsByPageGroup(core.PageFrameGen, core.GroupFrameGen)},
+			{Title: "光线与模型", Items: core.SettingsByPageGroup(core.PageFrameGen, core.GroupRay)},
+		})
 		a.pageFooter(nil)
 	})
 }

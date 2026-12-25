@@ -1,0 +1,104 @@
+package ui
+
+import (
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	mgo "github.com/egoist/mygo/ui"
+)
+
+// launcherVersion is shown on the About page and kept in sync with mygo.json.
+const launcherVersion = "0.1.0-m5"
+
+func (a *App) aboutPage() {
+	a.frameContentPadding(func() {
+		a.pageHeader("关于", "版本信息、项目说明、仓库链接、许可证与非官方声明。")
+		a.aboutHeroCard()
+		a.aboutReposCard()
+		a.aboutDisclaimerCard()
+		mgo.Row().Style(s.Padding(10, 2, 0, 2)).Children(func() {
+			mgo.Text(a.messageSig).Style(
+				s.FontSize(12), s.TextColor(colTextMuted), s.Grow(1), s.SingleLine(true),
+			)
+		})
+	})
+}
+
+func (a *App) aboutHeroCard() {
+	darnerVersion := a.displayVersion()
+	if darnerVersion == "" {
+		darnerVersion = "未定位"
+	}
+	card("", "", func() {
+		mgo.Row().
+			Style(s.Width(s.Fill), s.Padding(16, 22), s.Gap(18), s.Align(s.Center), s.Direction(s.Horizontal)).
+			Children(func() {
+				if bm := appIconBitmap(); bm != nil {
+					mgo.Image(bm).Label("关于页应用图标").Style(
+						s.Width(64), s.Height(64), s.NoShrink(true),
+					)
+				}
+				mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
+					mgo.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						mgo.Text("darner-dina").Style(
+							s.FontSize(19), s.FontWeight(s.Semibold), s.TextColor(colText),
+						)
+						tagBadge("非官方", colAmber)
+					})
+					mgo.Text("第三方游戏外启动器").Style(
+						s.FontSize(13), s.TextColor(colTextMuted),
+					)
+					mgo.Text("Darner 的局外中文启动器：只负责发现路径、把 ini 配置可视化、启动游戏与提供日志/工具入口；不改动 Darner 后端，不打包 darner.exe，不包含任何游戏文件。基于 MyGo v1.0.0-beta.16 纯 Go 原生界面（无 WebView、无 cgo）。").
+						Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.55), s.Padding(2, 0, 0, 0))
+				})
+			})
+		cardRows(func() {
+			row("应用版本", "darner-dina "+launcherVersion, "", false, func() {
+				statusPill(launcherVersion, colTextMuted)
+			})
+			row("Darner 版本", "从所选 darner.exe 探测；未定位时显示未定位", "", false, func() {
+				statusPill(darnerVersion, colTextMuted)
+			})
+			row("许可证", "GNU General Public License v3.0 or later（GPL-3.0-or-later）", "", true, func() {
+				statusPill("GPL-3.0-or-later", colTextMuted)
+			})
+		})
+	})
+}
+
+func (a *App) aboutReposCard() {
+	card("仓库与链接", "上游项目与启动器源码", func() {
+		cardRows(func() {
+			row("Darner 上游仓库", darnerRepoURL, "", false, func() {
+				btn := smallButtonNamed("打开 Darner 上游仓库", "打开", func() { a.openURL(darnerRepoURL) })
+				_ = btn
+			})
+			row("启动器 GitHub 仓库", launcherRepoURL, "", true, func() {
+				btn := smallButtonNamed("打开启动器 GitHub 仓库", "打开", func() { a.openURL(launcherRepoURL) })
+				_ = btn
+			})
+		})
+	})
+}
+
+func (a *App) aboutDisclaimerCard() {
+	card("非官方声明与上游致谢", "第三方非官方项目", func() {
+		mgo.Column().Style(s.Padding(8, 20, 12), s.Gap(5)).Children(func() {
+			lines := []string{
+				"非官方声明：本项目为非官方第三方工具，与 Darner 作者、游戏开发商及发行商无关，未获其认可或授权；Darner 名称归其作者所有。",
+				"分发范围：本程序不包含任何游戏文件、Darner 可执行文件或图形运行时组件；使用者需自行准备合法的游戏与 Darner 安装。",
+				"上游致谢：Darner（TrustNo1/Darner，" + strings.TrimSpace(darnerRepoURL) + "）采用 GPL-3.0-or-later；启动器的路径规则、配置 schema 与中文文案参考了其源码与 locales/zh-CN.json，感谢 Darner 作者与所有贡献者。",
+				"许可证：GPL-3.0-or-later，完整全文见仓库根目录 LICENSE；本程序按「现状」提供，不附带任何明示或暗示的担保。",
+				"第三方组件：界面使用 MyGo 原生 UI 框架；内置 Inter 字体遵循 SIL Open Font License 1.1。",
+			}
+			for _, line := range lines {
+				text := line
+				mgo.Text(text).Style(
+					s.FontSize(12.5),
+					s.TextColor(colTextDim),
+					s.LineHeight(1.5),
+				)
+			}
+		})
+	})
+}

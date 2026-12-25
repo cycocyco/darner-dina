@@ -215,6 +215,10 @@ func newUIFixture(t *testing.T, opts fixtureOpts) *uiFixture {
 			f.opened = append(f.opened, p)
 			return nil
 		},
+		OpenFolder: func(p string) error {
+			f.opened = append(f.opened, p)
+			return nil
+		},
 		OpenFile: func(o mygo.OpenDialogOptions) ([]string, error) {
 			f.openCalls = append(f.openCalls, o)
 			if len(f.batches) > 0 {
@@ -372,16 +376,16 @@ func TestOverviewInteractionsAndRepos(t *testing.T) {
 		t.Errorf("framegen page not shown: %v", f.tt.Texts())
 	}
 	f.click("控制")
-	if !f.tt.HasText("即将推出") {
-		t.Errorf("controls placeholder missing: %v", f.tt.Texts())
+	if !f.tt.HasText("控制方案") || !f.tt.HasText("键位绑定") {
+		t.Errorf("controls page missing: %v", f.tt.Texts())
 	}
 	f.click("工具与日志")
-	if !f.tt.HasText("即将推出") {
-		t.Errorf("tools placeholder missing")
+	if !f.tt.HasText("Darner 工具") || !f.tt.HasText("快捷键速查") || !f.tt.HasText("存档迁移") {
+		t.Errorf("tools page missing: %v", f.tt.Texts())
 	}
 	f.click("关于")
-	if !f.tt.HasText("即将推出") || !f.tt.HasText("关于") {
-		t.Errorf("about placeholder missing")
+	if !f.tt.HasText("GPL-3.0-or-later") || !f.tt.HasText("非官方声明与上游致谢") || !f.tt.HasText("关于") {
+		t.Errorf("about page missing: %v", f.tt.Texts())
 	}
 	f.click("概览")
 	if !f.tt.HasText("开始游戏") {
@@ -648,6 +652,53 @@ func TestScreenshots(t *testing.T) {
 		t.Fatalf("runtime 2x size = %v", got)
 	}
 	savePNG(t, filepath.Join("..", "..", "build", "screenshot-runtime.png"), img5)
+
+	toolsShot := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	toolsShot.click("工具与日志")
+	toolsShot.app.toolRunning = core.ToolPreload
+	toolsShot.app.toolCancel = func() {}
+	toolsShot.app.toolLog = []string{
+		"> 预编译着色器",
+		"preload: scanning earlier run's pipeline list",
+		"[1/6] translating pixel shader 0x9f3c2a11 ... ok",
+		"[2/6] translating vertex shader 0x2c4e88a0 ... ok",
+		"[3/6] translating compute shader 0x71b0d9e2 ... ok",
+		"[4/6] building pipeline PSO 0x4d21 ... ok",
+		"[5/6] building pipeline PSO 0x4d22 ... ok",
+		"[6/6] writing pipelines (18.4 MB)",
+		"preload: 6 shaders translated, 6 pipelines built",
+		"preload: done in 0m 12s",
+	}
+	toolsShot.app.toolLogRev.Set(toolsShot.app.toolLogRev.Peek() + 1)
+	toolsShot.app.setMessage("正在执行：预编译着色器…")
+	toolsShot.app.bump()
+	toolsShot.tt.SetScale(2)
+	toolsShot.tt.Frame()
+	img6 := toolsShot.tt.Image()
+	if got := img6.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("tools 2x size = %v", got)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-tools.png"), img6)
+
+	controlsShot := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	controlsShot.click("控制")
+	controlsShot.tt.SetScale(2)
+	controlsShot.tt.Frame()
+	img7 := controlsShot.tt.Image()
+	if got := img7.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("controls 2x size = %v", got)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-controls.png"), img7)
+
+	aboutShot := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	aboutShot.click("关于")
+	aboutShot.tt.SetScale(2)
+	aboutShot.tt.Frame()
+	img8 := aboutShot.tt.Image()
+	if got := img8.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("about 2x size = %v", got)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-about.png"), img8)
 }
 
 func savePNG(t *testing.T, path string, img image.Image) {

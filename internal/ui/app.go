@@ -6,6 +6,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -19,6 +20,7 @@ import (
 	"github.com/cycocyco/darner-dina/assets"
 	"github.com/cycocyco/darner-dina/internal/core"
 	"github.com/cycocyco/darner-dina/internal/profile"
+	"github.com/cycocyco/darner-dina/internal/saves"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	mgo "github.com/egoist/mygo/ui"
@@ -57,12 +59,20 @@ type Options struct {
 	VersionProbe  func(exe string) string
 	OpenURL       func(url string) error
 	OpenPath      func(path string) error
+	OpenFolder    func(path string) error
 	OpenFile      func(opts mygo.OpenDialogOptions) ([]string, error)
 	OpenDir       func(opts mygo.OpenDialogOptions) ([]string, error)
 	SaveFile      func(opts mygo.SaveDialogOptions) (string, error)
 	LaunchGame    func(exe string) (int, error)
 	LaunchGameEnv func(exe string, extraEnv []string) (int, error)
 	LaunchPreload func(exe, game string) (int, error)
+	// RunTool is a hook over core.RunDarnerToolContext. Tests inject it; the
+	// real app runs darner.exe preload / clear-shaders / zip-logs.
+	RunTool func(ctx context.Context, paths core.Paths, tool string, onLine func(string)) error
+	// MigrateSaves is a hook over saves.Migrate. Tests inject it; the real app
+	// copies the source saves folder into the destination with a timestamped
+	// backup of any existing destination.
+	MigrateSaves func(srcDir, dstDir string) (saves.Result, error)
 	// LastLaunchMode and VersionNotes are hooks over core.LastLaunchMode and
 	// core.VersionNotes. Tests inject them; the real app uses core.
 	LastLaunchMode func(paths core.Paths) (mode, reason string, ok bool)
@@ -130,6 +140,28 @@ type App struct {
 	pendingApplyEntry    profileEntry
 	pendingApplyDiff     profileDiff
 	profileDialogErr     *mgo.Signal[string]
+
+	// Configured page search queries (graphics / frame generation).
+	graphicsSearch *mgo.Signal[string]
+	frameGenSearch *mgo.Signal[string]
+
+	// Tools & logs page state.
+	toolRunning      string
+	toolCancel       context.CancelFunc
+	toolLog          []string
+	toolLogRev       *mgo.Signal[int]
+	clearConfirmOpen *mgo.Signal[bool]
+	latestLogShown   bool
+	latestLogPath    string
+	latestLogText    string
+	latestLogErr     string
+
+	// Save migration state (tools & logs page).
+	saveSrcDir    string
+	saveDstDir    string
+	saveResult    string
+	saveResultErr bool
+	saving        bool
 }
 
 // NewApp returns the application with default (real) dependencies. Passing nil
@@ -153,6 +185,9 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 	if opts.OpenPath == nil {
 		opts.OpenPath = func(p string) error { return mygo.Shell.OpenPath(p) }
 	}
+	if opts.OpenFolder == nil {
+		opts.OpenFolder = core.OpenFolder
+	}
 	if opts.LaunchGame == nil {
 		opts.LaunchGame = core.LaunchGame
 	}
@@ -167,6 +202,12 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 	}
 	if opts.LaunchPreload == nil {
 		opts.LaunchPreload = core.LaunchPreload
+	}
+	if opts.RunTool == nil {
+		opts.RunTool = core.RunDarnerToolContext
+	}
+	if opts.MigrateSaves == nil {
+		opts.MigrateSaves = saves.Migrate
 	}
 	if opts.LastLaunchMode == nil {
 		opts.LastLaunchMode = core.LastLaunchMode
@@ -203,6 +244,10 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		importPreviewOpen: mgo.NewSignal(false),
 		applyPreviewOpen:  mgo.NewSignal(false),
 		profileDialogErr:  mgo.NewSignal(""),
+		graphicsSearch:    mgo.NewSignal(""),
+		frameGenSearch:    mgo.NewSignal(""),
+		toolLogRev:        mgo.NewSignal(0),
+		clearConfirmOpen:  mgo.NewSignal(false),
 	}
 	a.reload()
 	return a
@@ -338,12 +383,16 @@ func (a *App) view() {
 											a.graphicsPage()
 										case pageFrameGen:
 											a.frameGenPage()
+										case pageControls:
+											a.controlsPage()
 										case pageMods:
 											a.modsPage()
 										case pageRuntime:
 											a.runtimePage()
 										case pageTools:
 											a.toolsPage()
+										case pageAbout:
+											a.aboutPage()
 										default:
 											a.placeholderPage(a.page.Get())
 										}

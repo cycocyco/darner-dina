@@ -27,80 +27,64 @@ var shortcutNotes = []string{
 	"汉化为 Darner 自带，设置里可切换。",
 }
 
-// toolsPage is the 工具与日志 page with the shortcut quick reference; the
-// subprocess tools (precompile log, cache clearing, zip-logs, get-dlss/fsr)
-// remain M5 work.
-func (a *App) toolsPage() {
-	a.frameContentPadding(func() {
-		a.pageHeader("工具与日志", "快捷键速查与常用说明；预编译日志、清缓存等工具将在后续里程碑接入。")
-		card("快捷键速查", "Darner 游戏内常用快捷键与说明", func() {
-			mgo.Column().Style(s.Padding(6, 20, 14), s.Gap(0)).Children(func() {
-				mgo.Text("游戏内").
-					Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colTextDim), s.Padding(6, 0, 8, 0))
-				for i, item := range shortcutItems {
-					it := item
-					line := mgo.Row().
-						Style(
-							s.Width(s.Fill),
-							s.Padding(7, 0),
-							s.Gap(14),
-							s.Align(s.Center),
-							s.Direction(s.Horizontal),
-						)
-					if i != len(shortcutItems)-1 {
-						line = line.Style(s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Hex("#282828")))
-					}
-					line.Children(func() {
-						mgo.Box().
-							Style(
-								s.Width(126),
-								s.NoShrink(true),
-								s.Padding(4, 9),
-								s.Background(colSurface),
-								s.BorderWidth(1),
-								s.BorderColor(colBorderStrong),
-								s.Radius(7),
-								s.Align(s.Center),
-							).
-							Children(func() {
-								mgo.Text(it.Keys).Style(
-									s.FontSize(12),
-									s.FontWeight(s.Semibold),
-									s.TextColor(colText),
-									s.NoWrap(true),
-								)
-							})
-						mgo.Text(it.Desc).Style(
-							s.FontSize(12.5),
-							s.TextColor(colTextDim),
-							s.LineHeight(1.5),
-							s.Grow(1),
-						)
-					})
-				}
-				mgo.Text("说明").
-					Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colTextDim), s.Padding(14, 0, 4, 0))
-				for _, note := range shortcutNotes {
-					mgo.Text("· "+note).Style(
-						s.FontSize(12),
-						s.TextColor(colTextFaint),
-						s.LineHeight(1.55),
-						s.Padding(3, 0),
+// shortcutsCard renders the quick-reference card shared by the tools page and
+// linked from the controls page.
+func (a *App) shortcutsCard() {
+	card("快捷键速查", "Darner 游戏内常用快捷键与说明", func() {
+		mgo.Column().Style(s.Padding(6, 20, 14), s.Gap(0)).Children(func() {
+			mgo.Text("游戏内").
+				Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colTextDim), s.Padding(6, 0, 8, 0))
+			for i, item := range shortcutItems {
+				it := item
+				line := mgo.Row().
+					Style(
+						s.Width(s.Fill),
+						s.Padding(7, 0),
+						s.Gap(14),
+						s.Align(s.Center),
+						s.Direction(s.Horizontal),
 					)
+				if i != len(shortcutItems)-1 {
+					line = line.Style(s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Hex("#282828")))
 				}
-			})
-		})
-		card("更多工具", "M5", func() {
-			mgo.Column().Style(s.Padding(12, 20, 16)).Children(func() {
-				mgo.Text("预编译日志与取消、清缓存、打包日志、获取 DLSS/FSR、"+
-					"darner config 诊断（需先提示副作用）等工具即将推出。").
-					Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.55))
-			})
-		})
-		mgo.Row().Style(s.Padding(10, 2, 0, 2)).Children(func() {
-			mgo.Text(a.messageSig).Style(
-				s.FontSize(12), s.TextColor(colTextMuted), s.Grow(1), s.SingleLine(true),
-			)
+				line.Children(func() {
+					mgo.Box().
+						Style(
+							s.Width(126),
+							s.NoShrink(true),
+							s.Padding(4, 9),
+							s.Background(colSurface),
+							s.BorderWidth(1),
+							s.BorderColor(colBorderStrong),
+							s.Radius(7),
+							s.Align(s.Center),
+						).
+						Children(func() {
+							mgo.Text(it.Keys).Style(
+								s.FontSize(12),
+								s.FontWeight(s.Semibold),
+								s.TextColor(colText),
+								s.NoWrap(true),
+							)
+						})
+					mgo.Text(it.Desc).Style(
+						s.FontSize(12.5),
+						s.TextColor(colTextDim),
+						s.LineHeight(1.5),
+						s.Grow(1),
+					)
+				})
+			}
+			mgo.Text("说明").
+				Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colTextDim), s.Padding(14, 0, 4, 0))
+			for _, note := range shortcutNotes {
+				mgo.Text("· "+note).Style(
+					s.FontSize(12),
+					s.TextColor(colTextFaint),
+					s.LineHeight(1.55),
+					s.Padding(3, 0),
+				)
+			}
 		})
 	})
 }

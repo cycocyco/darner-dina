@@ -12,10 +12,13 @@ func (a *App) graphicsPage() {
 			return
 		}
 		a.settingsAbsentNotice()
-		a.settingCard("显示", "", core.SettingsByPageGroup(core.PageGraphics, core.GroupDisplay))
-		a.settingCard("超分辨率", "", core.SettingsByPageGroup(core.PageGraphics, core.GroupUpscale))
-		a.settingCard("DLSS 5 神经渲染", "需要 nvngx_dlssnr.dll（276,162,560 字节）",
-			core.SettingsByPageGroup(core.PageGraphics, core.GroupDLSS5))
+		a.settingsSearchBar(a.graphicsSearch, "搜索画面设置", "搜索设置项（标签 / 说明 / 键名）…")
+		a.filteredSettingCards(a.graphicsSearch, []settingsGroup{
+			{Title: "显示", Items: core.SettingsByPageGroup(core.PageGraphics, core.GroupDisplay)},
+			{Title: "超分辨率", Items: core.SettingsByPageGroup(core.PageGraphics, core.GroupUpscale)},
+			{Title: "DLSS 5 神经渲染", Hint: "需要 nvngx_dlssnr.dll（276,162,560 字节）",
+				Items: core.SettingsByPageGroup(core.PageGraphics, core.GroupDLSS5)},
+		})
 		a.pageFooter(func() {
 			reset := smallButton("还原本页默认", a.onResetGraphics)
 			if a.running {
