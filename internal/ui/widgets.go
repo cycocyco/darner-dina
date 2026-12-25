@@ -186,10 +186,11 @@ func tagBadge(label string, color s.Color) mgo.Element {
 // primaryButton is the large white "开始游戏" button.
 func primaryButton(label string, onClick func()) mgo.Element {
 	return mgo.Button("").
-		Label(label).
 		Style(
 			s.Width(s.Fill),
 			s.Height(48),
+			s.Justify(s.Center),
+			s.Align(s.Center),
 			s.Background(colText),
 			s.Radius(10),
 			s.FontSize(15),
@@ -198,6 +199,9 @@ func primaryButton(label string, onClick func()) mgo.Element {
 			s.Hover(s.Background(s.Hex("#ffffff"))),
 			s.Pressed(s.Background(colTextDim)),
 		).
+		Children(func() {
+			mgo.Text(label).Style(s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(colInk))
+		}).
 		OnClick(onClick)
 }
 

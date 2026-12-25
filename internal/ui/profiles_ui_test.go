@@ -70,16 +70,22 @@ func TestProfilesPageEntryAndBuiltins(t *testing.T) {
 	}
 	f.click("打开方案库")
 	for _, text := range []string{
-		"返回概览", "F1 兼容与导出丢失范围", "保存当前为方案…", "导入方案…",
-		"方案库", "群友预设 · S + RR/BR 全开", "群友预设 · xss 2K 平衡",
-		"群友预设 · 2K 超高 BeerRR", "来源：内置",
+		"返回概览", "F1 兼容与导出范围", "保存当前为方案…", "导入方案…",
+		"方案库", "预设 · Series S + 光线重建", "预设 · Series S 2K 平衡",
+		"预设 · Series X 2K 质量", "显存：8 GB",
+		"备注：Series S，2560×1440，DLSS 平衡档，光线重建；8 GB 显存占用约 6.1 GB",
 		"DLSS 5 的 9 项设置不会随 F1 导入",
 	} {
 		if !f.tt.HasText(text) {
 			t.Errorf("profiles page missing %q; texts=%v", text, f.tt.Texts())
 		}
 	}
-	if _, ok := f.tt.Find("删除方案 群友预设 · S + RR/BR 全开"); ok {
+	for _, forbidden := range []string{"群友", "作者：", "来源：", "创建时间：", "显卡/显存："} {
+		if f.tt.HasText(forbidden) {
+			t.Errorf("profiles page should not show %q: %v", forbidden, f.tt.Texts())
+		}
+	}
+	if _, ok := f.tt.Find("删除方案 预设 · Series S + 光线重建"); ok {
 		t.Error("builtin profile should not have a delete button")
 	}
 	f.click("返回概览")
@@ -148,8 +154,13 @@ func TestProfileSaveOverwriteAndExport(t *testing.T) {
 	if _, ok := p.Sections["settings"]["pipeline_cache_dir"]; ok {
 		t.Error("machine-specific pipeline_cache_dir was saved in profile")
 	}
-	if !f.tt.HasText("夜航配置") || !f.tt.HasText("来源：本地") {
+	if !f.tt.HasText("夜航配置") {
 		t.Errorf("saved profile not listed: %v", f.tt.Texts())
+	}
+	for _, forbidden := range []string{"来源：", "作者：", "创建时间："} {
+		if f.tt.HasText(forbidden) {
+			t.Errorf("saved profile row should not show %q: %v", forbidden, f.tt.Texts())
+		}
 	}
 
 	// Change the config, then save the same name -> overwrite prompt.
@@ -233,8 +244,11 @@ func TestProfileImportPreviewSaveAndApply(t *testing.T) {
 	if !strings.Contains(string(raw), "upscaler = dlss") {
 		t.Errorf("save-only import changed settings:\n%s", raw)
 	}
-	if !f.tt.HasText("来源：导入") || !f.tt.HasText("未应用") {
+	if !f.tt.HasText("f1-export") || !f.tt.HasText("未应用") {
 		t.Errorf("import list/message missing: %v", f.tt.Texts())
+	}
+	if f.tt.HasText("来源：") || f.tt.HasText("作者：") {
+		t.Errorf("imported profile row shows redundant metadata: %v", f.tt.Texts())
 	}
 
 	// Import again and apply immediately.

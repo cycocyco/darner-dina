@@ -10,11 +10,11 @@ import (
 func (a *App) placeholderPage(page int) {
 	var title, lede, desc string
 	switch page {
-	case 3:
+	case pageControls:
 		title = "控制"
 		lede = "控制模式、提示图标、灵敏度与键位入口。"
 		desc = "控制页即将推出：v1 仅处理常用项，完整键位绑定留待后续版本。"
-	case 6:
+	case pageAbout:
 		title = "关于"
 		lede = "版本、仓库链接、许可证与免责声明。"
 		desc = "关于页即将推出：darner-dina 为第三方非官方启动器，许可证 GPL-3.0-or-later。"

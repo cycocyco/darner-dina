@@ -15,38 +15,13 @@ import (
 	mgo "github.com/egoist/mygo/ui"
 )
 
-func profileTimeText(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "未记录"
-	}
-	if t, err := time.Parse(time.RFC3339, raw); err == nil {
-		return t.Local().Format("2006-01-02 15:04")
-	}
-	return raw
-}
-
+// profileMetaSummary shows only the optional VRAM hint; author, source and
+// timestamps remain in the file metadata and are not displayed.
 func profileMetaSummary(meta profile.Metadata) string {
-	var parts []string
-	if a := strings.TrimSpace(meta.Author); a != "" {
-		parts = append(parts, "作者："+a)
-	}
-	if g := strings.TrimSpace(meta.GPU); g != "" {
-		parts = append(parts, "显卡："+g)
-	}
 	if meta.VRAMGB > 0 {
-		parts = append(parts, fmt.Sprintf("显存：%d GB", meta.VRAMGB))
+		return fmt.Sprintf("显存：%d GB", meta.VRAMGB)
 	}
-	if v := strings.TrimSpace(meta.DarnerVersion); v != "" {
-		parts = append(parts, "Darner "+v)
-	}
-	if c := strings.TrimSpace(meta.CreatedAt); c != "" {
-		parts = append(parts, "创建："+profileTimeText(c))
-	}
-	if len(parts) == 0 {
-		return "（无元数据）"
-	}
-	return strings.Join(parts, " · ")
+	return ""
 }
 
 func profileEntryMetaLine(e profileEntry) string {
@@ -54,28 +29,10 @@ func profileEntryMetaLine(e profileEntry) string {
 	if e.Profile != nil {
 		meta = e.Profile.Meta
 	}
-	author := strings.TrimSpace(meta.Author)
-	if author == "" {
-		author = "未记录"
+	if meta.VRAMGB > 0 {
+		return fmt.Sprintf("显存：%d GB", meta.VRAMGB)
 	}
-	gpu := strings.TrimSpace(meta.GPU)
-	var gpuText string
-	switch {
-	case gpu != "" && meta.VRAMGB > 0:
-		gpuText = "显卡/显存：" + gpu + fmt.Sprintf(" · %d GB", meta.VRAMGB)
-	case gpu != "":
-		gpuText = "显卡/显存：" + gpu
-	case meta.VRAMGB > 0:
-		gpuText = fmt.Sprintf("显卡/显存：%d GB", meta.VRAMGB)
-	default:
-		gpuText = "显卡/显存：未记录"
-	}
-	return strings.Join([]string{
-		"作者：" + author,
-		gpuText,
-		"创建时间：" + profileTimeText(meta.CreatedAt),
-		"来源：" + e.Source,
-	}, " · ")
+	return ""
 }
 
 func profileValueLabel(key, raw string) string {
@@ -146,11 +103,11 @@ func (a *App) profilesPage() {
 }
 
 func (a *App) profileLossScopeCard() {
-	card("F1 兼容与导出丢失范围", "方案文件 = Darner 官方导出格式 + 启动器扩展段", func() {
+	card("F1 兼容与导出范围", "方案文件 = Darner 官方导出格式 + 启动器扩展段", func() {
 		mgo.Column().Style(s.Padding(10, 20, 14), s.Gap(4)).Children(func() {
-			mgo.Text("文件由 [darner-settings] 头与 [settings] / [menu] / [controls] / [controller] 四段组成，可直接被游戏内 F1 菜单导入。").
+			mgo.Text("文件由 [darner-settings] 头与 [settings] / [menu] / [controls] / [controller] 四段组成，可直接由游戏内 F1 菜单导入。").
 				Style(s.FontSize(12.5), s.TextColor(colTextDim), s.LineHeight(1.5))
-			mgo.Text("导出时请留意丢失范围：F1 导入忽略未知段，[darner-dina] 元数据与 [darner-dina-dlss5] 段不会生效——DLSS 5 的 9 项设置不会随 F1 导入；F1 再导出也会丢失元数据。").
+			mgo.Text("导出边界：F1 导入会忽略未知段，[darner-dina] 元数据与 [darner-dina-dlss5] 段不生效——DLSS 5 的 9 项设置不会随 F1 导入；F1 再导出同样不保留元数据。").
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.LineHeight(1.5))
 		})
 	})
@@ -226,23 +183,18 @@ func (a *App) profileRow(e profileEntry, last bool) {
 	}
 	mgo.Row().Style(rowStyle).Children(func() {
 		mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-			mgo.Row().Style(s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
-				mgo.Text(name).Style(
-					s.FontSize(13.5),
-					s.FontWeight(s.Medium),
-					s.TextColor(colText),
-				)
-				if e.Builtin {
-					tagBadge("内置", colTextDim)
-				} else {
-					tagBadge(e.Source, colTextDim)
-				}
-			})
-			mgo.Text(profileEntryMetaLine(e)).Style(
-				s.FontSize(11.5),
-				s.TextColor(colTextFaint),
-				s.SingleLine(true),
+			mgo.Text(name).Style(
+				s.FontSize(13.5),
+				s.FontWeight(s.Medium),
+				s.TextColor(colText),
 			)
+			if line := profileEntryMetaLine(e); line != "" {
+				mgo.Text(line).Style(
+					s.FontSize(11.5),
+					s.TextColor(colTextFaint),
+					s.SingleLine(true),
+				)
+			}
 			if note := strings.TrimSpace(meta.Note); note != "" {
 				mgo.Text("备注："+note).Style(
 					s.FontSize(11),
@@ -381,8 +333,10 @@ func (a *App) applyPreviewDialog() {
 				s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(colText),
 			)
 			if entry.Profile != nil {
-				mgo.Text(profileMetaSummary(entry.Profile.Meta)).
-					Style(s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.45))
+				if summary := profileMetaSummary(entry.Profile.Meta); summary != "" {
+					mgo.Text(summary).
+						Style(s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.45))
+				}
 			}
 			mgo.Text(diff.Summary()).Style(s.FontSize(12.5), s.TextColor(colTextDim))
 			if !diff.DLSS5Included {
@@ -433,9 +387,11 @@ func (a *App) importPreviewDialog() {
 			mgo.Text("导入方案「"+name+"」").Style(
 				s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(colText),
 			)
-			mgo.Text(profileMetaSummary(p.Meta)).Style(
-				s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.45),
-			)
+			if summary := profileMetaSummary(p.Meta); summary != "" {
+				mgo.Text(summary).Style(
+					s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.45),
+				)
+			}
 			if note := strings.TrimSpace(p.Meta.Note); note != "" {
 				mgo.Text("备注："+note).Style(
 					s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.45),

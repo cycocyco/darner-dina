@@ -33,7 +33,7 @@ var shortcutNotes = []string{
 func (a *App) toolsPage() {
 	a.frameContentPadding(func() {
 		a.pageHeader("工具与日志", "快捷键速查与常用说明；预编译日志、清缓存等工具将在后续里程碑接入。")
-		card("快捷键速查", "内容来自 lee 群聊整理（2026-12-25）", func() {
+		card("快捷键速查", "Darner 游戏内常用快捷键与说明", func() {
 			mgo.Column().Style(s.Padding(6, 20, 14), s.Gap(0)).Children(func() {
 				mgo.Text("游戏内").
 					Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colTextDim), s.Padding(6, 0, 8, 0))

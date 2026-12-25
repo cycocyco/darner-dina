@@ -35,6 +35,19 @@ const (
 	launcherRepoURL = "https://github.com/cycocyco/darner-dina"
 )
 
+// Page indexes match navItems: 概览, 画面, 帧生成, 控制, 模组, 运行时,
+// 工具与日志, 关于.
+const (
+	pageOverview = iota
+	pageGraphics
+	pageFrameGen
+	pageControls
+	pageMods
+	pageRuntime
+	pageTools
+	pageAbout
+)
+
 // Options injects test dependencies and overrides. The zero value is the real
 // application: system environment, %LOCALAPPDATA%\darner-dina\config.json,
 // native dialogs, system browser and real process launching.
@@ -54,6 +67,10 @@ type Options struct {
 	// core.VersionNotes. Tests inject them; the real app uses core.
 	LastLaunchMode func(paths core.Paths) (mode, reason string, ok bool)
 	VersionNotes   func(version string) []string
+	// ListRuntimes and DownloadRuntime are hooks over core.ListRuntimes and
+	// core.DownloadRuntime. Tests inject them; the real app uses core.
+	ListRuntimes    func(paths core.Paths) []core.RuntimeItem
+	DownloadRuntime func(paths core.Paths, id string, progress func(done, total int64)) error
 }
 
 // App holds the window state. Signals drive the reactive parts; filesystem
@@ -80,10 +97,21 @@ type App struct {
 	messageSig *mgo.Signal[string]
 	dirtySig   *mgo.Signal[int]
 
+	// Self-drawn title bar state.
+	maximizedSig *mgo.Signal[bool]
+
 	// Mods page state.
 	disableAllMods   bool
 	pendingDeleteMod core.ModInfo
 	deleteModOpen    *mgo.Signal[bool]
+
+	// Runtime page state.
+	runtimes       []core.RuntimeItem
+	runtimesLoaded bool
+	downloadingID  string
+	runtimePct     *mgo.Signal[int] // download progress in permille (0..1000)
+	runtimeErrID   string
+	runtimeErr     string
 
 	// Profile sharing (M4) state.
 	profilesOpen         bool
@@ -146,6 +174,12 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 	if opts.VersionNotes == nil {
 		opts.VersionNotes = core.VersionNotes
 	}
+	if opts.ListRuntimes == nil {
+		opts.ListRuntimes = core.ListRuntimes
+	}
+	if opts.DownloadRuntime == nil {
+		opts.DownloadRuntime = core.DownloadRuntime
+	}
 	a := &App{
 		win:               win,
 		opts:              opts,
@@ -158,6 +192,8 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		presetSig:         mgo.NewSignal(-1),
 		messageSig:        mgo.NewSignal(""),
 		dirtySig:          mgo.NewSignal(0),
+		maximizedSig:      mgo.NewSignal(false),
+		runtimePct:        mgo.NewSignal(0),
 		deleteModOpen:     mgo.NewSignal(false),
 		deleteProfileOpen: mgo.NewSignal(false),
 		overwriteOpen:     mgo.NewSignal(false),
@@ -173,7 +209,15 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 }
 
 // SetWindow attaches the window after NewWindow returns.
-func (a *App) SetWindow(win *mygo.Window) { a.win = win }
+func (a *App) SetWindow(win *mygo.Window) {
+	a.win = win
+	if win == nil {
+		return
+	}
+	win.OnMaximize(func() { a.setMaximized(true) })
+	win.OnUnmaximize(func() { a.setMaximized(false) })
+	a.setMaximized(win.IsMaximized())
+}
 
 // RegisterFonts registers the bundled Inter faces. Failure is non-fatal: text
 // falls back to the system UI font.
@@ -193,8 +237,8 @@ func WindowOptions(app *App) mygo.WindowOptions {
 		Height:          windowHeight,
 		MinWidth:        900,
 		MinHeight:       600,
-		TitleBarStyle:   mygo.TitleBarHidden,
-		TitleBarHeight:  titleBarH,
+		Frameless:       true,
+		Transparent:     true,
 		CornerRadius:    14,
 		BackgroundColor: "#171717",
 		Content:         mgo.View(app.view),
@@ -223,6 +267,7 @@ var (
 	iconFrameGen  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>`))
 	iconControls  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`))
 	iconMods      = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9L12 3z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>`))
+	iconRuntime   = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/><circle cx="12" cy="12" r="2.5"/></svg>`))
 	iconTools     = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg>`))
 	iconAbout     = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>`))
 	iconGitHub    = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>`))
@@ -238,6 +283,7 @@ var navItems = []struct {
 	{"帧生成", iconFrameGen},
 	{"控制", iconControls},
 	{"模组", iconMods},
+	{"运行时", iconRuntime},
 	{"工具与日志", iconTools},
 	{"关于", iconAbout},
 }
@@ -246,65 +292,63 @@ var navItems = []struct {
 func (a *App) view() {
 	c := mgo.Current()
 	c.SetTheme(newTheme())
-	bar := c.TitleBar()
 
-	mgo.Row().
+	mgo.Column().
 		Style(
 			s.Width(s.Fill),
 			s.Height(s.Fill),
-			s.Direction(s.Horizontal),
-			s.Align(s.Stretch),
 			s.Background(colBackground),
 		).
 		Children(func() {
-			a.sidebar()
-			mgo.Column().
+			a.titleBar()
+			mgo.Row().
 				Style(
 					s.Grow(1),
-					s.Height(s.Fill),
-					s.MinWidth(0),
+					s.Width(s.Fill),
+					s.MinHeight(0),
+					s.Direction(s.Horizontal),
+					s.Align(s.Stretch),
 					s.Background(colBackground),
 				).
 				Children(func() {
-					mgo.Row().
-						DragWindow().
+					a.sidebar()
+					mgo.Column().
 						Style(
-							s.Width(s.Fill),
-							s.Shrink(0),
-							s.Align(s.Center),
-							s.Dynamic(func() s.Attr {
-								b := bar.Get()
-								return s.Of(
-									s.Height(max(b.Height, titleBarH)),
-									s.Padding(0, b.Right+20, 0, b.Left),
-								)
-							}),
-						)
-					mgo.ScrollView().
-						Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 32, 0, 32)).
+							s.Grow(1),
+							s.Height(s.Fill),
+							s.MinWidth(0),
+							s.MinHeight(0),
+							s.Background(colBackground),
+						).
 						Children(func() {
-							mgo.Dynamic(func() {
-								a.page.Get()
-								a.rev.Get()
-								switch a.page.Get() {
-								case 0:
-									if a.profilesOpen {
-										a.profilesPage()
-									} else {
-										a.overviewPage()
-									}
-								case 1:
-									a.graphicsPage()
-								case 2:
-									a.frameGenPage()
-								case 4:
-									a.modsPage()
-								case 5:
-									a.toolsPage()
-								default:
-									a.placeholderPage(a.page.Get())
-								}
-							})
+							mgo.ScrollView().
+								Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 32, 0, 32)).
+								Children(func() {
+									mgo.Dynamic(func() {
+										a.page.Get()
+										a.rev.Get()
+										switch a.page.Get() {
+										case pageOverview:
+											if a.profilesOpen {
+												a.profilesPage()
+											} else {
+												a.overviewPage()
+											}
+										case pageGraphics:
+											a.graphicsPage()
+										case pageFrameGen:
+											a.frameGenPage()
+										case pageMods:
+											a.modsPage()
+										case pageRuntime:
+											a.runtimePage()
+										case pageTools:
+											a.toolsPage()
+										default:
+											a.placeholderPage(a.page.Get())
+										}
+									})
+								})
 						})
 				})
 		})
@@ -319,44 +363,9 @@ func (a *App) sidebar() {
 			s.Background(colSidebar),
 			s.BorderWidth(0, 1, 0, 0),
 			s.BorderColor(colBorder),
-			s.Padding(20, 14, 16),
+			s.Padding(18, 14, 16),
 		).
 		Children(func() {
-			// Brand block: dragonfly icon + name + subtitle; drag handle.
-			mgo.Row().
-				DragWindow().
-				Style(s.Align(s.Center), s.Gap(10), s.Padding(2, 8, 20, 8)).
-				Children(func() {
-					if bm := appIconBitmap(); bm != nil {
-						mgo.Image(bm).Label("darner-dina 图标").Style(
-							s.Width(30), s.Height(30), s.NoShrink(true),
-						)
-					} else {
-						mgo.Box().
-							Style(
-								s.Width(30), s.Height(30), s.Radius(8),
-								s.Background(colText), s.Align(s.Center),
-								s.Justify(s.Center), s.NoShrink(true),
-							).
-							Children(func() {
-								mgo.Text("D").Style(
-									s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(colInk),
-								)
-							})
-					}
-					mgo.Column().Style(s.Gap(1)).Children(func() {
-						mgo.Text("darner-dina").Style(
-							s.FontSize(14),
-							s.FontWeight(s.Semibold),
-							s.TextColor(colText),
-						)
-						mgo.Text("第三方游戏外启动器").Style(
-							s.FontSize(11),
-							s.TextColor(colTextFaint),
-						)
-					})
-				})
-
 			// Navigation; rebuilt when the active page changes.
 			mgo.Dynamic(func() {
 				active := a.page.Get()
@@ -385,6 +394,9 @@ func (a *App) sidebar() {
 								if idx == 0 && a.profilesOpen {
 									a.profilesOpen = false
 									a.bump()
+								}
+								if idx == pageRuntime {
+									a.refreshRuntimes()
 								}
 								a.page.Set(idx)
 							}).
@@ -609,6 +621,7 @@ func (a *App) reload() {
 	a.disableAllMods = a.loadDisableAllMods()
 	a.paths = core.DiscoverPaths(a.env, a.cfg)
 	a.watchExe.Store(a.paths.DarnerExe)
+	a.runtimesLoaded = false
 	ws, err := core.LoadWorkspace(a.paths, a.env)
 	if err != nil {
 		a.setMessage("读取配置文件失败：" + err.Error())

@@ -299,7 +299,7 @@ func TestOverviewLayoutAndTheme(t *testing.T) {
 	}
 	for _, text := range []string{
 		"darner-dina", "第三方游戏外启动器", "概览", "画面", "帧生成", "控制",
-		"工具与日志", "关于", "Darner 仓库", "启动器仓库",
+		"模组", "运行时", "工具与日志", "关于", "Darner 仓库", "启动器仓库",
 		"开始游戏", "预编译着色器", "环境检查", "推荐预设", "12 GB",
 	} {
 		if !f.tt.HasText(text) {
@@ -632,6 +632,22 @@ func TestScreenshots(t *testing.T) {
 		t.Fatalf("profiles 2x size = %v", got)
 	}
 	savePNG(t, filepath.Join("..", "..", "build", "screenshot-profiles.png"), img4)
+
+	runtimePage := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	runtimeItems := runtimeFixtureItems(runtimePage)
+	runtimePage.app.opts.ListRuntimes = func(core.Paths) []core.RuntimeItem { return runtimeItems }
+	runtimePage.click("运行时")
+	runtimePage.app.downloadingID = "amd-fidelityfx"
+	runtimePage.app.runtimePct.Set(430)
+	runtimePage.app.setMessage("正在下载运行时「AMD FidelityFX FSR」…")
+	runtimePage.app.bump()
+	runtimePage.tt.SetScale(2)
+	runtimePage.tt.Frame()
+	img5 := runtimePage.tt.Image()
+	if got := img5.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("runtime 2x size = %v", got)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-runtime.png"), img5)
 }
 
 func savePNG(t *testing.T, path string, img image.Image) {

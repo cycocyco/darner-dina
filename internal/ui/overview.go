@@ -263,7 +263,7 @@ func (a *App) envCheckCard() {
 }
 
 func (a *App) presetsCard() {
-	card("推荐预设", "启动器建议（非 Darner 官方预设）· 按显存一键套用，依据群友实测基准", func() {
+	card("推荐预设", "启动器建议（非 Darner 官方预设）· 按显存档位一键套用", func() {
 		mgo.Dynamic(func() {
 			selected := a.presetSig.Get()
 			mgo.Row().

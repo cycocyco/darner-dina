@@ -2,7 +2,7 @@
 
 > 第三方游戏外启动器（非官方，开源）。Darner（TrustNo1/Darner）的局外中文启动器：只负责发现路径、把 ini 配置可视化、启动游戏；不改 Darner 后端，不打包 `darner.exe`，不含任何游戏文件。
 >
-> 当前阶段：**M1 纯核心 + M2 界面 + M4 配置分享 / 模组页 / 快捷键速查**。纯核心 `internal/core` 与 `internal/profile` 均带 Linux 单元测试；MyGo 原生界面接通概览、画面、帧生成、模组、配置分享与快捷键速查，支持模组全功能（导入/启停/回收站删除/全部禁用）。
+> 当前阶段：**M1 纯核心 + M2 界面 + M4 配置分享 / 模组页 / 快捷键速查 / 运行时页 + 自绘无边框标题栏**。纯核心 `internal/core` 与 `internal/profile` 均带 Linux 单元测试；MyGo 原生界面接通概览、画面、帧生成、模组、运行时、配置分享与快捷键速查，支持模组全功能与运行时组件检测/下载/归置。
 
 ## 功能现状
 
@@ -37,29 +37,34 @@
   - `VersionNotes` 版本知识表（如 `v2026.12.24.04` 建议关闭原始反射改用光线重建；未知版本返回空）。
 - **配置分享（M4，`internal/profile` + UI 方案库）**
   - 方案文件采用 `internal/profile` 分层格式：Darner 官方导出格式（`[darner-settings]` + `[settings]`/`[menu]`/`[controls]`/`[controller]`）+ `[darner-dina]` 元数据 + `[darner-dina-dlss5]`（DLSS 5 的 9 项）；方案库文件用稳定 ID 命名存于 `<启动器配置目录>/profiles/`（`local-*` 本地、`imported-*` 导入），显示名存元数据。
-  - 保存当前为方案（命名弹窗、重名校验与覆盖确认）；方案列表（内置群友预设 + 本地/导入，显示名称、作者、显卡/显存、创建时间、来源、备注）。
+  - 保存当前为方案（命名弹窗、重名校验与覆盖确认）；方案列表（内置预设 + 本地/导入，仅显示名称、显存（如有）与备注，不展示作者/来源/时间等冗余标签）。
   - 应用（先显示差异预览，应用前自动备份到 `profiles/.pre-apply/` 并只保留最近 5 份；环境变量固定项跳过；不含 DLSS 5 段时保持 `dlss5.ini` 不变）；导出（原生保存对话框，默认文件名 `darner-settings-export.ini`；页面与结果消息明示 F1 导入不含 DLSS 5 段、忽略元数据段的丢失范围）；导入（原生打开对话框，校验格式头/版本，复刻 F1 的注释剥离、`renamed_key`、环境变量固定跳过、机器相关/路径值跳过、未知键忽略、`[controller]` 绑定校验；差异预览后可选仅保存或保存并应用）；删除方案（二次确认，内置只读）。
+- **运行时检测与安装（`internal/core` + 界面）**
+  - `ListRuntimes` 检测五项组件并给出名称、说明、安装状态、版本、路径、大小与下载能力：NVIDIA Streamline/DLSS（`nvidia-sdk\Streamline\bin\x64`）、AMD FidelityFX FSR（`amd-fidelityfx`）、DLSS 5 神经渲染（`nvngx_dlssnr.dll`，严格校验 276,162,560 字节）、Intel XeSS 帧生成（`xess\`）、Agility SDK（`D3D12\D3D12Core.dll`，仅检测）。
+  - `DownloadRuntime` 使用 `net/http` 下载并回报字节进度：NVIDIA Streamline v2.14.16 与 Intel XeSS v3.0.2 走 zip（SHA-256 校验、仅提取清单内条目、防 zip slip），AMD FidelityFX v2.4.0 逐文件校验 SHA-256；先暂存、校验通过后原子替换，失败清理临时文件且不破坏既有安装；DLSS 5 与 Agility SDK 不提供下载，只给出放置位置与说明。
+  - 运行时页：列表展示名称、说明、状态（已安装绿点/未安装黄点）、版本/路径/大小；未安装且可下载项提供下载按钮，下载中显示进度条与百分比（progress 回调经 `win.Update` 回写信号），完成后刷新列表，失败显示错误并可重试；不可下载项显示说明与「打开目标目录」；游戏运行中锁定下载与替换。
 - **界面（MyGo v1.0.0-beta.16，纯 Go 无 cgo、无 WebView，1180×760，216px 侧边栏，黑白灰）**
-  - 侧边栏：黑白线条蜻蜓图标（`assets/icon.png`）+ `darner-dina` + 「第三方游戏外启动器」；导航共 7 项：概览/画面/帧生成/控制/**模组**/工具与日志/关于；底部两个描边按钮「Darner 仓库」→ `https://git.gtahub.st/TrustNo1/Darner`、「启动器仓库」→ `https://github.com/cycocyco/darner-dina`；状态卡（就绪状态 + darner 版本 + 当前模式 + 上次启动实际模式/回退原因 + 版本提示，读不到时显示未定位/尚无记录）。
+  - 自绘无边框标题栏：窗口采用 `Frameless + Transparent + CornerRadius 14`（MyGo 在 Windows 10/Linux 上由原生 UI 裁切透明帧圆角，Windows 11 使用系统圆角；最大化时 `CornerRadius()` 为 0、裁切取消）；顶部整栏可拖拽，双击标题栏最大化/还原；右上角自绘最小化/最大化-还原/关闭三按钮（细线条图标、悬停背景，最大化按钮带 `MaximizeButton` 以保留 Windows 11 贴靠布局；关闭按钮悬停为红底白字，是标题栏中唯一的功能色例外）；窗口边缘缩放由 MyGo 的无边框窗口边缘命中区保留。
+  - 侧边栏：黑白线条蜻蜓图标（`assets/icon.png`）+ `darner-dina` + 「第三方游戏外启动器」位于标题栏左侧；导航共 8 项：概览/画面/帧生成/控制/**模组**/**运行时**/工具与日志/关于；底部两个描边按钮「Darner 仓库」→ `https://git.gtahub.st/TrustNo1/Darner`、「启动器仓库」→ `https://github.com/cycocyco/darner-dina`；状态卡（就绪状态 + darner 版本 + 当前模式 + 上次启动实际模式/回退原因 + 版本提示，读不到时显示未定位/尚无记录）。
   - 首次运行引导：未定位 `darner.exe` 时概览页显示引导卡；原生打开对话框选 `darner.exe`，自动在 exe 同目录或 `DARNER_GAME_DIR` 找 `game_scarlett_master.exe`，展示 data/cache/settings 路径；darner.exe、游戏目录、data、cache 提供手动选择；选后写入 `%LOCALAPPDATA%\darner-dina\config.json`。
   - 概览页：右上「配置分享」入口打开方案库；Native/Classic 分段（写 `menu_style.ini` `engine`）、Series S/X 分段（写精确小写 `console`）、开始游戏大按钮、预编译着色器按钮、环境检查卡、显存推荐预设卡（8/12/16/24GB+，明确标注为启动器建议、非 Darner 官方预设，点击应用对应设置子集并保留 `.bak` 备份）、启动状态与版本提示卡（`LastLaunchMode` 与 `VersionNotes`）。
   - 画面页：显示 / 超分辨率 / DLSS 5 神经渲染分组；控件与 schema 子集接通写 `settings.ini` 与 `dlss5.ini`；未进过游戏时只读展示默认值、首次改动才创建 `settings.ini`；环境变量固定项显示锁定徽标并禁用；游戏运行中锁定全部编辑；支持「还原本页默认」。
   - 帧生成页：采用**简版共享 schema 子集**（不是占位页），复用画面页的控件渲染器读取/写入帧生成与光线/模型相关键。
   - 模组页：列表（文件名/大小/目录/启用开关/遮蔽警告/ViceHook 宿主与 winmm 代理标注）、导入（原生多选对话框）、删除（确认后进回收站）、全部禁用总开关、一键打开 mods 目录；游戏运行中锁定全部模组操作。删除在非 Windows 会显示核心返回的明确错误。
-  - 配置分享页（概览入口）：F1 兼容与丢失范围说明卡、保存当前为方案（命名弹窗）、导入方案、方案库列表（内置群友预设 + 本地/导入）、每行应用/导出/删除；应用与导入均有差异预览弹窗。
+  - 配置分享页（概览入口）：F1 兼容与导出范围说明卡、保存当前为方案（命名弹窗）、导入方案、方案库列表（内置预设 + 本地/导入，仅显示名称、显存与备注）、每行应用/导出/删除；应用与导入均有差异预览弹窗；页面文案保持专业克制。
   - 工具与日志页：快捷键速查分区（内容源自 `SHORTCUTS.md`，已内嵌进 `internal/ui/shortcuts.go` 以免运行时依赖开发路径；覆盖 F1/F3/F10、人物 mod 切换、Ins 热重载与说明）；其余 M5 工具保留「即将推出」提示。
   - 控制 / 关于：占位页，写明「即将推出」。
 
 ### 未完成 / 后续里程碑
 
-- **工具与日志 M5**：预编译日志与取消、清缓存、打包日志、获取 DLSS/FSR、`darner config` 诊断按钮（需先提示副作用）。
+- **工具与日志 M5**：预编译日志与取消、清缓存、打包日志、`darner config` 诊断按钮（需先提示副作用）；运行时组件的检测/下载已由运行时页承接。
 - **托盘**：托盘图标与最小化到托盘（当前保持窗口打开并锁定编辑）。
 - **exe 图标嵌入**：`assets/icon.ico` 已就绪，但本轮未做 winres/rsrc 嵌入（`-H=windowsgui` 产物未嵌资源图标）。
 - **控制页完整实现**（键位绑定、提示图标、震动等）与 **关于页完整内容**。
 - 环境检查中的 Resizable BAR 探测、着色器缓存大小、VC++ 运行库、多玩家档案说明等。
 - 高级设置项 UI（`internal/core` schema 已包含部分常用 advanced 键，但未在页面展开）。
 - 方案分享的范围限制（按 PLAN §14.3/§14.5）：方案只承载启动器 schema 子集 + DLSS 5 九项 + `[controller]` 绑定，不承载未知键、`[layer]` 原始行、`DARNER_*` 行或原始文件快照；F1 导入不包含 DLSS 5 / 元数据段已在界面明示；导出与 F1 的实际互通仍待 Windows 实机验收。
-- 真实 Windows 10/11 实机验证仍需 lee 进行（窗口/中文渲染/原生对话框/进程锁定/启动游戏/托盘等）。
+- 真实 Windows 10/11 实机验证仍需 lee 进行（无边框窗口圆角/最大化/边缘缩放/贴靠布局、中文渲染、原生对话框、进程锁定、启动游戏、托盘等）。
 
 ## 构建与检查
 
@@ -89,10 +94,11 @@ DARNER_WRITE_SCREENSHOTS=1 go test ./internal/ui -run TestScreenshots -count=1
 
 当前产物：
 
-- `build/darner-dina.exe`：**14,624,256 字节（约 13.95 MiB）**，PE32+ x86-64 GUI 可执行文件。
-- SHA256：`f947a7e791b2a718727c56556b2fb849b39c34b5577f5695b3a048bd3dcfe895`
+- `build/darner-dina.exe`：**18,245,120 字节（约 17.40 MiB）**，PE32+ x86-64 GUI 可执行文件。
+- SHA256：`aa8ce0378f124bc99eea545582d7c32390e0e843f7e1b67d928f0de19ef93298`
 - 截图（ui.Tester 无窗口渲染，2 倍缩放 2360×1520）：
   - `build/screenshot-overview.png`
+  - `build/screenshot-runtime.png`
   - `build/screenshot-graphics.png`
   - `build/screenshot-mods.png`
   - `build/screenshot-profiles.png`
@@ -137,22 +143,25 @@ darner-dina/
       launch.go               裸启动 / preload / 进程路径检测 / 版本探测
       mods.go / mods_windows.go / mods_other.go  模组搜索、列目录、启停、导入、回收站删除
       logdetect.go            上次启动实际模式/回退原因日志解析
+      runtime.go              运行时检测、下载校验与安全归置
       versionnotes.go         版本知识表（原始反射等提示）
       process_linux.go / process_windows.go / process_other.go
       config.go               %LOCALAPPDATA%\darner-dina\config.json
       testdata/               自己构造的 ini / manifest 测试夹具
-    profile/                  方案格式包（黛娜）：Parse/Serialize/Metadata + 群友内置预设
+    profile/                  方案格式包（黛娜）：Parse/Serialize/Metadata + 内置预设
     ui/
       app.go / overview.go / graphics.go / framegen.go / placeholders.go
       mods.go                 模组页（列表/导入/开关/删除确认/总开关/打开目录/运行锁定）
       profiles.go / profiles_store.go  配置分享页与方案库（快照/差异/应用/备份/导出/导入/删除）
+      titlebar.go             自绘无边框标题栏与窗口控制按钮
+      runtime.go              运行时页（检测列表、下载进度、失败重试、打开目标目录、运行锁定）
       shortcuts.go            工具与日志页 + 快捷键速查
       launch_env.go           带 DARNER_NO_MODS=1 的裸启动
       uistate.go              config.json 中 UI 字段合并、原子写
       settings_ui.go          设置行与控件绑定
       widgets.go / theme.go   黑白灰主题与自绘控件
       app_test.go             无窗口 UI 测试 + 截图生成
-      mods_ui_test.go / profiles_ui_test.go / profiles_store_test.go  新功能测试
+      mods_ui_test.go / runtime_ui_test.go / titlebar_ui_test.go / profiles_ui_test.go / profiles_store_test.go  新功能测试
   tools/                      （后续）schema 生成 / 字体子集脚本
   build/                      构建产物（.gitignore 忽略）
   go.mod / go.sum             锁定 MyGo v1.0.0-beta.16
@@ -169,4 +178,6 @@ darner-dina/
 - `mygo.FileFilter` / `mygo.OpenDialogOptions` / `mygo.SaveDialogOptions` 在 `mygo` 包（不是 `ui` 子包）；`ui.TextInput` 的 `MaxLength`/`OnSubmit` 需在 `.Style()`/`.Label()` 之前调用（链式返回类型会退化为 `ui.Element`）。
 - 多行操作按钮用独立 `Label`（如「应用 方案名」）区分 `ui.Tester.Click`，界面显示文本仍可重复。
 - 对话框 `ui.Dialog` 的构建函数在每次打开时运行，适合读取待处理状态；`AlertDialog` 的 title 是字符串、message 可传 `func() string` 以反映打开时的状态。
+- 自绘标题栏使用 `Frameless: true` + `Transparent: true` + `CornerRadius: 14`：MyGo beta.16 在 Windows 10 上用原生 UI 裁切透明帧圆角，Windows 11 用 DWM 系统圆角；最大化时 `CornerRadius()` 返回 0 且裁切自动取消。`DragWindow` 已内置拖拽与双击最大化/还原，最大化按钮需加 `.MaximizeButton()` 才会在 Windows 11 悬停时显示贴靠布局；`frameless` 窗口的顶部/侧边缩放命中区由 MyGo 的透明命中窗口提供。
+- 运行时下载在 goroutine 中调用 `core.DownloadRuntime`，progress 回调必须经 `win.Update` 回写进度信号；`ui.Tester` 无窗口时走同步路径，便于单元测试覆盖进度与失败重试。
 - `ui.Tester` 可无窗口验证布局、配色、交互、滚动、环境变量锁定和 IME 状态，但不能替代 Windows 下真实 DirectWrite / IMM32 / 对话框 / D3D11 表现。
