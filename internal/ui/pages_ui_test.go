@@ -145,7 +145,7 @@ func TestSettingsSearchFiltersFrameGen(t *testing.T) {
 func TestFrameGenXeSSStatsNote(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.click("帧生成")
-	const note = "Darner 官方尚未实现 XeSS 帧生成；MVFG 与 DittoSR 已随 Classic 移除。自行注入的生成帧不计入 Darner 帧率统计。"
+	const note = "XeSS 帧生成 Darner 尚未实现。"
 	if !f.tt.HasText(note) {
 		t.Errorf("framegen page missing XeSS stats note: %v", f.tt.Texts())
 	}

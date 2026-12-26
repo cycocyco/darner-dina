@@ -21,7 +21,7 @@ const (
 	// expertGroup matches the schema Group used for settings collected
 	// automatically from Darner's source but not verified one by one.
 	expertGroup     = "expert"
-	expertGroupHint = "以下项目自动收集自 Darner 源码，作者未逐项验证，改动风险自担。"
+	expertGroupHint = "以下项目自动收集自 Darner 源码。"
 )
 
 // settingGroupMeta gives the cards a title and hint for schema groups that

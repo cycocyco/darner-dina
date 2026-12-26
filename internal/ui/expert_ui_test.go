@@ -88,7 +88,7 @@ func TestExpertSettingsCollapsedByDefaultAndLazyRender(t *testing.T) {
 	if !f.tt.HasText("81 项") {
 		t.Errorf("expert item count missing: %v", f.tt.Texts())
 	}
-	for _, text := range []string{"作者未逐项验证", "改动风险自担"} {
+	for _, text := range []string{"自动收集自 Darner 源码"} {
 		if !f.tt.HasText(text) {
 			t.Errorf("expert warning %q missing", text)
 		}
@@ -221,7 +221,7 @@ func TestExpertGroupOnFrameGenPage(t *testing.T) {
 	if !f.tt.HasText("专家设置") || !f.tt.HasText("3 项") {
 		t.Fatalf("framegen expert group header missing: %v", f.tt.Texts())
 	}
-	if !f.tt.HasText("作者未逐项验证") || !f.tt.HasText("改动风险自担") {
+	if !f.tt.HasText("自动收集自 Darner 源码") {
 		t.Errorf("framegen expert warning missing")
 	}
 	if f.tt.HasText("专家选项 01") {
@@ -275,7 +275,7 @@ func TestRealSchemaExpertGroupIntegration(t *testing.T) {
 	if !f.tt.HasText("专家设置") || !f.tt.HasText(fmt.Sprintf("%d 项", len(expert))) {
 		t.Fatalf("real expert group header missing: %v", f.tt.Texts())
 	}
-	if !f.tt.HasText("作者未逐项验证") || !f.tt.HasText("改动风险自担") {
+	if !f.tt.HasText("自动收集自 Darner 源码") {
 		t.Errorf("real expert warning missing")
 	}
 	first := expert[0]
