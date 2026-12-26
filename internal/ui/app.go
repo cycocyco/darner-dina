@@ -403,6 +403,11 @@ func (a *App) ShowWindow() {
 	if a.win == nil {
 		return
 	}
+	// A second launch just forwards here; settings may have changed in game
+	// (F1) since this instance loaded them, so re-read before showing.
+	if !a.running {
+		a.reload()
+	}
 	a.win.Restore()
 	a.win.Show()
 	a.win.Focus()
@@ -1542,7 +1547,7 @@ func (a *App) launchEnv() []string {
 		out = append(out, "DARNER_NO_MODS=1")
 	}
 	if a.ws != nil {
-		if ev, err := a.ws.Effective("display_mode"); err == nil && ev.Raw != "" {
+		if ev, err := a.ws.Effective("display_mode"); err == nil && (ev.Raw == "windowed" || ev.Raw == "borderless") {
 			// An env var already in this process is inherited by the child as
 			// it is; don't replace it with the file's value.
 			if !(ev.Locked && ev.LockedIn == "env") {

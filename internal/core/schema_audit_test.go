@@ -598,29 +598,36 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 		"dlss5.skin":      skin,
 		"dlss5.mask":      {"Off", "On"},
 		"dlss5.ui":        {"Off", "On"},
+		// Native neural.rs adds passes (1-10) and color (percent).
+		"dlss5.passes": {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"},
+		"dlss5.color":  pct,
 	}
 	dlss5Defaults := map[string]string{
 		"dlss5.enabled": "Off", "dlss5.preset": "0", "dlss5.style": "1",
 		"dlss5.intensity": "100%", "dlss5.tone": "100%", "dlss5.structure": "100%",
-		"dlss5.skin": "Auto", "dlss5.mask": "Off", "dlss5.ui": "Off",
+		"dlss5.skin": "Auto", "dlss5.mask": "Off", "dlss5.ui": "Off", "dlss5.passes": "1", "dlss5.color": "100%",
 	}
 	// Controls profile/enabled are not in extra.rs: profile is mouse.rs
 	// Profile::ALL (darner, classic, modern, custom; default darner when the
 	// key is absent) and enabled is a 0/1 switch defaulting to off (mouse.rs
 	// initialises `enabled = false`).
+	nativeMenuChoices := map[string][]string{
+		"ds_trigger_strength": {"10", "off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"},
+		"ds_lightbar":         {"dynamic", "off", "blue", "red", "amber", "magenta", "white", "green", "purple"},
+		"card_budget":         {"", "4096", "6144", "8192", "10240", "12288", "16384", "20480"},
+		"aniso":               {"16", "8", "4", "2", "0"},
+	}
 	manualChoices := map[string][]string{
 		"console": {"series-s", "series-x"},
-		"profile": {"darner", "classic", "modern", "custom"},
-		"enabled": {"0", "1"},
-		"layer":   nil, // layer handled below
+		// language lives in menu_style.ini (native panels/f1/mod.rs reads and
+		// writes it there; absent = auto), not in extra.rs STARTS.
+		"language": {"en", "de", "fr", "pl", "tr", "zh-CN", "zh-TW", "es", "pt-BR", "ru", "it", "cs"},
+		"profile":  {"darner", "classic", "modern", "custom"},
+		"enabled":  {"0", "1"},
+		"layer":    nil, // layer handled below
 	}
-	// display_mode's Darner row default is the first extra.rs value
-	// ("windowed"), but the launcher intentionally defaults to borderless and
-	// injects DARNER_DISPLAY_MODE=borderless (lee's local display_mode
-	// injection change). Keep that documented override.
 	defaultOverrides := map[string]string{
-		"display_mode": "borderless",
-		"console":      "series-x", // Darner picks Series S on <=8 GB cards, else Series X; schema uses the common Series X default.
+		"console": "series-x", // Darner picks Series S on <=8 GB cards, else Series X; schema uses the common Series X default.
 	}
 
 	seen := map[string]bool{}
@@ -738,10 +745,18 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 				t.Errorf("%s: unexpected settings.ini section %q", s.Key, s.Section)
 			}
 		case KindMenuStyle:
-			if s.Key == "console" {
-				want := manualChoices["console"]
+			if s.Key == "console" || s.Key == "language" {
+				want := manualChoices[s.Key]
 				if !sameStrings(got, want) {
-					t.Errorf("%s: choices = %v, want %v (menu.rs series-s/series-x)", s.Key, got, want)
+					t.Errorf("%s: choices = %v, want %v (manual source check)", s.Key, got, want)
+				}
+			} else if want, ok := nativeMenuChoices[s.Key]; ok {
+				// Native panels/f1/extra.rs supersedes the HLE table for these.
+				if !sameStrings(got, want) {
+					t.Errorf("%s: choices = %v, want native %v", s.Key, got, want)
+				}
+				if s.Default != want[0] {
+					t.Errorf("%s: default = %q, want %q", s.Key, s.Default, want[0])
 				}
 			} else if st, ok := starts[s.Key]; ok {
 				if st.store != "Menu" {
@@ -805,8 +820,8 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			t.Errorf("%s: FileLabel=%q, SettingFileLabel()=%q", s.Key, s.FileLabel, s.SettingFileLabel())
 		}
 	}
-	if audited != len(Schema) || len(Schema) != 264 {
-		t.Errorf("audited %d of %d schema items (want 264)", audited, len(Schema))
+	if audited != len(Schema) || len(Schema) != 262 {
+		t.Errorf("audited %d of %d schema items (want 262)", audited, len(Schema))
 	}
 	// Every extra.rs menu/controls row the schema claims must exist; make sure
 	// the parser resolved its choices rather than silently yielding nil.
@@ -885,28 +900,31 @@ func TestNativeSettingsSchemaCompleteness(t *testing.T) {
 // switches rather than user configuration. Every other STARTS key must be in
 // Schema (or be added here with a reason).
 var startsExcluded = map[string]string{
-	"panel_shown":         "F1/F9 的当前运行状态而非落盘值（share.rs not_kept 也排除）；持久值由 perf_overlay 控制，写入 menu_style.ini 不读回。",
-	"graphics_preset":     "F1 性能预设的动作行（应用/恢复，share.rs not_kept 也排除），不是持久配置；实际影响的是 upscaler_mode 与 texture_detail。",
-	"sharpener":           "Darner Native F1 通过 ours::NAMES 把 sharpener 映射到 settings.ini 的 upscaler_sharpener（schema 已接入该键）；同一设置不重复建项。",
-	"screen_gradient":     "Darner Native F1 通过 ours::NAMES 把 screen_gradient 映射到 settings.ini 的 dark_edges（schema 已接入该键）；同一设置不重复建项。",
-	"inplace_view":        "classic extra.rs NOT_IN_BUILD / native ready LATER：本版不包含原位页池堆功能，F1 置灰，写入不生效。",
-	"soft_views":          "classic extra.rs NOT_IN_BUILD：本版软视图始终生效（页映射拷贝不运行），写入不生效。",
-	"texture_pass_budget": "classic extra.rs NOT_IN_BUILD：本版纹理即时填充、没有每帧遍历，写入不生效。",
-	"repainted_textures":  "lighting.rs NOT_HERE：本版不按帧重查重绘纹理，写入不生效。",
-	"relay":               "advanced.rs WAITING：Darner 自带渲染器的提交中继通路，本版不包含，F1 置灰，属内部底层调参。",
-	"card_steps":          "advanced.rs WAITING：Darner 自带渲染器的显卡步骤通路，本版不包含，属 card_* 底层调参。",
-	"placed_fills":        "advanced.rs WAITING：Darner 自带渲染器的放置复制常量通路，本版不包含，属内部底层调参。",
-	"narrow_barriers":     "advanced.rs WAITING：Darner 自带渲染器的窄 GPU 屏障调参，本版不包含，属内部底层调参。",
-	"indirect_batch":      "advanced.rs WAITING：Darner 自带渲染器的间接批处理调参，本版不包含，属内部底层调参。",
-	"port_constants":      "advanced.rs WAITING：Darner 渲染器移植的常量堆就地使用开关，本版不包含，属内部底层调参。",
-	"thin":                "advanced.rs WAITING：Darner 精简列表/提交队列的底层开关，本版不包含，属内部底层调参。",
-	"join_parts":          "advanced.rs WAITING：Darner 提交队列的分块合并调参，本版不包含，属内部底层调参。",
-	"async_submit":        "advanced.rs WAITING：Darner 提交队列的异步提交开关，本版不包含，属内部底层调参。",
-	"bake_flush_narrow":   "advanced.rs WAITING：Darner 纹理提前上传的窄烘焙等待调参，本版不包含，属 bake_* 底层调参。",
-	"card_buffers_min_kb": "底层显存缓冲区拷贝/比较阈值调参（Darner 启动器才用 64，本版默认 1024），属 card_* 底层调参，不适合暴露给普通用户。",
-	"recording_threads":   "底层渲染录制线程数覆盖（默认自动取编译上限），属内部性能调参。",
-	"early_depth":         "调试/测试开关（zh-CN 说明写明“关闭仅用于测试”），底层着色器提前深度测试，非用户配置。",
-	"skip_title_asserts":  "试验性且危险的调试开关：跳过游戏自身检查继续运行，可能掩盖崩溃或破坏游戏状态。",
+	"ds_trigger_strength_left":  "Native 已移除，迁移到 ds_aim_trigger/ds_brake_trigger；写旧键会被静默丢弃。",
+	"ds_trigger_strength_right": "Native 已移除，迁移到 ds_shoot_trigger/ds_gas_trigger；写旧键会被静默丢弃。",
+	"haptics_gain":              "Native 只认 env DARNER_HAPTICS_GAIN_DB，menu_style 键无人读。",
+	"panel_shown":               "F1/F9 的当前运行状态而非落盘值（share.rs not_kept 也排除）；持久值由 perf_overlay 控制，写入 menu_style.ini 不读回。",
+	"graphics_preset":           "F1 性能预设的动作行（应用/恢复，share.rs not_kept 也排除），不是持久配置；实际影响的是 upscaler_mode 与 texture_detail。",
+	"sharpener":                 "Darner Native F1 通过 ours::NAMES 把 sharpener 映射到 settings.ini 的 upscaler_sharpener（schema 已接入该键）；同一设置不重复建项。",
+	"screen_gradient":           "Darner Native F1 通过 ours::NAMES 把 screen_gradient 映射到 settings.ini 的 dark_edges（schema 已接入该键）；同一设置不重复建项。",
+	"inplace_view":              "classic extra.rs NOT_IN_BUILD / native ready LATER：本版不包含原位页池堆功能，F1 置灰，写入不生效。",
+	"soft_views":                "classic extra.rs NOT_IN_BUILD：本版软视图始终生效（页映射拷贝不运行），写入不生效。",
+	"texture_pass_budget":       "classic extra.rs NOT_IN_BUILD：本版纹理即时填充、没有每帧遍历，写入不生效。",
+	"repainted_textures":        "lighting.rs NOT_HERE：本版不按帧重查重绘纹理，写入不生效。",
+	"relay":                     "advanced.rs WAITING：Darner 自带渲染器的提交中继通路，本版不包含，F1 置灰，属内部底层调参。",
+	"card_steps":                "advanced.rs WAITING：Darner 自带渲染器的显卡步骤通路，本版不包含，属 card_* 底层调参。",
+	"placed_fills":              "advanced.rs WAITING：Darner 自带渲染器的放置复制常量通路，本版不包含，属内部底层调参。",
+	"narrow_barriers":           "advanced.rs WAITING：Darner 自带渲染器的窄 GPU 屏障调参，本版不包含，属内部底层调参。",
+	"indirect_batch":            "advanced.rs WAITING：Darner 自带渲染器的间接批处理调参，本版不包含，属内部底层调参。",
+	"port_constants":            "advanced.rs WAITING：Darner 渲染器移植的常量堆就地使用开关，本版不包含，属内部底层调参。",
+	"thin":                      "advanced.rs WAITING：Darner 精简列表/提交队列的底层开关，本版不包含，属内部底层调参。",
+	"join_parts":                "advanced.rs WAITING：Darner 提交队列的分块合并调参，本版不包含，属内部底层调参。",
+	"async_submit":              "advanced.rs WAITING：Darner 提交队列的异步提交开关，本版不包含，属内部底层调参。",
+	"bake_flush_narrow":         "advanced.rs WAITING：Darner 纹理提前上传的窄烘焙等待调参，本版不包含，属 bake_* 底层调参。",
+	"card_buffers_min_kb":       "底层显存缓冲区拷贝/比较阈值调参（Darner 启动器才用 64，本版默认 1024），属 card_* 底层调参，不适合暴露给普通用户。",
+	"recording_threads":         "底层渲染录制线程数覆盖（默认自动取编译上限），属内部性能调参。",
+	"early_depth":               "调试/测试开关（zh-CN 说明写明“关闭仅用于测试”），底层着色器提前深度测试，非用户配置。",
+	"skip_title_asserts":        "试验性且危险的调试开关：跳过游戏自身检查继续运行，可能掩盖崩溃或破坏游戏状态。",
 }
 
 // TestStartsSchemaCompleteness guards against a key in extra.rs STARTS (the
@@ -1024,8 +1042,8 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 }
 
 func TestSchemaChoicesRegression(t *testing.T) {
-	if len(Schema) != 264 {
-		t.Fatalf("schema total = %d, want 264", len(Schema))
+	if len(Schema) != 262 {
+		t.Fatalf("schema total = %d, want 262", len(Schema))
 	}
 	raws := func(key string) []string {
 		t.Helper()
@@ -1102,15 +1120,14 @@ func TestSchemaChoicesRegression(t *testing.T) {
 	assertRaws("frame_warp", "off", "on")
 	assertRaws("nvapi_cvv", "off", "on")
 	assertRaws("async_compute_enabled", "off", "on")
-	assertRaws("ray_reconstruction", "0", "1")
+	assertRaws("ray_reconstruction", "off", "on")
 	assertRaws("mfg_unlocker", "0", "1")
-	assertRaws("hdr", "0", "1")
+	assertRaws("hdr", "off", "on")
 	assertRaws("rebar", "1", "0")
 	assertRaws("rrb", "0", "1")
 	assertDefault("rrb", "0")
 	assertDefault("rebar", "1")
-	assertRaws("supersampling", "0", "1.25", "1.5", "2")
-	assertRaws("keep_graphics_pipelines", "default", "off", "on")
+	assertRaws("supersampling", "off", "1.25", "1.5", "2")
 	if s, _ := SchemaSetting("pipeline_cache_dir"); s.Kind != KindText || len(s.Choices) != 0 {
 		t.Errorf("pipeline_cache_dir kind=%v choices=%v, want text without choices", s.Kind, settingRaws(s))
 	}
@@ -1121,11 +1138,11 @@ func TestSchemaChoicesRegression(t *testing.T) {
 	}
 	assertRaws("console", "series-s", "series-x")
 	assertDefault("console", "series-x")
-	assertRaws("display_mode", "windowed", "borderless")
-	assertDefault("display_mode", "borderless") // documented launcher override; Darner row default is windowed
+	assertRaws("display_mode", "borderless", "windowed")
+	assertDefault("display_mode", "default")
 	assertRaws("fg_backend", "auto", "darner", "streamline")
-	assertRaws("dlss_preset", "default", "k", "j", "m", "l")
-	assertRaws("rr_preset", "", "d", "e")
+	assertRaws("dlss_preset", "k", "j", "m", "l")
+	assertRaws("rr_preset", "d", "e")
 	assertRaws("ray_tracing", "hardware", "software", "off")
 	assertRaws("profile", "darner", "classic", "modern", "custom")
 	assertDefault("profile", "darner")

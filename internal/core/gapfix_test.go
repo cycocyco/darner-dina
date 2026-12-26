@@ -170,8 +170,8 @@ func TestExpertSchemaUntestedSettings(t *testing.T) {
 	if expert != 81 {
 		t.Errorf("expert settings = %d, want 81 untested items", expert)
 	}
-	if len(Schema) != 264 {
-		t.Errorf("schema total = %d, want 264", len(Schema))
+	if len(Schema) != 262 {
+		t.Errorf("schema total = %d, want 262", len(Schema))
 	}
 
 	qualityRaws := func(s Setting) []string {
@@ -196,7 +196,7 @@ func TestExpertSchemaUntestedSettings(t *testing.T) {
 		{"desired_fps", KindSegmented, EffectNow, []string{"30", "40", "60"}, "期望帧率"},
 		{"texture_level_bias", KindSelect, EffectNow, []string{"-2", "-1", "-0.5", "0", "0.5", "1"}, "纹理层级偏移"},
 		{"water_reflection_res_x", KindSegmented, EffectNow, []string{"256", "512", "1024", "2048"}, "水面反射宽度"},
-		{"reflection_quality", KindSegmented, EffectReset, []string{"low", "medium", "high", "ultra"}, "反射品质"},
+		{"reflection_quality", KindSegmented, EffectNextStart, []string{"low", "medium", "high", "ultra"}, "反射品质"},
 	}
 	for _, tc := range cases {
 		s, ok := SchemaSetting(tc.key)

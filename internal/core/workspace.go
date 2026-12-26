@@ -196,6 +196,38 @@ func (w *Workspace) Effective(key string) (EffectiveValue, error) {
 	return ev, nil
 }
 
+// legacyMenuKeys are settings the launcher used to keep in menu_style.ini
+// (Classic-era STARTS form) but native Darner keeps in settings.ini
+// [picture]; F1 writes settings.ini. When settings.ini has no value yet,
+// fall back to the old menu_style copy (translated to native tokens) so a
+// user's earlier launcher choice still shows; writing the key creates the
+// settings.ini value and the stale menu copy is ignored from then on.
+// display_mode also benefits: Alt+Enter in game writes menu_style only.
+var legacyMenuKeys = map[string]map[string]string{
+	"display_mode":       {"windowed": "windowed", "borderless": "borderless"},
+	"hdr":                {"0": "off", "1": "on"},
+	"ray_reconstruction": {"0": "off", "1": "on"},
+	"rr_preset":          {"": "default", "d": "d", "e": "e"},
+	"dlss_preset":        {"default": "default", "k": "k", "j": "j", "m": "m", "l": "l"},
+	"ray_tracing":        {"hardware": "hardware", "software": "software", "off": "off"},
+	"supersampling":      {"0": "off", "1.25": "1.25", "1.5": "1.5", "2": "2"},
+}
+
+func (w *Workspace) legacyRaw(s Setting) (string, bool) {
+	trans, ok := legacyMenuKeys[s.Key]
+	if !ok || w.menuFile == nil || !w.menuFile.Stamp.Exists {
+		return "", false
+	}
+	v, ok := w.menuFile.Value(s.Key)
+	if !ok {
+		return "", false
+	}
+	if nv, ok := trans[strings.ToLower(strings.TrimSpace(v))]; ok {
+		return nv, true
+	}
+	return "", false
+}
+
 // fileRaw returns the explicit value stored for s. For settings.ini and
 // menu_style.ini a missing key, an empty value or `default` means the schema
 // default, and unknown tokens are returned as custom values so the UI can show
@@ -204,6 +236,9 @@ func (w *Workspace) fileRaw(s Setting) (string, string) {
 	switch s.File {
 	case KindSettings:
 		if w.settingsFile == nil || !w.settingsFile.Stamp.Exists {
+			if v, ok := w.legacyRaw(s); ok {
+				return v, "file"
+			}
 			return "", "default"
 		}
 		if v, ok := w.settingsFile.Value(s.Key); ok {
@@ -212,8 +247,22 @@ func (w *Workspace) fileRaw(s Setting) (string, string) {
 				return v, "file"
 			}
 		}
+		if v, ok := w.legacyRaw(s); ok {
+			return v, "file"
+		}
 		return "", "default"
 	case KindMenuStyle:
+		if s.Key == "language" && w.settingsFile != nil && w.settingsFile.Stamp.Exists {
+			_, inMenu := "", false
+			if w.menuFile != nil && w.menuFile.Stamp.Exists {
+				_, inMenu = w.menuFile.Value("language")
+			}
+			if !inMenu {
+				if v, ok := w.settingsFile.Value("language"); ok && strings.TrimSpace(v) != "" && !strings.EqualFold(strings.TrimSpace(v), "default") {
+					return strings.TrimSpace(v), "file"
+				}
+			}
+		}
 		if w.menuFile == nil || !w.menuFile.Stamp.Exists {
 			return "", "default"
 		}

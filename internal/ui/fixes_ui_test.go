@@ -67,7 +67,7 @@ func TestGraphicsIncludesAdvancedGroupsAndSearch(t *testing.T) {
 		"HDR（先在 Windows 开启）", "ReBAR", "Reverse ReBAR（小显存）",
 		"曝光", "Gamma", "垂直同步间隔", "超级采样",
 		"动态模糊上限", "动态模糊强度",
-		"界面语言", "管线缓存目录", "保留图形管线的常驻内存",
+		"界面语言", "管线缓存目录",
 	} {
 		if !f.tt.HasText(text) {
 			t.Errorf("graphics page missing %q", text)

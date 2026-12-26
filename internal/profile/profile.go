@@ -22,7 +22,7 @@ const MaxImportSize = 1 << 20 // 1 MiB
 var OfficialSections = []string{"settings", "menu", "controls", "controller"}
 
 // DLSS5Keys are the dlss5.ini keys carried in [darner-dina-dlss5].
-var DLSS5Keys = []string{"enabled", "preset", "style", "intensity", "tone", "structure", "skin", "mask", "ui"}
+var DLSS5Keys = []string{"enabled", "preset", "style", "intensity", "tone", "structure", "skin", "mask", "ui", "passes", "color"}
 
 // Metadata is the [darner-dina] section.
 type Metadata struct {

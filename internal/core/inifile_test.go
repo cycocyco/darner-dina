@@ -298,7 +298,7 @@ func TestMenuStyleFlatAndDLSS5Codec(t *testing.T) {
 	}
 	rendered := string(RenderDLSS5(vals))
 	lines := strings.Split(strings.TrimRight(rendered, "\n"), "\n")
-	if len(lines) != 9 {
+	if len(lines) != 11 {
 		t.Fatalf("dlss5 render lines = %d: %q", len(lines), rendered)
 	}
 	for i, key := range DLSS5Keys {

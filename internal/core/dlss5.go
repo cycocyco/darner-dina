@@ -2,10 +2,10 @@ package core
 
 import "strings"
 
-// DLSS5Keys is the canonical order of DLSS 5's nine dlss5.ini rows
+// DLSS5Keys is the canonical order of DLSS 5's eleven dlss5.ini rows
 // (crates/darner-hle/src/settings/neural.rs ROWS).
 var DLSS5Keys = []string{
-	"enabled", "preset", "style", "intensity", "tone", "structure", "skin", "mask", "ui",
+	"enabled", "preset", "style", "intensity", "tone", "structure", "skin", "mask", "ui", "passes", "color",
 }
 
 // DefaultDLSS5 returns DLSS 5's defaults from neural.rs DEFAULTS:
@@ -22,7 +22,7 @@ func DefaultDLSS5() map[string]string {
 	// Keep the source defaults explicit even if the schema changes.
 	fallback := map[string]string{
 		"enabled": "Off", "preset": "0", "style": "1", "intensity": "100%",
-		"tone": "100%", "structure": "100%", "skin": "Auto", "mask": "Off", "ui": "Off",
+		"tone": "100%", "structure": "100%", "skin": "Auto", "mask": "Off", "ui": "Off", "passes": "1", "color": "100%",
 	}
 	for k, v := range fallback {
 		if _, ok := m[k]; !ok {
@@ -59,7 +59,7 @@ func ParseDLSS5(text string) map[string]string {
 	return out
 }
 
-// RenderDLSS5 encodes all nine rows in canonical order, as Darner rewrites
+// RenderDLSS5 encodes all eleven rows in canonical order, as Darner rewrites
 // the whole file on every save (neural.rs encode).
 func RenderDLSS5(values map[string]string) []byte {
 	def := DefaultDLSS5()

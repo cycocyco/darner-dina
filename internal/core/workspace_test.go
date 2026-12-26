@@ -91,14 +91,14 @@ func TestWorkspaceEffectiveValuesAndWrites(t *testing.T) {
 	if err != nil || string(bak) != string(origSettings) {
 		t.Errorf("settings backup wrong: err=%v equal=%v", err, string(bak) == string(origSettings))
 	}
-	// DLSS 5 write rewrites all nine rows canonically and backs up the original.
+	// DLSS 5 write rewrites all eleven rows canonically and backs up the original.
 	origDLSS, _ := os.ReadFile(paths.DLSS5File)
 	if err := ws.SetValue("dlss5.intensity", "95%"); err != nil {
 		t.Fatalf("SetValue dlss5: %v", err)
 	}
 	gotDLSS, _ := os.ReadFile(paths.DLSS5File)
 	lines := strings.Split(strings.TrimRight(string(gotDLSS), "\n"), "\n")
-	if len(lines) != 9 {
+	if len(lines) != 11 {
 		t.Fatalf("dlss5 lines = %d:\n%s", len(lines), gotDLSS)
 	}
 	if !strings.Contains(string(gotDLSS), "intensity = 95%") || !strings.Contains(string(gotDLSS), "enabled = On") ||
@@ -361,8 +361,8 @@ func TestPresetsAndReset(t *testing.T) {
 	if ev, _ := ws2.Effective("upscaler"); ev.Raw != "default" {
 		t.Errorf("reset upscaler = %q, want default", ev.Raw)
 	}
-	if ev, _ := ws2.Effective("ray_reconstruction"); ev.Raw != "0" {
-		t.Errorf("reset ray_reconstruction = %q, want 0", ev.Raw)
+	if ev, _ := ws2.Effective("ray_reconstruction"); ev.Raw != "default" {
+		t.Errorf("reset ray_reconstruction = %q, want default", ev.Raw)
 	}
 	if ev, _ := ws2.Effective("dlss5.enabled"); ev.Raw != "Off" {
 		t.Errorf("reset dlss5.enabled = %q, want Off", ev.Raw)
