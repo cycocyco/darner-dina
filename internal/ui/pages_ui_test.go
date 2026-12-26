@@ -145,7 +145,7 @@ func TestSettingsSearchFiltersFrameGen(t *testing.T) {
 func TestFrameGenXeSSStatsNote(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.click("帧生成")
-	const note = "Darner 官方尚未实现 XeSS 帧生成，选 XeSS 不会生成帧；自行注入的生成帧也不计入 Darner 帧率统计。DittoSR 帧生成需自备 dittosr 文件夹（amd_fidelityfx_dx12.dll）放在 darner.exe 旁。"
+	const note = "Darner 官方尚未实现 XeSS 帧生成；MVFG 与 DittoSR 已随 Classic 移除。自行注入的生成帧不计入 Darner 帧率统计。"
 	if !f.tt.HasText(note) {
 		t.Errorf("framegen page missing XeSS stats note: %v", f.tt.Texts())
 	}

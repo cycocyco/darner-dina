@@ -81,7 +81,7 @@ func (a *App) overviewStatusCard() {
 					statusPill(label, dot)
 				})
 			} else {
-				row("上次启动", "尚无启动日志（首次启动游戏后显示实际 Native / 回退 Classic）", "", !hasNotes, func() {
+				row("上次启动", "尚无启动日志（首次启动游戏后显示实际启动模式）", "", !hasNotes, func() {
 					statusPill("尚无记录", colTextFaint)
 				})
 			}
@@ -219,27 +219,16 @@ func pathStatusPill(located bool) mgo.Element {
 }
 
 func (a *App) heroCard() {
-	engineEv, _ := a.ws.Effective("engine")
 	consoleEv, _ := a.ws.Effective("console")
-	engineLabel := "游戏启动方式"
-	if st, ok := core.SchemaSetting("engine"); ok && st.Label != "" {
-		engineLabel = st.Label
-	}
 	consoleLabel := "主机"
 	if st, ok := core.SchemaSetting("console"); ok && st.Label != "" {
 		consoleLabel = st.Label
-	}
-	engineIdx := 0
-	if strings.EqualFold(engineEv.Raw, "classic") {
-		engineIdx = 1
 	}
 	consoleIdx := 1
 	if strings.EqualFold(consoleEv.Raw, "series-s") {
 		consoleIdx = 0
 	}
-	engineSig := mgo.NewSignal(engineIdx)
 	consoleSig := mgo.NewSignal(consoleIdx)
-	locked := a.running || engineEv.Locked
 	disabledConsole := a.running
 
 	card("", "", func() {
@@ -250,29 +239,13 @@ func (a *App) heroCard() {
 					mgo.Text("GTA VI · Darner").Style(
 						s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText),
 					)
-					mgo.Text("Native 为原生 Windows 程序，性能更好，需要 Resizable BAR 与支持光追的显卡；").
+					mgo.Text("Darner 会从游戏副本生成原生 Windows 程序；显卡需支持网格着色器，").
 						Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.35))
-					mgo.Text("Classic 为翻译层，兼容性优先。").
+					mgo.Text("开启 Resizable BAR 速度更快。").
 						Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.35))
 					mgo.Row().
 						Style(s.Margin(8, 0, 0, 0), s.Gap(12), s.Align(s.Center)).
 						Children(func() {
-							label := engineLabel
-							if engineEv.Locked {
-								label += "（由 " + engineEv.LockedBy + " 固定）"
-							}
-							mgo.Text(label).Style(s.FontSize(12), s.TextColor(colTextFaint), s.NoShrink(true))
-							seg := segmentedControl(engineSig, "Native", "Classic")
-							if locked {
-								seg.Element = seg.Element.Disabled(true)
-							}
-							seg.OnChange(func() {
-								raw := "native"
-								if engineSig.Peek() == 1 {
-									raw = "classic"
-								}
-								a.commitSetting("engine", raw)
-							})
 							mgo.Text(consoleLabel).Style(s.FontSize(12), s.TextColor(colTextFaint), s.NoShrink(true))
 							seg2 := segmentedControl(consoleSig, "Series S", "Series X")
 							if disabledConsole {

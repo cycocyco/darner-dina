@@ -19,7 +19,8 @@ import (
 // passing the validated game executable avoids bare_start.rs's beside-exe
 // search picking another copy (and keeps the start from waiting on Enter in
 // a hidden console when the game is missing). Adding options such as
-// --console makes plays() fall back to Classic.
+// --console selects the console profile; the launcher leaves it to
+// menu_style.ini instead of the command line.
 func LaunchArgs(gameExe string) []string {
 	gameExe = strings.TrimSpace(gameExe)
 	if gameExe == "" {
@@ -624,7 +625,7 @@ func ParseVersionOutput(out string) string {
 }
 
 // GameProcessTargets returns the exact executable paths whose running process
-// means the game (or precompiler) is active: Classic's darner.exe and Native's
+// means the game (or precompiler) is active: darner.exe and the generated program's
 // <darner dir>\native\darner.exe.
 func GameProcessTargets(darnerExe string) []string {
 	if darnerExe == "" {

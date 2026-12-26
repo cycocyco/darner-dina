@@ -544,6 +544,8 @@ var nativeAddedSettings = []string{
 	"pace", "skip_intro", "skip_start", "dark_title", "keep_awake",
 	"pause_idle", "record_side", "screenshot_folder", "dsp_gain",
 	"preload_workers",
+	// v2026.12.25.01 additions:
+	"color_temperature", "sharper_textures", "stay_under_screen",
 }
 
 func nativeAddedSet() map[string]bool {
@@ -655,9 +657,15 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 				default:
 					want = ns.choices
 				}
-				if s.Key == "frame_generator" {
+				if s.Key == "upscaler" {
+					// DittoSR 已随 Classic 移除（v2026.12.25.01），只保留 Native 选项。
+					want = []string{"off", "dlss", "fsr", "xess"}
+					if !sameSet(got, want) {
+						t.Errorf("%s: choices = %v, want %v", s.Key, got, want)
+					}
+				} else if s.Key == "frame_generator" {
 					// XeSS 帧生成 Darner 尚未实现，启动器有意不提供该选项。
-					want = []string{"dlss", "fsr", "mvfg", "ditto"}
+					want = []string{"dlss", "fsr"} // mvfg/ditto 已移除，xess 未实现
 					if !sameSet(got, want) {
 						t.Errorf("%s: choices = %v, want %v", s.Key, got, want)
 					}
@@ -797,8 +805,8 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			t.Errorf("%s: FileLabel=%q, SettingFileLabel()=%q", s.Key, s.FileLabel, s.SettingFileLabel())
 		}
 	}
-	if audited != len(Schema) || len(Schema) != 262 {
-		t.Errorf("audited %d of %d schema items (want 262)", audited, len(Schema))
+	if audited != len(Schema) || len(Schema) != 264 {
+		t.Errorf("audited %d of %d schema items (want 264)", audited, len(Schema))
 	}
 	// Every extra.rs menu/controls row the schema claims must exist; make sure
 	// the parser resolved its choices rather than silently yielding nil.
@@ -834,8 +842,8 @@ func TestNativeSettingsSchemaCompleteness(t *testing.T) {
 			t.Errorf("parser missed native SETTINGS key %q", key)
 		}
 	}
-	if len(nativeSettings) != 159 {
-		t.Errorf("native SETTINGS keys = %d, want 159 (62 Setting + 81 untested + 16 ours); parser or source changed", len(nativeSettings))
+	if len(nativeSettings) != 162 {
+		t.Errorf("native SETTINGS keys = %d, want 162 (65 Setting + 81 untested + 16 ours); parser or source changed", len(nativeSettings))
 	}
 	schemaKeys := map[string]bool{}
 	for _, s := range Schema {
@@ -902,7 +910,7 @@ var startsExcluded = map[string]string{
 }
 
 // TestStartsSchemaCompleteness guards against a key in extra.rs STARTS (the
-// menu_style.ini / controls.ini start table, 155 rows: 137 Menu + 18 Controls)
+// menu_style.ini / controls.ini start table, 154 rows: 136 Menu + 18 Controls; engine row removed with Classic in v2026.12.25.01)
 // being silently left out of the schema: every row must be in Schema or
 // registered in startsExcluded with a reason.
 //
@@ -921,15 +929,15 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 	if len(starts) == 0 {
 		t.Fatal("failed to parse classic extra.rs STARTS")
 	}
-	if len(starts) != 155 {
-		t.Fatalf("classic STARTS keys = %d, want 155", len(starts))
+	if len(starts) != 154 {
+		t.Fatalf("classic STARTS keys = %d, want 154", len(starts))
 	}
 	stores := map[string]int{}
 	for _, st := range starts {
 		stores[st.store]++
 	}
-	if stores["Menu"] != 137 || stores["Controls"] != 18 {
-		t.Errorf("STARTS stores = Menu %d / Controls %d, want 137 / 18", stores["Menu"], stores["Controls"])
+	if stores["Menu"] != 136 || stores["Controls"] != 18 {
+		t.Errorf("STARTS stores = Menu %d / Controls %d, want 136 / 18", stores["Menu"], stores["Controls"])
 	}
 	for _, key := range []string{"dlc_owned", "controls", "lmb_melee", "stats_fps", "picture_preset", "hdr_max_nits"} {
 		if _, ok := starts[key]; !ok {
@@ -1016,8 +1024,8 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 }
 
 func TestSchemaChoicesRegression(t *testing.T) {
-	if len(Schema) != 262 {
-		t.Fatalf("schema total = %d, want 262", len(Schema))
+	if len(Schema) != 264 {
+		t.Fatalf("schema total = %d, want 264", len(Schema))
 	}
 	raws := func(key string) []string {
 		t.Helper()
@@ -1053,14 +1061,14 @@ func TestSchemaChoicesRegression(t *testing.T) {
 	// Resolution/frame rate: Native settings.rs (superset of Classic).
 	assertRaws("resolution",
 		"5120x1440", "3840x2400", "3840x2160", "3840x1600", "3440x1440",
-		"2560x1600", "2560x1440", "1920x1200", "1920x1080", "1680x1050",
+		"2560x1600", "2560x1440", "2560x1080", "1920x1200", "1920x1080", "1680x1050",
 		"1664x936", "1280x800", "1280x720")
 	assertRaws("frame_rate",
 		"20", "30", "40", "60", "116", "120", "138", "144", "158", "165", "224", "240", "unlimited")
 
 	// Upscaler/frame generator: union of Classic and Native tokens.
-	assertRaws("upscaler", "off", "dlss", "fsr", "dittosr", "xess")
-	assertRaws("frame_generator", "dlss", "fsr", "mvfg", "ditto") // xess 上游未实现，启动器不提供
+	assertRaws("upscaler", "off", "dlss", "fsr", "xess")
+	assertRaws("frame_generator", "dlss", "fsr") // mvfg/ditto 已移除，xess 上游未实现
 	assertRaws("upscaler_mode", "native", "ultra quality", "quality", "balanced", "performance", "ultra performance")
 	assertRaws("frame_generation", "off", "2x", "3x", "4x", "5x", "6x")
 	assertRaws("reflex", "off", "on", "boost")
@@ -1108,8 +1116,9 @@ func TestSchemaChoicesRegression(t *testing.T) {
 	}
 
 	// Menu/controls enums and defaults.
-	assertRaws("engine", "native", "classic")
-	assertDefault("engine", "native")
+	if _, ok := SchemaSetting("engine"); ok {
+		t.Error("engine must be gone: Classic removed in Darner v2026.12.25.01")
+	}
 	assertRaws("console", "series-s", "series-x")
 	assertDefault("console", "series-x")
 	assertRaws("display_mode", "windowed", "borderless")
@@ -1136,8 +1145,8 @@ func TestSchemaChoicesRegression(t *testing.T) {
 }
 
 func TestNativeSettingsAdditionsRegression(t *testing.T) {
-	if len(nativeAddedSettings) != 48 {
-		t.Fatalf("nativeAddedSettings = %d, want 48", len(nativeAddedSettings))
+	if len(nativeAddedSettings) != 51 {
+		t.Fatalf("nativeAddedSettings = %d, want 51", len(nativeAddedSettings))
 	}
 	cases := []struct {
 		key    string
@@ -1192,6 +1201,9 @@ func TestNativeSettingsAdditionsRegression(t *testing.T) {
 		{"screenshot_folder", EffectNow, ""},
 		{"dsp_gain", EffectNow, "DARNER_DSP_GAIN"},
 		{"preload_workers", EffectStart, "DARNER_PRELOAD_JOBS"},
+		{"color_temperature", EffectNow, ""},
+		{"sharper_textures", EffectNow, ""},
+		{"stay_under_screen", EffectNow, ""},
 	}
 	if len(cases) != len(nativeAddedSettings) {
 		t.Fatalf("test table has %d keys, nativeAddedSettings has %d", len(cases), len(nativeAddedSettings))

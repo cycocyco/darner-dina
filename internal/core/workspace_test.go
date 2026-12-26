@@ -52,7 +52,6 @@ func TestWorkspaceEffectiveValuesAndWrites(t *testing.T) {
 		"resolution":           "2560x1440",
 		"upscaler":             "fsr",
 		"upscaler_mode":        "default", // absent from fixture -> default
-		"engine":               "classic",
 		"console":              "series-x",
 		"dlss5.enabled":        "On",
 		"dlss5.intensity":      "80%",
@@ -111,11 +110,11 @@ func TestWorkspaceEffectiveValuesAndWrites(t *testing.T) {
 		t.Errorf("dlss5 backup wrong:\n%s", bakDLSS)
 	}
 	// menu_style write preserves comments and DARNER_* lines.
-	if err := ws.SetValue("engine", "native"); err != nil {
-		t.Fatalf("SetValue engine: %v", err)
+	if err := ws.SetValue("console", "series-s"); err != nil {
+		t.Fatalf("SetValue console: %v", err)
 	}
 	gotMenu, _ := os.ReadFile(paths.MenuStyleFile)
-	for _, want := range []string{"engine = native", "DARNER_FRAME_GENERATION = 3x", "; menu_style.ini test fixture", "unknown_menu = keep_me"} {
+	for _, want := range []string{"console = series-s", "engine = classic", "DARNER_FRAME_GENERATION = 3x", "; menu_style.ini test fixture", "unknown_menu = keep_me"} {
 		if !strings.Contains(string(gotMenu), want) {
 			t.Errorf("menu_style missing %q:\n%s", want, gotMenu)
 		}
@@ -131,8 +130,8 @@ func TestWorkspaceEffectiveValuesAndWrites(t *testing.T) {
 	if ev, _ := ws2.Effective("dlss5.intensity"); ev.Raw != "95%" {
 		t.Errorf("reloaded dlss5.intensity = %q", ev.Raw)
 	}
-	if ev, _ := ws2.Effective("engine"); ev.Raw != "native" {
-		t.Errorf("reloaded engine = %q", ev.Raw)
+	if ev, _ := ws2.Effective("console"); ev.Raw != "series-s" {
+		t.Errorf("reloaded console = %q", ev.Raw)
 	}
 }
 
@@ -275,7 +274,6 @@ func TestWorkspaceEnvRawMapping(t *testing.T) {
 	paths, env := setupWorkspaceFixture(t)
 	env["DARNER_UPSCALER"] = "2"
 	env["DARNER_FRAME_GENERATION"] = "4"
-	env["DARNER_ENGINE"] = "classic"
 	ws, err := LoadWorkspace(paths, env)
 	if err != nil {
 		t.Fatal(err)
@@ -286,9 +284,6 @@ func TestWorkspaceEnvRawMapping(t *testing.T) {
 	if ev, _ := ws.Effective("frame_generation"); ev.Raw != "4x" || !ev.Locked || ev.LockedIn != "env" {
 		// Process env wins over the menu_style DARNER_ line.
 		t.Errorf("numeric env frame_generation = %+v", ev)
-	}
-	if ev, _ := ws.Effective("engine"); ev.Raw != "classic" || !ev.Locked {
-		t.Errorf("env engine = %+v", ev)
 	}
 }
 

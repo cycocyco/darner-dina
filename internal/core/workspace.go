@@ -285,7 +285,7 @@ func envRawFor(s Setting, text string) string {
 		case "2":
 			return "fsr"
 		case "3":
-			return "dittosr"
+			return "xess"
 		}
 	case "frame_generator":
 		switch t {
@@ -293,10 +293,6 @@ func envRawFor(s Setting, text string) string {
 			return "dlss"
 		case "2":
 			return "fsr"
-		case "3":
-			return "mvfg"
-		case "4":
-			return "ditto"
 		}
 	case "frame_generation":
 		switch t {
@@ -381,7 +377,7 @@ func (w *Workspace) SetValues(values map[string]string) error {
 	if len(values) == 0 {
 		return nil
 	}
-	// Native reads neural_rendering from settings.ini while Classic reads
+	// settings.ini neural_rendering and dlss5.ini enabled are two copies;
 	// enabled from dlss5.ini; mirror the toggle so both modes agree and
 	// F1/launcher edits stay in sync.
 	if v, ok := values["neural_rendering"]; ok {

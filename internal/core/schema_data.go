@@ -87,9 +87,9 @@ func expertSetting(key, label, about string, kind SettingKind, choices []Choice,
 }
 
 // pictureSetting builds one of the native settings.rs Page::Picture options
-// written to settings.ini's [picture] section. Native keeps these in
-// settings.ini; classic keeps some of the same keys in menu_style.ini STARTS.
-// The launcher writes the native form so a key is never listed twice.
+// written to settings.ini's [picture] section. Some of the same keys also
+// appear in menu_style.ini STARTS; the launcher writes the settings.ini form
+// so a key is never listed twice.
 func pictureSetting(key, label, about string, kind SettingKind, choices []Choice, effect EffectTiming, group string, pages []string, env ...string) Setting {
 	return Setting{
 		Key: key, File: KindSettings, FileLabel: SettingsFileName, Section: "picture",
@@ -163,17 +163,14 @@ func defaultEffectText(e EffectTiming) string {
 }
 
 func buildSchema() {
-	// settings.ini choices.
-	// Darner has two engines sharing settings.ini: Classic
-	// (crates/darner-game/src/settings.rs) and Native
-	// (native/crates/darner-game/src/settings.rs). Where their lists differ
-	// we keep the union so a value accepted by either official engine is
-	// offered; see schema_audit_test.go for the per-engine lists.
+	// settings.ini choices, from native/crates/darner-game/src/settings.rs
+	// (Classic was removed in Darner v2026.12.25.01; the audit test still
+	// parses the leftover crates/ table to catch drift).
 	resChoices := choicePairs(
 		"5120x1440", "5120 × 1440", "3840x2400", "3840 × 2400",
 		"3840x2160", "3840 × 2160", "3840x1600", "3840 × 1600",
 		"3440x1440", "3440 × 1440", "2560x1600", "2560 × 1600",
-		"2560x1440", "2560 × 1440", "1920x1200", "1920 × 1200",
+		"2560x1440", "2560 × 1440", "2560x1080", "2560 × 1080", "1920x1200", "1920 × 1200",
 		"1920x1080", "1920 × 1080", "1680x1050", "1680 × 1050",
 		"1664x936", "1664 × 936", "1280x800", "1280 × 800",
 		"1280x720", "1280 × 720",
@@ -187,7 +184,7 @@ func buildSchema() {
 		"158", "158 FPS（165 Hz VRR）", "165", "165 FPS",
 		"224", "224 FPS（240 Hz VRR）", "240", "240 FPS", "unlimited", "无限制",
 	)
-	upscalerChoices := choicePairs("off", "关闭", "dlss", "DLSS", "fsr", "FSR", "dittosr", "DittoSR", "xess", "XeSS")
+	upscalerChoices := choicePairs("off", "关闭", "dlss", "DLSS", "fsr", "FSR", "xess", "XeSS") // DittoSR 已随 Classic 移除（v2026.12.25.01）
 	upscalerModeChoices := choicePairs(
 		"native", "原生 DLAA", "ultra quality", "超高质量", "quality", "质量",
 		"balanced", "平衡", "performance", "性能", "ultra performance", "超级性能",
@@ -199,7 +196,7 @@ func buildSchema() {
 	}
 	sharpChoices = append(sharpChoices, ch("1", "1.00"))
 	frameGenChoices := choicePairs("off", "关", "2x", "2×", "3x", "3×", "4x", "4×", "5x", "5×", "6x", "6×")
-	frameGenKindChoices := choicePairs("dlss", "DLSS", "fsr", "FSR", "mvfg", "MVFG", "ditto", "DittoSR") // XeSS 帧生成 Darner 尚未实现，不提供选项
+	frameGenKindChoices := choicePairs("dlss", "DLSS", "fsr", "FSR") // MVFG/DittoSR 已移除；XeSS 帧生成 Darner 尚未实现，均不提供选项
 	exposureChoices := choicePairs(
 		"-2.0", "-2.0", "-1.5", "-1.5", "-1.0", "-1.0", "-0.75", "-0.75",
 		"-0.5", "-0.5", "-0.25", "-0.25", "0.0", "0.0", "+0.25", "+0.25",
@@ -227,7 +224,6 @@ func buildSchema() {
 	qualityChoices := choicePairs("low", "低", "medium", "中", "high", "高", "ultra", "超高")
 
 	// menu_style.ini choices.
-	engineChoices := choicePairs("native", "Native", "classic", "Classic")
 	consoleChoices := choicePairs("series-s", "Series S", "series-x", "Series X")
 	displayModeChoices := choicePairs("windowed", "窗口", "borderless", "无边框全屏")
 	dlssPresetChoices := choicePairs("default", "默认 (M)", "k", "K", "j", "J", "m", "M", "l", "L")
@@ -275,6 +271,7 @@ func buildSchema() {
 	mirrorLightChoices := choicePairs("1", "1（默认）", "off", "关", "2", "2", "4", "4")
 	neutralProbeChoices := choicePairs("off", "关", "on", "开 (0.3)")
 	leaveOutChoices := choicePairs("run", "运行", "left out", "省略")
+	colorTempChoices := rawChoices("-100%", "-80%", "-60%", "-50%", "-40%", "-30%", "-20%", "-10%", "0%", "+10%", "+20%", "+30%", "+40%", "+50%", "+60%", "+80%", "+100%")
 	weatherChoices := choicePairs("game", "游戏默认", "rain", "游戏默认 + 下雨", "varied", "多变")
 	panelScaleChoices := rawChoices("50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "120%", "125%", "130%", "140%", "150%", "200%", "250%")
 	panelSideChoices := choicePairs("left", "左", "right", "右")
@@ -302,10 +299,6 @@ func buildSchema() {
 
 	Schema = []Setting{
 		// ---- overview: menu_style.ini ----
-		{Key: "engine", File: KindMenuStyle, FileLabel: menuFile, Label: "游戏启动方式",
-			About: "原生：用你自己的游戏文件生成的 Windows 程序，更快。经典：由 Darner 运行主机程序，与以前相同。下次启动生效。",
-			Kind:  KindSegmented, Choices: engineChoices, Default: "native",
-			EnvVars: []string{"DARNER_ENGINE"}, Effect: EffectNextStart, Pages: []string{PageOverview}, Group: "start"},
 		{Key: "console", File: KindMenuStyle, FileLabel: menuFile, Label: "主机",
 			About: "游戏看到的主机（设备类型和内存）：游戏据此选择设置。值必须是精确小写 series-s / series-x。下次启动生效。",
 			Kind:  KindSegmented, Choices: consoleChoices, Default: "series-x",
@@ -325,10 +318,16 @@ func buildSchema() {
 		{Key: "motion_blur", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "动态模糊",
 			About: "游戏自带动态模糊。", Kind: KindSwitch, Choices: offOnChoices(), Default: "default",
 			Effect: EffectReset, Pages: []string{PageGraphics}, Group: "display"},
+		pictureSetting("color_temperature", "色温",
+			"在界面之前让画面更冷或更暖。低于 0% 减少黄色、增加蓝色，高于 0% 则相反；灰色亮度不变。0% 为作品自身的画面。立即生效。",
+			KindSelect, colorTempChoices, EffectNow, GroupDisplay, []string{PageGraphics}),
+		pictureSetting("stay_under_screen", "保持低于屏幕刷新率",
+			"限制游戏帧率，使包括生成帧在内的最终帧数略低于屏幕每秒能显示的数量。开启帧生成后画面撕裂时可使用。真实帧数不会低于 30。立即生效。",
+			KindSwitch, offOnChoices(), EffectNow, GroupFrameGen, []string{PageFrameGen}),
 
 		// ---- graphics: upscaler ----
 		{Key: "upscaler", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "超分辨率",
-			About: "画面超分辨率技术：NVIDIA DLSS、AMD FSR（支持 FSR 4 则用 FSR 4，否则 FSR 3.1）、DittoSR 或 XeSS，替代游戏自带超分（关闭）。",
+			About: "画面超分辨率技术：NVIDIA DLSS、AMD FSR（支持 FSR 4 则用 FSR 4，否则 FSR 3.1）或 XeSS，替代游戏自带超分（关闭）。",
 			Kind:  KindSegmented, Choices: upscalerChoices, Default: "default",
 			EnvVars: []string{"DARNER_UPSCALER"}, Effect: EffectReset, Pages: []string{PageGraphics}, Group: "upscale"},
 		{Key: "upscaler_mode", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "超分档位",
@@ -354,10 +353,10 @@ func buildSchema() {
 			KindSwitch, offOnChoices(), EffectStart, GroupUpscale, []string{PageGraphics}, "DARNER_RR_RAW"),
 
 		// ---- graphics: DLSS 5 (dlss5.ini) ----
-		// dlss5.enabled is Classic's copy of neural_rendering; the UI shows
+		// dlss5.enabled is the dlss5.ini copy of neural_rendering; the UI shows
 		// only the latter and Workspace mirrors writes to both files.
 		{Key: "dlss5.enabled", File: KindDLSS5, FileLabel: dlssFile, Label: "启用神经渲染",
-			About: "Classic 模式的神经渲染开关，与「神经渲染（DLSS 5）」同步。",
+			About: "dlss5.ini 的神经渲染开关，与「神经渲染（DLSS 5）」同步。",
 			Kind:  KindSwitch, Choices: dlssOnOff, Default: "Off", Effect: EffectNextStart},
 		{Key: "dlss5.preset", File: KindDLSS5, FileLabel: dlssFile, Label: "NR 预设",
 			About: "NVIDIA 的四种神经模型（A 到 D）之一；切换后会重新加载模型，可能短暂卡顿。默认 A。",
@@ -400,11 +399,11 @@ func buildSchema() {
 
 		// ---- frame generation ----
 		{Key: "frame_generation", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "帧生成",
-			About: "在游戏帧之间生成的画面数：每帧 1 到 5 张（2x 到 6x；FSR 与 DittoSR 只生成一张）。需要 DLSS、FSR 或 DittoSR 超分。",
+			About: "在游戏帧之间生成的画面数：每帧 1 到 5 张（2x 到 6x；FSR 只生成一张）。需要 DLSS 或 FSR 超分。",
 			Kind:  KindSegmented, Choices: frameGenChoices, Default: "default",
 			EnvVars: []string{"DARNER_FRAME_GENERATION"}, Effect: EffectNow, Pages: []string{PageFrameGen}, Group: "framegen"},
 		{Key: "frame_generator", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "帧生成类型",
-			About: "生成中间帧的技术：DLSS、FSR、MVFG、DittoSR 或 XeSS。Darner 尚未实现 XeSS 帧生成；DittoSR 需自备 dittosr 文件夹。",
+			About: "生成中间帧的技术：NVIDIA DLSS（Streamline）或 AMD FSR。Darner 尚未实现 XeSS 帧生成。",
 			Kind:  KindSegmented, Choices: frameGenKindChoices, Default: "default",
 			EnvVars: []string{"DARNER_FRAME_GENERATOR"}, Effect: EffectNow, Pages: []string{PageFrameGen}, Group: "framegen"},
 		{Key: "reflex", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "NVIDIA Reflex",
@@ -497,6 +496,9 @@ func buildSchema() {
 			About: "将流式纹理整体降低 1 或 2 级，每降 1 级约节省近景纹理四分之三显存，适合显存吃紧时使用。",
 			Kind:  KindSegmented, Choices: textureDetailChoices, Default: "default",
 			EnvVars: []string{"DARNER_TEXTURE_DETAIL"}, Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
+		pictureSetting("sharper_textures", "更清晰的纹理",
+			"按屏幕大小加载纹理，而不是按超分所用的较小画面加载，并且高速行驶时不再限制纹理细节。会占用更多显存：显存快满时请保持关闭。立即生效。",
+			KindSwitch, offOnChoices(), EffectNow, "quality", []string{PageAdvanced}),
 		{Key: "crowd_density", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "行人密度",
 			About: "街上行人与摊位旁的人数，按游戏自身数量的比例（0% 到 150%）。立即作用于之后出现的人。",
 			Kind:  KindSelect, Choices: densityChoices(), Default: "default",

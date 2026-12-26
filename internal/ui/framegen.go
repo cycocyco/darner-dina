@@ -27,7 +27,7 @@ func frameGenSettingGroups() []settingsGroup {
 	ray := takePageGroup(core.PageFrameGen, core.GroupRay, seen)
 	expert := takeExpertSettings([]string{core.PageFrameGen}, false, seen)
 	groups := []settingsGroup{
-		{Title: "帧生成", Hint: "Darner 官方尚未实现 XeSS 帧生成，选 XeSS 不会生成帧；自行注入的生成帧也不计入 Darner 帧率统计。DittoSR 帧生成需自备 dittosr 文件夹（amd_fidelityfx_dx12.dll）放在 darner.exe 旁。", Items: frameGen},
+		{Title: "帧生成", Hint: "Darner 官方尚未实现 XeSS 帧生成；MVFG 与 DittoSR 已随 Classic 移除。自行注入的生成帧不计入 Darner 帧率统计。", Items: frameGen},
 		{Title: "光线与模型", Items: ray},
 		{Title: "专家设置", Hint: expertGroupHint, Items: expert, Key: "framegen", Collapsible: true},
 	}

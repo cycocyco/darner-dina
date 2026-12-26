@@ -15,10 +15,12 @@ const (
 	nativeLogBegins     = "everything is in place; the game begins"
 )
 
-// LastLaunchMode reads the newest Darner play log and reports whether the
-// last start actually used Native or fell back to Classic, with the reason
-// when it fell back (e.g. Resizable BAR or game-file validation failure).
-// It returns ok=false when no recognizable play log is found.
+// LastLaunchMode reads the newest Darner play log and reports the mode the
+// last start used. Since Darner v2026.12.25.01 there is only the former
+// Native program (Classic was removed), so a recognizable new log reports
+// Native; "Classic" is still reported for old logs that fell back, with the
+// fallback reason. It returns ok=false when no recognizable play log is
+// found.
 func LastLaunchMode(paths Paths) (mode string, reason string, ok bool) {
 	path := latestPlayLog(paths)
 	if path == "" {
@@ -279,6 +281,12 @@ func parseLaunchModeText(text string) (mode string, reason string, ok bool) {
 			fallbackFound = true
 			continue
 		}
+		if strings.Contains(lowRest, "ask for classic") {
+			// v2026.12.25.01+: settings still ask for Classic, which no
+			// longer exists; the native program runs anyway.
+			sawNativeProgram = true
+			continue
+		}
 		if strings.Contains(lowRest, "the game is running already") {
 			alreadyRunning = true
 			continue
@@ -299,7 +307,9 @@ func parseLaunchModeText(text string) (mode string, reason string, ok bool) {
 		return "", "", false
 	}
 	if valid {
-		return launchModeClassic, "", true
+		// No fallback line: since v2026.12.25.01 the native program is the
+		// only way the game starts.
+		return launchModeNative, "", true
 	}
 	return "", "", false
 }

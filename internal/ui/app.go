@@ -792,16 +792,9 @@ func (a *App) modeString() string {
 	if a.ws == nil {
 		return ""
 	}
-	engine, err1 := a.ws.Effective("engine")
-	console, err2 := a.ws.Effective("console")
-	if err1 != nil || err2 != nil {
+	console, err := a.ws.Effective("console")
+	if err != nil {
 		return ""
-	}
-	eng := "Native"
-	if strings.EqualFold(engine.Raw, "classic") {
-		eng = "Classic"
-	} else if !strings.EqualFold(engine.Raw, "native") {
-		eng = engine.Raw
 	}
 	con := "Series X"
 	if strings.EqualFold(console.Raw, "series-s") {
@@ -809,7 +802,7 @@ func (a *App) modeString() string {
 	} else if !strings.EqualFold(console.Raw, "series-x") {
 		con = console.Raw
 	}
-	return eng + " · " + con
+	return con
 }
 
 // ---- state management ----

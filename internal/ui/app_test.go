@@ -320,7 +320,7 @@ func TestOverviewLayoutAndTheme(t *testing.T) {
 	if !strings.Contains(strings.Join(f.tt.Texts(), "|"), "darner v2026.12.24.04") {
 		t.Errorf("status version missing: %v", f.tt.Texts())
 	}
-	if !strings.Contains(strings.Join(f.tt.Texts(), "|"), "Native · Series X") {
+	if !strings.Contains(strings.Join(f.tt.Texts(), "|"), "Series X") {
 		t.Errorf("status mode missing: %v", f.tt.Texts())
 	}
 	if u := f.tt.Untracked(); len(u) > 0 {
@@ -330,10 +330,6 @@ func TestOverviewLayoutAndTheme(t *testing.T) {
 
 func TestOverviewInteractionsAndRepos(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
-	f.click("Classic")
-	if !strings.Contains(f.read(filepath.Join(f.titleDir, "menu_style.ini")), "engine = classic") {
-		t.Error("Classic did not write menu_style.ini engine")
-	}
 	f.click("Series S")
 	if !strings.Contains(f.read(filepath.Join(f.titleDir, "menu_style.ini")), "console = series-s") {
 		t.Error("Series S did not write menu_style.ini console")

@@ -85,9 +85,16 @@ func TestLastLaunchModeNativeAndFallbacks(t *testing.T) {
 			wantOK:     true,
 		},
 		{
-			name:     "classic without native line",
+			name:     "new version without native line",
 			content:  logHeaderSample + "gpu            NVIDIA GeForce RTX 5080\n",
-			wantMode: "Classic",
+			wantMode: "Native",
+			wantOK:   true,
+		},
+		{
+			name: "classic asked but removed",
+			content: logHeaderSample +
+				"native         the settings ask for Classic, which this version no longer has\n",
+			wantMode: "Native",
 			wantOK:   true,
 		},
 		{
