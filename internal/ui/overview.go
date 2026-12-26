@@ -356,6 +356,8 @@ func (a *App) envCheckCard() {
 		_ = btn
 	}
 	card("环境检查", "路径定位与启动前自动检测", func() {
+		mgo.Text("请选择外层的 darner.exe，不要选择 native 文件夹内的同名文件（那是生成的游戏程序）。").
+			Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(colAmber), s.LineHeight(1.5), s.Padding(8, 20, 4, 20))
 		cardRows(func() {
 			for i, item := range pathItems {
 				it := item

@@ -186,6 +186,8 @@ func (a *App) independentDirCard() {
 		mgo.Column().Style(s.Padding(6, 20, 16), s.Gap(2)).Children(func() {
 			mgo.Text("启动器会把 Darner 本体、data 与 cache 归整到你选择的独立目录，并更新路径让之后启动自动指向该目录。移动前先扫描清单，确认后才执行；移动过程会写入回退日志，可按日志手动回退。").
 				Style(s.FontSize(12), s.TextColor(colTextFaint), s.LineHeight(1.55), s.Padding(6, 0, 8, 0))
+			mgo.Text("整理完成后如仍有文件夹未搬迁，是 Darner 本体不允许直接移动；启动器已传入参数，下次启动游戏时 Darner 会自行搬迁。").
+				Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(colAmber), s.LineHeight(1.55), s.Padding(0, 0, 8, 0))
 			if a.running {
 				mgo.Text("游戏运行中：独立目录整理已锁定，请退出游戏后再操作。").
 					Style(s.FontSize(12), s.TextColor(colAmber), s.Padding(0, 0, 6, 0))

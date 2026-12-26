@@ -71,6 +71,11 @@ func PreflightLaunch(p Paths, env Env) []CheckItem {
 	// Truncated downloads: a 0-byte or stub exe spawns and dies instantly
 	// (or is killed by antivirus) with nothing on screen. Darner is ~38 MB
 	// and the game executable is far larger; only flag absurd sizes.
+	if p.DarnerExe != "" && IsNativeGeneratedExe(p.DarnerExe) {
+		add("darner-native", "选错了 darner.exe",
+			"当前选中的是 native 文件夹内生成的游戏程序，不是 Darner 本体；请选择外层的 darner.exe",
+			CheckBad, "选错文件")
+	}
 	if size, ok := fileSize(p.DarnerExe); ok && size < 1<<20 {
 		add("darner-size", "Darner 本体大小异常",
 			fmt.Sprintf("%s 只有 %d 字节，疑似下载不完整，请重新下载 darner.exe", p.DarnerExe, size),

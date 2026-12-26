@@ -601,10 +601,30 @@ func ValidateDarnerExe(path string) error {
 	if !strings.EqualFold(basePath(path), DarnerExeName) {
 		return fmt.Errorf("Darner 本体文件名必须是 darner.exe（当前为 %s）：请把文件改名为 darner.exe 后重新选择", basePath(path))
 	}
+	if IsNativeGeneratedExe(path) {
+		return errors.New("选中的是 native 文件夹内生成的游戏程序，不是 Darner 本体：请选择外层的 darner.exe")
+	}
 	if runtime.GOOS != "windows" && st.Mode()&0o111 == 0 {
 		return fmt.Errorf("%s 没有可执行权限", path)
 	}
 	return nil
+}
+
+// IsNativeGeneratedExe reports whether path looks like the generated game
+// program inside the native folder rather than the outer Darner binary:
+// the parent folder is named "native", or generated-program marker files
+// sit beside it. Selecting it breaks the launch environment.
+func IsNativeGeneratedExe(path string) bool {
+	dir := dirPath(path)
+	if strings.EqualFold(basePath(dir), "native") {
+		return true
+	}
+	for _, marker := range []string{"darner_native.dll", "prepared.txt", "render.pack"} {
+		if fileExists(joinPath(dir, marker)) {
+			return true
+		}
+	}
+	return false
 }
 
 // DiscoverGameDir finds game_scarlett_master.exe beside darner.exe first,
