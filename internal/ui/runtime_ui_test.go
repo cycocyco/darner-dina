@@ -112,7 +112,7 @@ func TestRuntimePageWithCoreListRuntimes(t *testing.T) {
 	f.click("运行时")
 	for _, name := range []string{
 		"NVIDIA Streamline / DLSS", "AMD FidelityFX FSR", "DLSS 5 神经渲染",
-		"Intel XeSS 帧生成", "Agility SDK (D3D12)", "运行时清单",
+		"Intel XeSS 帧生成", "MFG 解锁（RTX 20/30）", "Agility SDK (D3D12)", "运行时清单",
 	} {
 		if !f.tt.HasText(name) {
 			t.Errorf("runtime page missing core item %q; texts=%v", name, f.tt.Texts())
@@ -159,7 +159,7 @@ func TestRuntimeDownloadSuccessAndRetryAfterFailure(t *testing.T) {
 		}
 		return out
 	}
-	f.app.opts.DownloadRuntime = func(paths core.Paths, id string, progress func(done, total int64)) error {
+	f.app.opts.DownloadRuntime = func(paths core.Paths, id, source string, progress func(done, total int64)) error {
 		calls = append(calls, id)
 		progress(5, 10)
 		progress(10, 10)
@@ -214,7 +214,7 @@ func TestRuntimeOpenTargetDirAndRunningLock(t *testing.T) {
 	items[2].Path = target
 	f.app.opts.ListRuntimes = func(core.Paths) []core.RuntimeItem { return items }
 	downloads := 0
-	f.app.opts.DownloadRuntime = func(paths core.Paths, id string, progress func(done, total int64)) error {
+	f.app.opts.DownloadRuntime = func(paths core.Paths, id, source string, progress func(done, total int64)) error {
 		downloads++
 		return nil
 	}
@@ -423,7 +423,7 @@ func TestRuntimeReuseBusyDisablesDownload(t *testing.T) {
 	items := runtimeFixtureItems(f)
 	f.app.opts.ListRuntimes = func(core.Paths) []core.RuntimeItem { return items }
 	downloads, reuses := 0, 0
-	f.app.opts.DownloadRuntime = func(core.Paths, string, func(int64, int64)) error {
+	f.app.opts.DownloadRuntime = func(core.Paths, string, string, func(int64, int64)) error {
 		downloads++
 		return nil
 	}
@@ -487,7 +487,7 @@ func TestRuntimeReuseWithCoreReuseRuntime(t *testing.T) {
 	if dialogTitle != "选择已有「AMD FidelityFX FSR」运行时所在的文件夹" {
 		t.Errorf("folder dialog title = %q", dialogTitle)
 	}
-	if !f.tt.HasText("已复用运行时「AMD FidelityFX FSR」。") || !f.tt.HasText("已安装 3 / 5") {
+	if !f.tt.HasText("已复用运行时「AMD FidelityFX FSR」。") || !f.tt.HasText("已安装 3 / 6") {
 		t.Errorf("real core reuse did not refresh the page: %v", f.tt.Texts())
 	}
 	target := filepath.Join(f.darnerDir, "amd-fidelityfx")
@@ -501,5 +501,39 @@ func TestRuntimeReuseWithCoreReuseRuntime(t *testing.T) {
 	}
 	if _, ok := f.tt.Find("复用 AMD FidelityFX FSR"); !ok {
 		t.Error("reuse button missing after real core reuse")
+	}
+}
+
+func TestRuntimeDownloadSourcePicker(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	items := runtimeFixtureItems(f)
+	f.app.opts.ListRuntimes = func(core.Paths) []core.RuntimeItem { return items }
+	var gotSource string
+	f.app.opts.DownloadRuntime = func(paths core.Paths, id, source string, progress func(done, total int64)) error {
+		gotSource = source
+		return nil
+	}
+	f.click("运行时")
+	if !f.tt.HasText("下载源") || !f.tt.HasText("官方直连") || !f.tt.HasText("国内镜像加速") {
+		t.Fatalf("download source picker missing: %v", f.tt.Texts())
+	}
+	if !f.tt.HasText("镜像为第三方加速服务，文件经 SHA256 校验，失败自动回退官方源。") {
+		t.Errorf("mirror note missing: %v", f.tt.Texts())
+	}
+	f.click("国内镜像加速")
+	if f.app.cfg.DownloadSource != core.DownloadSourceMirror {
+		t.Fatalf("cfg download_source = %q", f.app.cfg.DownloadSource)
+	}
+	cfg, _, exists, err := core.LoadConfig(f.app.env, f.app.base)
+	if err != nil || !exists || cfg.DownloadSource != core.DownloadSourceMirror {
+		t.Fatalf("persisted cfg = %+v exists=%v err=%v", cfg, exists, err)
+	}
+	f.click("下载 AMD FidelityFX FSR")
+	if gotSource != core.DownloadSourceMirror {
+		t.Errorf("download source passed = %q, want mirror", gotSource)
+	}
+	f.click("官方直连")
+	if f.app.cfg.DownloadSource != core.DownloadSourceOfficial {
+		t.Errorf("cfg after switch back = %q", f.app.cfg.DownloadSource)
 	}
 }

@@ -22,17 +22,20 @@ const (
 	RuntimeDLSS5   = "dlss5-neural"
 	RuntimeXeSS    = "xess"
 	RuntimeAgility = "agility-sdk"
+	RuntimeMFG     = "mfg-unlocker"
 
 	runtimeNvidiaVersion  = "v2.14.16"
 	runtimeAMDVersion     = "v2.4.0"
 	runtimeXeSSVersion    = "v3.0.2"
 	runtimeAgilityVersion = "1.620.2"
+	runtimeMFGVersion     = "v1.8.1"
 
 	runtimeNvidiaSizeMB  = 120 // size of the extracted files (portable_fetch.rs)
 	runtimeAMDSizeMB     = 85  // get-amd-fsr.ps1
 	runtimeDLSS5SizeMB   = int(DLSS5RuntimeSize / (1024 * 1024))
 	runtimeXeSSSizeMB    = 73 // XeSS_SDK_3.0.2.zip, 76,837,949 bytes
 	runtimeAgilitySizeMB = 0
+	runtimeMFGSizeMB     = 7 // MFGUnlocker-v1.8.1.zip, 6,731,253 bytes
 
 	runtimeUserAgent   = "darner-dina"
 	maxZipEntryBytes   = int64(100_000_000)
@@ -123,10 +126,84 @@ var (
 		{Name: "bin/libxell.dll", Dest: "libxell.dll"},
 	}
 
+	mfgRuntimeURL = "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.8.1/MFGUnlocker-v1.8.1.zip"
+	// SHA-256 of MFGUnlocker-v1.8.1.zip from dashdogy/MFG-Unlocker (MIT).
+	mfgRuntimeSHA     = "76c935760981f9870f63d5d0295ae75d4eeb69c97ccc6bdfc32fcdfab414fd1a"
+	mfgRuntimeLimit   = int64(50_000_000)
+	mfgRuntimeEntries = []zipEntry{
+		{Name: "MFGUnlocker.dll", Dest: "MFGUnlocker.dll"},
+	}
+
 	// runtimeHTTPClient is built per download so proxy detection sees the
 	// proxy state at download time (same auto-detection as updates).
 	runtimeHTTPClient = func() *http.Client { return ProxyHTTPClient(runtimeHTTPTimeout) }
 )
+
+// Download sources for runtime files, stored in config.json as
+// download_source. Mirror mode prefixes GitHub URLs with public third-party
+// acceleration services; every file still has to pass its pinned SHA256
+// check, and any mirror failure falls back to the official URL.
+const (
+	DownloadSourceOfficial = "official"
+	DownloadSourceMirror   = "mirror"
+)
+
+// mirrorPrefixes are public ghproxy-style acceleration prefixes, tried in
+// order. A variable only so tests can point them at an httptest server.
+var mirrorPrefixes = []string{
+	"https://ghfast.top/",
+	"https://gh-proxy.com/",
+	"https://ghproxy.net/",
+}
+
+// NormalizeDownloadSource maps a stored config value to a known source;
+// anything unknown (including empty) means official.
+func NormalizeDownloadSource(source string) string {
+	if source == DownloadSourceMirror {
+		return DownloadSourceMirror
+	}
+	return DownloadSourceOfficial
+}
+
+// downloadCandidates returns the URLs to try for one file, in order. In
+// mirror mode GitHub URLs get each acceleration prefix first and the
+// official URL last; other URLs and official mode are tried as-is.
+func downloadCandidates(rawURL, source string) []string {
+	if NormalizeDownloadSource(source) != DownloadSourceMirror ||
+		(!strings.HasPrefix(rawURL, "https://github.com/") &&
+			!strings.HasPrefix(rawURL, "https://raw.githubusercontent.com/")) {
+		return []string{rawURL}
+	}
+	out := make([]string, 0, len(mirrorPrefixes)+1)
+	for _, prefix := range mirrorPrefixes {
+		out = append(out, prefix+rawURL)
+	}
+	return append(out, rawURL)
+}
+
+// downloadVerified tries each candidate URL in order until one downloads
+// and passes the pinned SHA256 check. A mirror serving wrong or corrupt
+// bytes therefore never installs: it just moves on to the next candidate,
+// ending with the official URL.
+func downloadVerified(client *http.Client, rawURL, source, dest string, limit int64, expectedSHA string, progress func(done, total int64)) (int64, error) {
+	candidates := downloadCandidates(rawURL, source)
+	var lastErr error
+	for _, candidate := range candidates {
+		done, err := downloadURLToFile(client, candidate, dest, limit, progress)
+		if err == nil {
+			err = verifyFileSHA256(dest, expectedSHA)
+		}
+		if err == nil {
+			return done, nil
+		}
+		lastErr = err
+		_ = os.Remove(dest)
+	}
+	if len(candidates) > 1 {
+		return 0, fmt.Errorf("镜像与官方源均下载失败：%w", lastErr)
+	}
+	return 0, lastErr
+}
 
 var (
 	nvidiaRuntimeDLLs = []string{
@@ -152,11 +229,11 @@ var (
 )
 
 // ListRuntimes detects the runtime files Darner uses. It only reads the
-// filesystem and returns the five rows in a stable order.
+// filesystem and returns the six rows in a stable order.
 func ListRuntimes(paths Paths) []RuntimeItem {
 	home := paths.Home
 	exeDir := exeDirOf(paths)
-	items := make([]RuntimeItem, 0, 5)
+	items := make([]RuntimeItem, 0, 6)
 
 	// The FULL package carries these folders beside darner.exe, while
 	// `darner get-dlss` / `darner get-fsr` download into Home. Detect both
@@ -306,6 +383,8 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 	if len(agilityCandidates) == 0 {
 		agilityNote = "未定位 darner.exe 或游戏目录，无法检测。Microsoft Agility SDK 运行时；启动器只检测不下载。"
 	}
+	items = append(items, mfgRuntimeItem(paths, exeDir))
+
 	items = append(items, RuntimeItem{
 		ID:           RuntimeAgility,
 		Name:         "Agility SDK (D3D12)",
@@ -319,6 +398,71 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 	})
 
 	return items
+}
+
+// mfgUnlockerCandidates lists where Darner looks for an external MFG
+// unlocker DLL (docs/launchers/README.md): mfg\ or mfg-unlocker\ beside
+// darner.exe or in the Darner folder, one folder above darner.exe, or a
+// winmm.dll beside darner.exe.
+func mfgUnlockerCandidates(paths Paths, exeDir string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if p == "" || seen[normPathKey(p)] {
+			return
+		}
+		seen[normPathKey(p)] = true
+		out = append(out, p)
+	}
+	for _, base := range []string{exeDir, paths.Home} {
+		if base == "" {
+			continue
+		}
+		for _, dir := range []string{"mfg", "mfg-unlocker"} {
+			add(joinPath(base, dir, "MFGUnlocker.dll"))
+			add(joinPath(base, dir, "winmm.dll"))
+		}
+	}
+	if exeDir != "" {
+		parent := dirPath(exeDir)
+		if parent != "" && !samePath(parent, exeDir) {
+			for _, dir := range []string{"mfg", "mfg-unlocker"} {
+				add(joinPath(parent, dir, "MFGUnlocker.dll"))
+				add(joinPath(parent, dir, "winmm.dll"))
+			}
+		}
+		add(joinPath(exeDir, "winmm.dll"))
+	}
+	return out
+}
+
+func mfgRuntimeItem(paths Paths, exeDir string) RuntimeItem {
+	path := ""
+	installed := false
+	for _, candidate := range mfgUnlockerCandidates(paths, exeDir) {
+		if fileExists(candidate) {
+			path, installed = candidate, true
+			break
+		}
+	}
+	if path == "" && exeDir != "" {
+		path = joinPath(exeDir, "mfg", "MFGUnlocker.dll")
+	}
+	note := "RTX 20/30 需要；40/50 内置，无需下载。下载后还需在帧生成页开启 MFG 解锁，并备好 Streamline 文件。"
+	if exeDir == "" {
+		note = "未定位 darner.exe 目录，无法检测或下载。" + note
+	}
+	return RuntimeItem{
+		ID:           RuntimeMFG,
+		Name:         "MFG 解锁（RTX 20/30）",
+		Desc:         "MFGUnlocker.dll（多帧生成解锁，放在 mfg 文件夹）",
+		Installed:    installed,
+		Version:      runtimeMFGVersion,
+		Path:         path,
+		SizeMB:       runtimeMFGSizeMB,
+		Downloadable: true,
+		Note:         note,
+	}
 }
 
 type runtimeCandidate struct {
@@ -479,19 +623,25 @@ func filesPresent(dir string, names []string) bool {
 // expected bytes (0 while unknown). A failed download leaves the existing
 // install untouched and removes all temporary files.
 func DownloadRuntime(paths Paths, id string, progress func(done, total int64)) error {
+	return DownloadRuntimeWithSource(paths, id, DownloadSourceOfficial, progress)
+}
+
+// DownloadRuntimeWithSource is DownloadRuntime with a download source
+// (DownloadSourceOfficial or DownloadSourceMirror).
+func DownloadRuntimeWithSource(paths Paths, id, source string, progress func(done, total int64)) error {
 	switch id {
 	case RuntimeNvidia:
 		if paths.Home == "" {
 			return errors.New("未定位 Darner 文件夹（请先设置 LOCALAPPDATA 或 DARNER_HOME）")
 		}
 		target := joinPath(paths.Home, "nvidia-sdk", "Streamline")
-		return installZipRuntime(target, nvidiaRuntimeURL, nvidiaRuntimeSHA, nvidiaRuntimeEntries, nvidiaRuntimeLimit, progress)
+		return installZipRuntime(target, nvidiaRuntimeURL, source, nvidiaRuntimeSHA, nvidiaRuntimeEntries, nvidiaRuntimeLimit, progress)
 	case RuntimeAMD:
 		if paths.Home == "" {
 			return errors.New("未定位 Darner 文件夹（请先设置 LOCALAPPDATA 或 DARNER_HOME）")
 		}
 		target := joinPath(paths.Home, "amd-fidelityfx")
-		return installFilesRuntime(target, amdRuntimeBaseURL, amdRuntimeFiles, progress)
+		return installFilesRuntime(target, amdRuntimeBaseURL, source, amdRuntimeFiles, progress)
 	case RuntimeDLSS5:
 		exeDir := exeDirOf(paths)
 		if exeDir != "" {
@@ -509,7 +659,14 @@ func DownloadRuntime(paths Paths, id string, progress func(done, total int64)) e
 			return errors.New("未定位 darner.exe 目录，无法安装 XeSS 运行时")
 		}
 		target := joinPath(exeDir, "xess")
-		return installZipRuntime(target, xessRuntimeURL, xessRuntimeSHA, xessRuntimeEntries, xessRuntimeLimit, progress)
+		return installZipRuntime(target, xessRuntimeURL, source, xessRuntimeSHA, xessRuntimeEntries, xessRuntimeLimit, progress)
+	case RuntimeMFG:
+		exeDir := exeDirOf(paths)
+		if exeDir == "" {
+			return errors.New("未定位 darner.exe 目录，无法安装 MFG 解锁")
+		}
+		target := joinPath(exeDir, "mfg")
+		return installZipRuntime(target, mfgRuntimeURL, source, mfgRuntimeSHA, mfgRuntimeEntries, mfgRuntimeLimit, progress)
 	case RuntimeAgility:
 		return errors.New("Agility SDK 运行时只检测不下载：可由 Darner 自带或从 Microsoft.Direct3D.D3D12 1.620.2 NuGet 包取得 D3D12\\D3D12Core.dll 放到 darner.exe 旁")
 	default:
@@ -562,7 +719,7 @@ func prepareStage(target string) (work, payload string, cleanup func(), err erro
 	return work, payload, cleanup, nil
 }
 
-func installZipRuntime(target, rawURL, expectedSHA string, entries []zipEntry, limit int64, progress func(done, total int64)) error {
+func installZipRuntime(target, rawURL, source, expectedSHA string, entries []zipEntry, limit int64, progress func(done, total int64)) error {
 	work, payload, cleanup, err := prepareStage(target)
 	if err != nil {
 		return err
@@ -570,11 +727,8 @@ func installZipRuntime(target, rawURL, expectedSHA string, entries []zipEntry, l
 	defer cleanup()
 
 	archive := joinPath(work, "archive.zip")
-	if _, err := downloadURLToFile(runtimeHTTPClient(), rawURL, archive, limit, progress); err != nil {
+	if _, err := downloadVerified(runtimeHTTPClient(), rawURL, source, archive, limit, expectedSHA, progress); err != nil {
 		return fmt.Errorf("下载失败：%w", err)
-	}
-	if err := verifyFileSHA256(archive, expectedSHA); err != nil {
-		return err
 	}
 	if err := extractZip(archive, entries, payload, maxZipEntryBytes); err != nil {
 		return err
@@ -585,7 +739,7 @@ func installZipRuntime(target, rawURL, expectedSHA string, entries []zipEntry, l
 	return nil
 }
 
-func installFilesRuntime(target, baseURL string, files []remoteFile, progress func(done, total int64)) error {
+func installFilesRuntime(target, baseURL, source string, files []remoteFile, progress func(done, total int64)) error {
 	_, payload, cleanup, err := prepareStage(target)
 	if err != nil {
 		return err
@@ -596,7 +750,11 @@ func installFilesRuntime(target, baseURL string, files []remoteFile, progress fu
 	for i, f := range files {
 		urls[i] = strings.TrimRight(baseURL, "/") + "/" + strings.TrimLeft(f.Relative, "/")
 	}
-	total := probeContentLength(runtimeHTTPClient(), urls)
+	probeURLs := make([]string, len(urls))
+	for i, u := range urls {
+		probeURLs[i] = downloadCandidates(u, source)[0]
+	}
+	total := probeContentLength(runtimeHTTPClient(), probeURLs)
 	var done int64
 	for i, f := range files {
 		dest, err := safeJoin(payload, f.Name)
@@ -607,7 +765,7 @@ func installFilesRuntime(target, baseURL string, files []remoteFile, progress fu
 			return fmt.Errorf("创建下载目录失败：%w", err)
 		}
 		base := done
-		fileDone, err := downloadURLToFile(runtimeHTTPClient(), urls[i], dest, f.Limit, func(fileDone, fileTotal int64) {
+		fileDone, err := downloadVerified(runtimeHTTPClient(), urls[i], source, dest, f.Limit, f.SHA256, func(fileDone, fileTotal int64) {
 			if progress == nil {
 				return
 			}
@@ -623,9 +781,6 @@ func installFilesRuntime(target, baseURL string, files []remoteFile, progress fu
 		})
 		if err != nil {
 			return fmt.Errorf("%s 下载失败：%w", f.Name, err)
-		}
-		if err := verifyFileSHA256(dest, f.SHA256); err != nil {
-			return fmt.Errorf("%s：%w", f.Name, err)
 		}
 		done += fileDone
 	}

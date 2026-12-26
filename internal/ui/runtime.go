@@ -52,6 +52,35 @@ func (a *App) runtimePageHeader() {
 			Style(s.FontSize(13), s.TextColor(colTextFaint))
 		mgo.Text(runtimeReuseTip).
 			Style(s.FontSize(12.5), s.TextColor(colTextMuted))
+		a.downloadSourceRow()
+	})
+}
+
+// downloadSourceRow is the runtime download source picker: official direct
+// (default) or domestic mirror acceleration, persisted in config.json.
+func (a *App) downloadSourceRow() {
+	idx := 0
+	if core.NormalizeDownloadSource(a.cfg.DownloadSource) == core.DownloadSourceMirror {
+		idx = 1
+	}
+	sig := mgo.NewSignal(idx)
+	mgo.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(4, 0, 0, 0)).Children(func() {
+		mgo.Text("下载源").Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.NoShrink(true))
+		seg := segmentedControl(sig, "官方直连", "国内镜像加速")
+		if a.downloadingID != "" {
+			seg.Element = seg.Element.Disabled(true)
+		}
+		seg.OnChange(func() {
+			if sig.Peek() == 1 {
+				a.cfg.DownloadSource = core.DownloadSourceMirror
+			} else {
+				a.cfg.DownloadSource = core.DownloadSourceOfficial
+			}
+			a.saveConfig()
+			a.bump()
+		})
+		mgo.Text("镜像为第三方加速服务，文件经 SHA256 校验，失败自动回退官方源。").
+			Style(s.FontSize(12), s.TextColor(colTextMuted))
 	})
 }
 
@@ -108,6 +137,12 @@ func (a *App) runtimeRow(item core.RuntimeItem, last bool) {
 	if item.Installed {
 		statusColor = colGreen
 		statusText = "已安装"
+	}
+	if item.ID == core.RuntimeMFG {
+		statusText = "未找到"
+		if item.Installed {
+			statusText = "已找到"
+		}
 	}
 	rowStyle := s.Of(
 		s.Width(s.Fill),
@@ -303,7 +338,7 @@ func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 		fn()
 	}
 	run := func() {
-		err := a.opts.DownloadRuntime(a.paths, id, func(done, total int64) {
+		err := a.opts.DownloadRuntime(a.paths, id, core.NormalizeDownloadSource(a.cfg.DownloadSource), func(done, total int64) {
 			permille := runtimeProgressPermille(done, total)
 			post(func() {
 				if a.downloadingID != id {
@@ -341,7 +376,7 @@ func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 // DLSS 5 is supported; Agility SDK is detection-only and cannot be reused.
 func runtimeReusable(item core.RuntimeItem) bool {
 	switch item.ID {
-	case core.RuntimeNvidia, core.RuntimeAMD, core.RuntimeDLSS5, core.RuntimeXeSS:
+	case core.RuntimeNvidia, core.RuntimeAMD, core.RuntimeDLSS5, core.RuntimeXeSS, core.RuntimeMFG:
 		return true
 	default:
 		return false

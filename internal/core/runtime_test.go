@@ -150,7 +150,7 @@ func assertNoRuntimeLeftovers(t *testing.T, dir string) {
 func TestListRuntimesDetection(t *testing.T) {
 	paths := runtimeTestPaths(t)
 	items := ListRuntimes(paths)
-	wantIDs := []string{RuntimeNvidia, RuntimeAMD, RuntimeDLSS5, RuntimeXeSS, RuntimeAgility}
+	wantIDs := []string{RuntimeNvidia, RuntimeAMD, RuntimeDLSS5, RuntimeXeSS, RuntimeMFG, RuntimeAgility}
 	if len(items) != len(wantIDs) {
 		t.Fatalf("ListRuntimes returned %d items, want %d: %+v", len(items), len(wantIDs), items)
 	}
@@ -170,6 +170,7 @@ func TestListRuntimesDetection(t *testing.T) {
 		RuntimeAMD:     true,
 		RuntimeDLSS5:   false,
 		RuntimeXeSS:    true,
+		RuntimeMFG:     true,
 		RuntimeAgility: false,
 	} {
 		if got := findRuntime(t, items, id).Downloadable; got != wantDownloadable {

@@ -87,7 +87,7 @@ type Options struct {
 	// core.ListRuntimes, core.DownloadRuntime and core.ReuseRuntime. Tests
 	// inject them; the real app uses core.
 	ListRuntimes    func(paths core.Paths) []core.RuntimeItem
-	DownloadRuntime func(paths core.Paths, id string, progress func(done, total int64)) error
+	DownloadRuntime func(paths core.Paths, id, source string, progress func(done, total int64)) error
 	ReuseRuntime    func(paths core.Paths, id string, srcDir string) error
 	// ScanMove and ExecuteMove are hooks over core.ScanMove and core.ExecuteMove.
 	// Tests inject them; the real app scans and moves Darner files into an
@@ -311,7 +311,7 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		opts.ListRuntimes = core.ListRuntimes
 	}
 	if opts.DownloadRuntime == nil {
-		opts.DownloadRuntime = core.DownloadRuntime
+		opts.DownloadRuntime = core.DownloadRuntimeWithSource
 	}
 	if opts.ReuseRuntime == nil {
 		opts.ReuseRuntime = core.ReuseRuntime

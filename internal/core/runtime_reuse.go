@@ -58,6 +58,8 @@ func ReuseRuntime(paths Paths, id string, srcDir string) error {
 		return reuseFolderRuntime(paths, spec, srcDir)
 	case RuntimeDLSS5:
 		return reuseDLSS5Runtime(paths, srcDir)
+	case RuntimeMFG:
+		return reuseMFGRuntime(paths, srcDir)
 	case RuntimeAgility:
 		return errors.New("Agility SDK 运行时不支持复用：启动器只检测不下载")
 	default:
@@ -400,4 +402,60 @@ func verifyReusedRuntime(paths Paths, id string) error {
 		return fmt.Errorf("复用后复验失败：%s 仍未通过安装判定（%s）", id, item.Path)
 	}
 	return fmt.Errorf("复用后复验失败：未找到运行时 %s", id)
+}
+
+// reuseMFGRuntime copies an existing MFGUnlocker.dll (or winmm.dll variant)
+// from srcDir into mfg\ beside darner.exe. srcDir may hold the DLL directly,
+// in an mfg/mfg-unlocker subfolder, or anywhere below it.
+func reuseMFGRuntime(paths Paths, srcDir string) error {
+	exeDir := exeDirOf(paths)
+	if exeDir == "" {
+		return errors.New("未定位 darner.exe 目录，无法复用 MFG 解锁")
+	}
+	if strings.TrimSpace(srcDir) == "" {
+		return errors.New("未选择要复用的源文件夹")
+	}
+	if !dirExists(srcDir) {
+		return fmt.Errorf("源文件夹不存在或不是目录：%s", srcDir)
+	}
+	srcPath := ""
+	for _, name := range []string{"MFGUnlocker.dll", "winmm.dll"} {
+		for _, candidate := range []string{
+			joinPath(srcDir, name),
+			joinPath(srcDir, "mfg", name),
+			joinPath(srcDir, "mfg-unlocker", name),
+		} {
+			if fileExists(candidate) {
+				srcPath = candidate
+				break
+			}
+		}
+		if srcPath != "" {
+			break
+		}
+		if found, _, _ := searchReuseDir(srcDir, []string{name}); found != "" {
+			srcPath = joinPath(found, name)
+			break
+		}
+	}
+	if srcPath == "" {
+		return fmt.Errorf("在 %s 中未找到 MFGUnlocker.dll 或 winmm.dll", srcDir)
+	}
+	target := joinPath(exeDir, "mfg")
+	if samePath(dirPath(srcPath), target) {
+		return verifyReusedRuntime(paths, RuntimeMFG)
+	}
+	_, payload, cleanup, err := prepareStage(target)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	name := basePath(srcPath)
+	if err := copyReuseFile(srcPath, joinPath(payload, name)); err != nil {
+		return fmt.Errorf("复制 %s 失败：%w", name, err)
+	}
+	if err := replaceDir(payload, target); err != nil {
+		return err
+	}
+	return verifyReusedRuntime(paths, RuntimeMFG)
 }

@@ -30,6 +30,10 @@ type LauncherConfig struct {
 	// The UI sets this to MovePlan.TargetDir after a successful ExecuteMove.
 	IndependentDir string `json:"independent_dir,omitempty"`
 	OnboardingDone bool   `json:"onboarding_done,omitempty"`
+	// DownloadSource selects where runtime downloads come from:
+	// DownloadSourceOfficial (default, empty) or DownloadSourceMirror
+	// (public GitHub acceleration prefixes, falling back to official).
+	DownloadSource string `json:"download_source,omitempty"`
 }
 
 // LauncherBaseDir returns %LOCALAPPDATA% (or an XDG/HOME fallback on Linux)
