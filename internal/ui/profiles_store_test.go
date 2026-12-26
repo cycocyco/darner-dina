@@ -192,3 +192,71 @@ func readFileString(t *testing.T, path string) string {
 	}
 	return string(b)
 }
+
+func TestProfileBindingsApplyAndSnapshot(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{
+		withConfig: true, onboarded: true,
+		controls: "profile = custom\nsensitivity = 1\nmove_up = W\njump = Space\n",
+	})
+	ws := f.app.ws
+	p := &profile.Profile{Sections: map[string]map[string]string{
+		"controls": {"profile": "custom", "move_up": "Up", "jump": "Space", "sprint": "LSHIFT", "cover": "boguskey"},
+	}}
+	diff := diffProfile(ws, f.app.paths, p)
+	var bindChanges int
+	for _, c := range diff.Changes {
+		if c.Kind == "binding" {
+			bindChanges++
+		}
+	}
+	if bindChanges != 2 {
+		t.Errorf("binding changes = %d, want 2 (move_up, sprint): %+v", bindChanges, diff.Changes)
+	}
+	skippedBind := false
+	for _, s := range diff.Skipped {
+		if strings.Contains(s, "controls.cover") {
+			skippedBind = true
+		}
+	}
+	if !skippedBind {
+		t.Errorf("invalid binding not in skipped: %v", diff.Skipped)
+	}
+	for _, ig := range diff.Ignored {
+		if strings.HasPrefix(ig, "controls.move_up") || strings.HasPrefix(ig, "controls.sprint") {
+			t.Errorf("binding row ignored: %v", diff.Ignored)
+		}
+	}
+	if _, err := applyProfileDiff(ws, f.app.paths, diff); err != nil {
+		t.Fatal(err)
+	}
+	controls := f.read(filepath.Join(f.titleDir, "controls.ini"))
+	if !strings.Contains(controls, "move_up = Up") || !strings.Contains(controls, "sprint = LShift") {
+		t.Errorf("bindings not applied to controls.ini:\n%s", controls)
+	}
+	// Snapshot under Custom exports bindings; under Classic it must not.
+	ws2, err := core.LoadWorkspace(f.app.paths, f.app.env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := snapshotCurrentProfile(ws2, profile.Metadata{Name: "绑定快照"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Sections["controls"]["move_up"] != "Up" || snap.Sections["controls"]["jump"] != "Space" {
+		t.Errorf("snapshot bindings = %v", snap.Sections["controls"])
+	}
+	if err := ws2.SetValues(map[string]string{"profile": "classic"}); err != nil {
+		t.Fatal(err)
+	}
+	ws3, err := core.LoadWorkspace(f.app.paths, f.app.env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap2, err := snapshotCurrentProfile(ws3, profile.Metadata{Name: "经典快照"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := snap2.Sections["controls"]["move_up"]; ok {
+		t.Errorf("classic snapshot must not export bindings: %v", snap2.Sections["controls"])
+	}
+}

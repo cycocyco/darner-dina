@@ -486,6 +486,37 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 		})
 	}
 
+	// Key-binding rows ([controls] move_up = W, ...): not schema items,
+	// applied for real through core.ApplyControlBindings.
+	currentBinds := ws.ReadControlBindings()
+	bindKeys := make([]string, 0, len(norm["controls"]))
+	for k := range norm["controls"] {
+		if core.IsControlBindKey(k) {
+			bindKeys = append(bindKeys, k)
+		}
+	}
+	sort.Strings(bindKeys)
+	for _, k := range bindKeys {
+		matched["controls\x00"+k] = true
+		target, ok := core.CleanControlBinding(norm["controls"][k])
+		if !ok {
+			d.Skipped = append(d.Skipped, fmt.Sprintf("controls.%s：值 %q 不是有效按键，跳过", k, norm["controls"][k]))
+			continue
+		}
+		cur := currentBinds[k]
+		if clean, ok := core.CleanControlBinding(cur); ok {
+			cur = clean
+		}
+		if strings.EqualFold(cur, target) {
+			d.Same++
+			continue
+		}
+		d.Changes = append(d.Changes, profileChange{
+			Kind: "binding", Section: "controls", Key: k, Label: "按键绑定 · " + k,
+			Current: cur, Target: target,
+		})
+	}
+
 	// Unknown keys in the official sections are ignored, as F1 does.
 	for _, sec := range []string{"settings", "menu", "controls"} {
 		keys := make([]string, 0, len(norm[sec]))
@@ -595,10 +626,14 @@ func applyProfileDiff(ws *core.Workspace, paths core.Paths, d profileDiff) (int,
 	vals := map[string]string{}
 	type ctrlKV struct{ k, v string }
 	var ctrls []ctrlKV
+	binds := map[string]string{}
 	for _, c := range d.Changes {
-		if c.Kind == "controller" {
+		switch c.Kind {
+		case "controller":
 			ctrls = append(ctrls, ctrlKV{c.Key, c.Target})
-		} else {
+		case "binding":
+			binds[c.Key] = c.Target
+		default:
 			vals[c.Key] = c.Target
 		}
 	}
@@ -608,6 +643,22 @@ func applyProfileDiff(ws *core.Workspace, paths core.Paths, d profileDiff) (int,
 			return 0, err
 		}
 		applied += len(vals)
+	}
+	if len(binds) > 0 {
+		profileName := vals["profile"]
+		if profileName == "" {
+			if ev, err := ws.Effective("profile"); err == nil {
+				profileName = ev.Raw
+			}
+		}
+		n, skipped, err := ws.ApplyControlBindings(profileName, binds)
+		applied += n
+		if err != nil {
+			return applied, err
+		}
+		if len(skipped) > 0 {
+			return applied, fmt.Errorf("部分按键绑定未应用：%s", strings.Join(skipped, "；"))
+		}
 	}
 	if len(ctrls) > 0 {
 		if paths.SettingsFile == "" {
@@ -664,6 +715,16 @@ func snapshotCurrentProfile(ws *core.Workspace, meta profile.Metadata) (*profile
 			continue
 		}
 		set(sec, s.Key, val)
+	}
+	// Key bindings are exported only for the Custom/Darner control
+	// profiles, mirroring Darner's share.rs.
+	if ev, err := ws.Effective("profile"); err == nil {
+		name := strings.ToLower(strings.TrimSpace(ev.Raw))
+		if name == "custom" || name == "darner" {
+			for k, v := range ws.ReadControlBindings() {
+				set("controls", k, v)
+			}
+		}
 	}
 	for k, v := range readControllerEntries(ws.Paths.SettingsFile) {
 		if validControllerKey(k) && validControllerValue(v) {

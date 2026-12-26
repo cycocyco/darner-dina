@@ -17,8 +17,9 @@ import (
 //   - Classic: crates/darner-game/src/settings.rs
 //   - Native:  native/crates/darner-game/src/settings.rs
 //
-// menu_style.ini and controls.ini come from
-// crates/darner-hle/src/settings/extra.rs; dlss5.ini's choices are generated
+// menu_style.ini and controls.ini come from the native F1 table
+// native/crates/darner-pc/src/panels/f1/extra.rs (STARTS, 180 rows);
+// dlss5.ini's choices are generated
 // in code by crates/darner-hle/src/settings/neural.rs. Where the two
 // settings.rs lists differ, the schema keeps the union of both official
 // engines' tokens (see schema_data.go), because settings.ini is shared and the
@@ -252,6 +253,23 @@ func resolveRustExpr(expr string, consts map[string]string, tuple bool, seen map
 		var out []string
 		for _, m := range rustChoiceCallRe.FindAllStringSubmatch(expr, -1) {
 			out = append(out, rustUnescape(m[1]))
+		}
+		return out
+	}
+	if strings.HasPrefix(expr, "&swipes(") || strings.HasPrefix(expr, "swipes(") {
+		// native extra.rs swipes(default): default first, then SWIPES order.
+		def := ""
+		if m := regexp.MustCompile(`"([^"]+)"`).FindStringSubmatch(expr); len(m) == 2 {
+			def = m[1]
+		}
+		all := resolveRustExpr(consts["SWIPES"], consts, true, seen)
+		out := []string{}
+		for _, v := range all {
+			if v == def {
+				out = append([]string{v}, out...)
+			} else {
+				out = append(out, v)
+			}
 		}
 		return out
 	}
@@ -573,8 +591,8 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 	classicSettings := parseRustSettings(filepath.Join(root, "crates", "darner-game", "src", "settings.rs"))
 	nativeSettings := parseRustSettings(filepath.Join(root, "native", "crates", "darner-game", "src", "settings.rs"))
 	starts := parseRustStarts(
-		filepath.Join(root, "crates", "darner-hle", "src", "settings", "extra.rs"),
-		filepath.Join(root, "crates", "darner-hle", "src", "settings", "lighting.rs"),
+		filepath.Join(root, "native", "crates", "darner-pc", "src", "panels", "f1", "extra.rs"),
+		filepath.Join(root, "native", "crates", "darner-pc", "src", "panels", "f1", "lighting.rs"),
 	)
 	if len(classicSettings) == 0 || len(nativeSettings) == 0 || len(starts) == 0 {
 		t.Fatalf("failed to parse Darner source under %s: classic=%d native=%d starts=%d", root, len(classicSettings), len(nativeSettings), len(starts))
@@ -611,12 +629,6 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 	// Profile::ALL (darner, classic, modern, custom; default darner when the
 	// key is absent) and enabled is a 0/1 switch defaulting to off (mouse.rs
 	// initialises `enabled = false`).
-	nativeMenuChoices := map[string][]string{
-		"ds_trigger_strength": {"10", "off", "1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"},
-		"ds_lightbar":         {"dynamic", "off", "blue", "red", "amber", "magenta", "white", "green", "purple"},
-		"card_budget":         {"", "4096", "6144", "8192", "10240", "12288", "16384", "20480"},
-		"aniso":               {"16", "8", "4", "2", "0"},
-	}
 	manualChoices := map[string][]string{
 		"console": {"series-s", "series-x"},
 		// language lives in menu_style.ini (native panels/f1/mod.rs reads and
@@ -624,7 +636,14 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 		"language": {"en", "de", "fr", "pl", "tr", "zh-CN", "zh-TW", "es", "pt-BR", "ru", "it", "cs"},
 		"profile":  {"darner", "classic", "modern", "custom"},
 		"enabled":  {"0", "1"},
-		"layer":    nil, // layer handled below
+		// controls.ini keys outside STARTS (share.rs ControlsImport /
+		// controls_ini.rs takeover): keyboard_driving is a 0/1 switch,
+		// walk_scale a 0.05..1 ratio; screenshot is a CONTROLS bind row
+		// (core.ControlBindKeys) and mouse_sensitivity an alias of
+		// sensitivity, so neither is a separate schema item.
+		"keyboard_driving": {"0", "1"},
+		"walk_scale":       {"1", "0.75", "0.5", "0.25", "0.1"},
+		"layer":            nil, // layer handled below
 	}
 	defaultOverrides := map[string]string{
 		"console": "series-x", // Darner picks Series S on <=8 GB cards, else Series X; schema uses the common Series X default.
@@ -750,14 +769,6 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 				if !sameStrings(got, want) {
 					t.Errorf("%s: choices = %v, want %v (manual source check)", s.Key, got, want)
 				}
-			} else if want, ok := nativeMenuChoices[s.Key]; ok {
-				// Native panels/f1/extra.rs supersedes the HLE table for these.
-				if !sameStrings(got, want) {
-					t.Errorf("%s: choices = %v, want native %v", s.Key, got, want)
-				}
-				if s.Default != want[0] {
-					t.Errorf("%s: default = %q, want %q", s.Key, s.Default, want[0])
-				}
 			} else if st, ok := starts[s.Key]; ok {
 				if st.store != "Menu" {
 					t.Errorf("%s: extra.rs store = %q, want Menu", s.Key, st.store)
@@ -820,8 +831,8 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			t.Errorf("%s: FileLabel=%q, SettingFileLabel()=%q", s.Key, s.FileLabel, s.SettingFileLabel())
 		}
 	}
-	if audited != len(Schema) || len(Schema) != 262 {
-		t.Errorf("audited %d of %d schema items (want 262)", audited, len(Schema))
+	if audited != len(Schema) || len(Schema) != 293 {
+		t.Errorf("audited %d of %d schema items (want 293)", audited, len(Schema))
 	}
 	// Every extra.rs menu/controls row the schema claims must exist; make sure
 	// the parser resolved its choices rather than silently yielding nil.
@@ -893,42 +904,39 @@ func TestNativeSettingsSchemaCompleteness(t *testing.T) {
 	}
 }
 
-// startsExcluded records every crates/darner-hle/src/settings/extra.rs STARTS
+// startsExcluded records every native extra.rs STARTS
 // key deliberately kept out of the schema, with the reason. These are the rows
 // that are action/state rows, aliases of a native settings.ini key already in
 // the schema, absent from this build, or low-level/internal tuning/debug
 // switches rather than user configuration. Every other STARTS key must be in
 // Schema (or be added here with a reason).
 var startsExcluded = map[string]string{
-	"ds_trigger_strength_left":  "Native 已移除，迁移到 ds_aim_trigger/ds_brake_trigger；写旧键会被静默丢弃。",
-	"ds_trigger_strength_right": "Native 已移除，迁移到 ds_shoot_trigger/ds_gas_trigger；写旧键会被静默丢弃。",
-	"haptics_gain":              "Native 只认 env DARNER_HAPTICS_GAIN_DB，menu_style 键无人读。",
-	"panel_shown":               "F1/F9 的当前运行状态而非落盘值（share.rs not_kept 也排除）；持久值由 perf_overlay 控制，写入 menu_style.ini 不读回。",
-	"graphics_preset":           "F1 性能预设的动作行（应用/恢复，share.rs not_kept 也排除），不是持久配置；实际影响的是 upscaler_mode 与 texture_detail。",
-	"sharpener":                 "Darner Native F1 通过 ours::NAMES 把 sharpener 映射到 settings.ini 的 upscaler_sharpener（schema 已接入该键）；同一设置不重复建项。",
-	"screen_gradient":           "Darner Native F1 通过 ours::NAMES 把 screen_gradient 映射到 settings.ini 的 dark_edges（schema 已接入该键）；同一设置不重复建项。",
-	"inplace_view":              "classic extra.rs NOT_IN_BUILD / native ready LATER：本版不包含原位页池堆功能，F1 置灰，写入不生效。",
-	"soft_views":                "classic extra.rs NOT_IN_BUILD：本版软视图始终生效（页映射拷贝不运行），写入不生效。",
-	"texture_pass_budget":       "classic extra.rs NOT_IN_BUILD：本版纹理即时填充、没有每帧遍历，写入不生效。",
-	"repainted_textures":        "lighting.rs NOT_HERE：本版不按帧重查重绘纹理，写入不生效。",
-	"relay":                     "advanced.rs WAITING：Darner 自带渲染器的提交中继通路，本版不包含，F1 置灰，属内部底层调参。",
-	"card_steps":                "advanced.rs WAITING：Darner 自带渲染器的显卡步骤通路，本版不包含，属 card_* 底层调参。",
-	"placed_fills":              "advanced.rs WAITING：Darner 自带渲染器的放置复制常量通路，本版不包含，属内部底层调参。",
-	"narrow_barriers":           "advanced.rs WAITING：Darner 自带渲染器的窄 GPU 屏障调参，本版不包含，属内部底层调参。",
-	"indirect_batch":            "advanced.rs WAITING：Darner 自带渲染器的间接批处理调参，本版不包含，属内部底层调参。",
-	"port_constants":            "advanced.rs WAITING：Darner 渲染器移植的常量堆就地使用开关，本版不包含，属内部底层调参。",
-	"thin":                      "advanced.rs WAITING：Darner 精简列表/提交队列的底层开关，本版不包含，属内部底层调参。",
-	"join_parts":                "advanced.rs WAITING：Darner 提交队列的分块合并调参，本版不包含，属内部底层调参。",
-	"async_submit":              "advanced.rs WAITING：Darner 提交队列的异步提交开关，本版不包含，属内部底层调参。",
-	"bake_flush_narrow":         "advanced.rs WAITING：Darner 纹理提前上传的窄烘焙等待调参，本版不包含，属 bake_* 底层调参。",
-	"card_buffers_min_kb":       "底层显存缓冲区拷贝/比较阈值调参（Darner 启动器才用 64，本版默认 1024），属 card_* 底层调参，不适合暴露给普通用户。",
-	"recording_threads":         "底层渲染录制线程数覆盖（默认自动取编译上限），属内部性能调参。",
-	"early_depth":               "调试/测试开关（zh-CN 说明写明“关闭仅用于测试”），底层着色器提前深度测试，非用户配置。",
-	"skip_title_asserts":        "试验性且危险的调试开关：跳过游戏自身检查继续运行，可能掩盖崩溃或破坏游戏状态。",
+	"panel_shown":         "F1/F9 的当前运行状态而非落盘值；持久值由 perf_overlay 控制，写入 menu_style.ini 不读回。",
+	"sharpener":           "Native F1 通过 ours::NAMES 把 sharpener 映射到 settings.ini 的 upscaler_sharpener（schema 已接入该键）；同一设置不重复建项。",
+	"screen_gradient":     "Native F1 通过 ours::NAMES 把 screen_gradient 映射到 settings.ini 的 dark_edges（schema 已接入该键）；同一设置不重复建项。",
+	"inplace_view":        "extra.rs NOT_IN_BUILD：本版不包含原位页池堆功能，F1 置灰，写入不生效。",
+	"soft_views":          "extra.rs NOT_IN_BUILD：本版软视图始终生效，写入不生效。",
+	"texture_pass_budget": "extra.rs NOT_IN_BUILD：本版纹理即时填充、没有每帧遍历，写入不生效。",
+	"repainted_textures":  "lighting.rs NOT_HERE：本版不按帧重查重绘纹理，写入不生效。",
+	"relay":               "advanced.rs WAITING：Darner 自带渲染器的提交中继通路，本版不包含，F1 置灰，属内部底层调参。",
+	"card_steps":          "advanced.rs WAITING：Darner 自带渲染器的显卡步骤通路，本版不包含，属 card_* 底层调参。",
+	"placed_fills":        "advanced.rs WAITING：Darner 自带渲染器的放置复制常量通路，本版不包含，属内部底层调参。",
+	"narrow_barriers":     "advanced.rs WAITING：Darner 自带渲染器的窄 GPU 屏障调参，本版不包含，属内部底层调参。",
+	"indirect_batch":      "advanced.rs WAITING：Darner 自带渲染器的间接批处理调参，本版不包含，属内部底层调参。",
+	"port_constants":      "advanced.rs WAITING：Darner 渲染器移植的常量堆就地使用开关，本版不包含，属内部底层调参。",
+	"thin":                "advanced.rs WAITING：Darner 精简列表/提交队列的底层开关，本版不包含，属内部底层调参。",
+	"join_parts":          "advanced.rs WAITING：Darner 提交队列的分块合并调参，本版不包含，属内部底层调参。",
+	"async_submit":        "advanced.rs WAITING：Darner 提交队列的异步提交开关，本版不包含，属内部底层调参。",
+	"bake_flush_narrow":   "advanced.rs WAITING：Darner 纹理提前上传的窄烘焙等待调参，本版不包含，属 bake_* 底层调参。",
+	"card_buffers_min_kb": "底层显存缓冲区拷贝/比较阈值调参（本版默认 1024），属 card_* 底层调参，不适合暴露给普通用户。",
+	"recording_threads":   "底层渲染录制线程数覆盖（默认自动取编译上限），属内部性能调参。",
+	"early_depth":         "调试/测试开关（说明写明关闭仅用于测试），底层着色器提前深度测试，非用户配置。",
+	"skip_title_asserts":  "试验性且危险的调试开关：跳过游戏自身检查继续运行，可能掩盖崩溃或破坏游戏状态。",
 }
 
-// TestStartsSchemaCompleteness guards against a key in extra.rs STARTS (the
-// menu_style.ini / controls.ini start table, 154 rows: 136 Menu + 18 Controls; engine row removed with Classic in v2026.12.25.01)
+// TestStartsSchemaCompleteness guards against a key in native extra.rs
+// STARTS (the menu_style.ini / controls.ini start table, 180 rows:
+// 162 Menu + 18 Controls)
 // being silently left out of the schema: every row must be in Schema or
 // registered in startsExcluded with a reason.
 //
@@ -941,21 +949,21 @@ var startsExcluded = map[string]string{
 func TestStartsSchemaCompleteness(t *testing.T) {
 	root := darnerSourceDir(t)
 	starts := parseRustStarts(
-		filepath.Join(root, "crates", "darner-hle", "src", "settings", "extra.rs"),
-		filepath.Join(root, "crates", "darner-hle", "src", "settings", "lighting.rs"),
+		filepath.Join(root, "native", "crates", "darner-pc", "src", "panels", "f1", "extra.rs"),
+		filepath.Join(root, "native", "crates", "darner-pc", "src", "panels", "f1", "lighting.rs"),
 	)
 	if len(starts) == 0 {
-		t.Fatal("failed to parse classic extra.rs STARTS")
+		t.Fatal("failed to parse native extra.rs STARTS")
 	}
-	if len(starts) != 154 {
-		t.Fatalf("classic STARTS keys = %d, want 154", len(starts))
+	if len(starts) != 180 {
+		t.Fatalf("native STARTS keys = %d, want 180", len(starts))
 	}
 	stores := map[string]int{}
 	for _, st := range starts {
 		stores[st.store]++
 	}
-	if stores["Menu"] != 136 || stores["Controls"] != 18 {
-		t.Errorf("STARTS stores = Menu %d / Controls %d, want 136 / 18", stores["Menu"], stores["Controls"])
+	if stores["Menu"] != 162 || stores["Controls"] != 18 {
+		t.Errorf("STARTS stores = Menu %d / Controls %d, want 162 / 18", stores["Menu"], stores["Controls"])
 	}
 	for _, key := range []string{"dlc_owned", "controls", "lmb_melee", "stats_fps", "picture_preset", "hdr_max_nits"} {
 		if _, ok := starts[key]; !ok {
@@ -1042,8 +1050,8 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 }
 
 func TestSchemaChoicesRegression(t *testing.T) {
-	if len(Schema) != 262 {
-		t.Fatalf("schema total = %d, want 262", len(Schema))
+	if len(Schema) != 293 {
+		t.Fatalf("schema total = %d, want 293", len(Schema))
 	}
 	raws := func(key string) []string {
 		t.Helper()

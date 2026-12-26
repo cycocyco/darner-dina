@@ -7,8 +7,8 @@ import (
 )
 
 var (
-	// ErrLocked is returned when a setting is fixed by a DARNER_* variable
-	// (process env or a DARNER_* line in menu_style.ini).
+	// ErrLocked is returned when a setting is fixed by a DARNER_* process
+	// environment variable.
 	ErrLocked = errors.New("设置项由环境变量固定")
 	// ErrUnknownSetting means the key is not in the schema subset.
 	ErrUnknownSetting = errors.New("未知设置项")
@@ -21,8 +21,8 @@ type EffectiveValue struct {
 	Raw        string
 	Source     string // "file", "default", or "env"
 	Locked     bool
-	LockedBy   string // variable name, from the process env or menu_style.ini
-	LockedIn   string // "env" or "menu_style.ini"
+	LockedBy   string // variable name, from the process env
+	LockedIn   string // "env"
 	EnvText    string
 	FileExists bool
 }
@@ -162,21 +162,19 @@ func (w *Workspace) Effective(key string) (EffectiveValue, error) {
 		return EffectiveValue{}, fmt.Errorf("%w: %s", ErrUnknownSetting, key)
 	}
 	ev := EffectiveValue{FileExists: w.SettingsFileExists()}
-	// Lock detection: a process env variable wins over menu_style's DARNER_*
-	// line, and either fixes the option (settings.rs env(), extra.rs fixed()).
-	// controls.ini is the exception: extra.rs fixed() returns false for
-	// Store::Controls because the controls file wins over its variable
-	// (environment values only supply defaults there).
+	// Lock detection: only a process env variable fixes the option
+	// (extra.rs fixed()). A DARNER_* line inside menu_style.ini does NOT:
+	// native Darner reads menu_style.ini by row key only (begin.rs ROWS /
+	// at_once::begins) and never applies DARNER_* lines found in the file,
+	// so locking on them was a false lock. controls.ini is the other
+	// exception: extra.rs fixed() returns false for Store::Controls
+	// because the controls file wins over its variable.
 	for _, v := range s.EnvVars {
 		if s.File == KindControls {
 			break
 		}
 		if text := strings.TrimSpace(w.Env.Get(v)); text != "" {
 			ev.Locked, ev.LockedBy, ev.LockedIn, ev.EnvText = true, v, "env", text
-			break
-		}
-		if text := strings.TrimSpace(w.menuVars[v]); text != "" {
-			ev.Locked, ev.LockedBy, ev.LockedIn, ev.EnvText = true, v, "menu_style.ini", text
 			break
 		}
 	}
@@ -388,8 +386,8 @@ func (w *Workspace) Value(key string) (string, bool, error) {
 	return ev.Raw, explicit, nil
 }
 
-// Locked reports whether the setting is fixed by an environment variable or
-// a menu_style.ini DARNER_* line.
+// Locked reports whether the setting is fixed by a process environment
+// variable.
 func (w *Workspace) Locked(key string) (bool, string) {
 	ev, err := w.Effective(key)
 	if err != nil {
@@ -414,7 +412,7 @@ func (w *Workspace) validate(key, raw string) (Setting, error) {
 
 // SetValue writes one schema setting to its file, with backup + optimistic
 // lock + atomic replace. It refuses unknown keys, invalid tokens and settings
-// locked by env/menu_style. It never creates settings.ini on load; writing a
+// locked by env. It never creates settings.ini on load; writing a
 // setting is an explicit change and creates the file if needed.
 func (w *Workspace) SetValue(key, raw string) error {
 	return w.SetValues(map[string]string{key: raw})

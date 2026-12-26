@@ -60,7 +60,7 @@ func TestWorkspaceEffectiveValuesAndWrites(t *testing.T) {
 		"dlss5.skin":           "Auto",
 		"profile":              "classic",
 		"sensitivity":          "1.25",
-		"frame_generation":     "3x", // locked by menu_style.ini DARNER_* line
+		"frame_generation":     "default", // menu_style DARNER_* line is not applied by native Darner
 		"resolution_was_unset": "",
 	}
 	delete(checks, "resolution_was_unset")
@@ -73,10 +73,11 @@ func TestWorkspaceEffectiveValuesAndWrites(t *testing.T) {
 			t.Errorf("Effective(%s) raw = %q, want %q (source=%s locked=%v)", key, ev.Raw, want, ev.Source, ev.Locked)
 		}
 	}
-	// menu_style DARNER_* locks frame_generation (value read from menu line).
+	// A DARNER_* line inside menu_style.ini must NOT lock or override:
+	// native Darner reads menu_style.ini by row key only.
 	ev, _ := ws.Effective("frame_generation")
-	if !ev.Locked || ev.LockedIn != "menu_style.ini" || ev.LockedBy != "DARNER_FRAME_GENERATION" || ev.Raw != "3x" {
-		t.Errorf("frame_generation lock = %+v", ev)
+	if ev.Locked || ev.Raw != "default" {
+		t.Errorf("frame_generation false lock = %+v", ev)
 	}
 	// Write a settings key, preserving comments/unknown lines and making a backup.
 	origSettings, _ := os.ReadFile(paths.SettingsFile)

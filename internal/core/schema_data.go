@@ -140,6 +140,40 @@ func vibrationStrengthChoices() []Choice {
 	return out
 }
 
+// ownTriggerStrengthChoices is native extra.rs OWN_TRIGGER_STRENGTHS.
+func ownTriggerStrengthChoices() []Choice {
+	out := choicePairs("same", "与扳机强度相同", "off", "关")
+	for i := 1; i <= 20; i++ {
+		v := strconv.Itoa(i)
+		out = append(out, ch(v, v))
+	}
+	return out
+}
+
+// ownLightbarChoices is native extra.rs OWN_LIGHTBARS.
+func ownLightbarChoices() []Choice {
+	return choicePairs("same", "与灯条相同", "blue", "蓝色", "red", "红色", "amber", "琥珀色",
+		"magenta", "品红色", "green", "绿色", "purple", "紫色", "white", "白色")
+}
+
+// swipeChoices is native extra.rs swipes(default): the default first, then
+// the rest in SWIPES order.
+func swipeChoices(def string) []Choice {
+	all := choicePairs("off", "关", "up", "十字键上", "down", "十字键下", "left", "十字键左", "right", "十字键右",
+		"cross", "Cross（A）", "circle", "Circle（B）", "square", "Square（X）", "triangle", "Triangle（Y）",
+		"l1", "L1", "r1", "R1", "l2", "L2", "r2", "R2", "l3", "L3", "r3", "R3",
+		"options", "Options（菜单）", "touchpad", "触摸板按下")
+	out := make([]Choice, 0, len(all))
+	for _, c := range all {
+		if c.Raw == def {
+			out = append([]Choice{c}, out...)
+		} else {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func init() {
 	buildSchema()
 	for i := range Schema {
@@ -846,12 +880,138 @@ func buildSchema() {
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
 		{Key: "ds_lightbar", File: KindMenuStyle, FileLabel: menuFile, Label: "DualSense 灯条",
 			About: "实时控制 DualSense LED 灯条：跟随游戏动态灯效、选择固定颜色或关闭 LED。",
-			Kind:  KindSelect, Choices: choicePairs("dynamic", "动态（游戏）", "off", "关", "blue", "蓝色", "red", "红色", "amber", "琥珀色", "magenta", "品红色", "white", "白色", "green", "绿色", "purple", "紫色"), Default: "dynamic", EnvVars: []string{"DARNER_DS_LIGHTBAR"},
+			Kind:  KindSelect, Choices: choicePairs("dynamic", "动态（游戏）", "off", "关", "blue", "蓝色", "red", "红色", "amber", "琥珀色", "magenta", "品红色", "green", "绿色", "purple", "紫色", "white", "白色"), Default: "dynamic", EnvVars: []string{"DARNER_DS_LIGHTBAR"},
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
 		{Key: "ds_haptics", File: KindMenuStyle, FileLabel: menuFile, Label: "DUALSENSE 触觉反馈",
 			About: "将游戏的 PadHaptics 子混音输出至 DualSense USB 致动器（3–4 声道）。已挂钩时实时生效。",
 			Kind:  KindSegmented, Choices: choicePairs("auto", "自动", "1", "开", "0", "关"), Default: "auto", EnvVars: []string{"DARNER_DS_HAPTICS"},
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		// DualSense fine controls + pc_controls/view_notice (native extra.rs STARTS).
+		{Key: "ds_link", File: KindMenuStyle, FileLabel: menuFile, Label: "手柄连接方式",
+			About: "自动：插着数据线就用数据线，否则用蓝牙。蓝牙：始终无线，充电时也一样。USB：没有数据线就没有触觉反馈和声音。立即生效。",
+			Kind:  KindSegmented, Choices: choicePairs("auto", "自动", "bluetooth", "Bluetooth", "usb", "USB"), Default: "auto", EnvVars: []string{"DARNER_DS_LINK"},
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_aim_trigger", File: KindMenuStyle, FileLabel: menuFile, Label: "瞄准扳机（步行时 L2）",
+			About: "单独设置这个扳机的强度，分步行（含乘客）和驾驶。“与扳机强度相同”跟随扳机强度。超过 10 比 PS5 更强，也更耗电。立即生效。",
+			Kind:  KindSelect, Choices: ownTriggerStrengthChoices(), Default: "same",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_shoot_trigger", File: KindMenuStyle, FileLabel: menuFile, Label: "射击扳机（步行时 R2）",
+			About: "单独设置这个扳机的强度，分步行（含乘客）和驾驶。“与扳机强度相同”跟随扳机强度。超过 10 比 PS5 更强，也更耗电。立即生效。",
+			Kind:  KindSelect, Choices: ownTriggerStrengthChoices(), Default: "same",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_brake_trigger", File: KindMenuStyle, FileLabel: menuFile, Label: "刹车扳机（驾驶时 L2）",
+			About: "单独设置这个扳机的强度，分步行（含乘客）和驾驶。“与扳机强度相同”跟随扳机强度。超过 10 比 PS5 更强，也更耗电。立即生效。",
+			Kind:  KindSelect, Choices: ownTriggerStrengthChoices(), Default: "same",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_gas_trigger", File: KindMenuStyle, FileLabel: menuFile, Label: "油门扳机（驾驶时 R2）",
+			About: "单独设置这个扳机的强度，分步行（含乘客）和驾驶。“与扳机强度相同”跟随扳机强度。超过 10 比 PS5 更强，也更耗电。立即生效。",
+			Kind:  KindSelect, Choices: ownTriggerStrengthChoices(), Default: "same",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_stiffness", File: KindMenuStyle, FileLabel: menuFile, Label: "扳机持续阻力",
+			About: "游戏时两个扳机始终有阻力，10 最强。更耗电。在菜单和地图中关闭。立即生效。",
+			Kind:  KindSelect, Choices: choicePairs("off", "关", "1", "1", "2", "2", "3", "3", "4", "4", "5", "5", "6", "6", "7", "7", "8", "8", "9", "9", "10", "10"), Default: "off",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_lightbar_first", File: KindMenuStyle, FileLabel: menuFile, Label: "灯条：第一位角色",
+			About: "使用该角色时灯条的颜色。“与灯条相同”跟随灯条设置。警灯仍然优先。立即生效。",
+			Kind:  KindSelect, Choices: ownLightbarChoices(), Default: "same",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_lightbar_second", File: KindMenuStyle, FileLabel: menuFile, Label: "灯条：第二位角色",
+			About: "使用该角色时灯条的颜色。“与灯条相同”跟随灯条设置。警灯仍然优先。立即生效。",
+			Kind:  KindSelect, Choices: ownLightbarChoices(), Default: "same",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_police_lights", File: KindMenuStyle, FileLabel: menuFile, Label: "灯条显示警灯",
+			About: "被警察追捕时灯条闪红蓝光。关闭则保持你的颜色。立即生效。",
+			Kind:  KindSwitch, Choices: choicePairs("1", "开", "0", "关"), Default: "1",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_wanted_stars", File: KindMenuStyle, FileLabel: menuFile, Label: "玩家指示灯显示通缉星级",
+			About: "触摸板下方的五个灯显示通缉星级；六星时全部闪烁。仅限 DualSense。立即生效。",
+			Kind:  KindSwitch, Choices: choicePairs("0", "关", "1", "开"), Default: "0",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_haptics_boost", File: KindMenuStyle, FileLabel: menuFile, Label: "触觉反馈增强",
+			About: "让 DualSense 的触觉反馈和振动比 PS5 上更强，USB 和蓝牙均可。最大约等于 Xbox 手柄的强度。立即生效。",
+			Kind:  KindSelect, Choices: choicePairs("off", "关", "low", "低", "medium", "中", "high", "高", "max", "最大"), Default: "off",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_speaker", File: KindMenuStyle, FileLabel: menuFile, Label: "手柄扬声器",
+			About: "通过 DualSense 自带的扬声器播放电话、导航和警用电台的声音，支持 USB 和蓝牙。“两者”：手柄和普通扬声器同时播放。立即生效。",
+			Kind:  KindSegmented, Choices: choicePairs("pad", "仅手柄", "both", "两者", "0", "仅普通扬声器"), Default: "pad", EnvVars: []string{"DARNER_DS_SPEAKER"},
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_speaker_volume", File: KindMenuStyle, FileLabel: menuFile, Label: "手柄扬声器音量",
+			About: "DualSense 自带扬声器的音量。立即生效。",
+			Kind:  KindSelect, Choices: choicePairs("100", "100%", "90", "90%", "80", "80%", "70", "70%", "60", "60%", "50", "50%", "40", "40%", "30", "30%", "20", "20%", "10", "10%"), Default: "100", EnvVars: []string{"DARNER_DS_SPEAKER_VOLUME"},
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_phone", File: KindMenuStyle, FileLabel: menuFile, Label: "手柄播放电话和 GPS",
+			About: "电话、通话和 GPS 从手柄播放。需要开启手柄扬声器。立即生效。",
+			Kind:  KindSwitch, Choices: choicePairs("1", "开", "0", "关"), Default: "1",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_police_radio", File: KindMenuStyle, FileLabel: menuFile, Label: "手柄播放警用电台",
+			About: "警用电台从手柄播放。需要开启手柄扬声器。立即生效。",
+			Kind:  KindSwitch, Choices: choicePairs("1", "开", "0", "关"), Default: "1",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_mute_button", File: KindMenuStyle, FileLabel: menuFile, Label: "静音键",
+			About: "按一下把手柄的声音切到普通扬声器，再按切回。声音在那边时按键亮起。立即生效。",
+			Kind:  KindSwitch, Choices: choicePairs("0", "关", "1", "开"), Default: "0",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_touchpad", File: KindMenuStyle, FileLabel: menuFile, Label: "触摸板",
+			About: "在地图上，单指移动，双指缩放。游戏中滑动相当于按键，默认是十字键。也支持 DualShock 4。立即生效。",
+			Kind:  KindSelect, Choices: choicePairs("1", "地图和滑动", "map", "地图", "swipes", "滑动", "0", "关"), Default: "1", EnvVars: []string{"DARNER_DS_TOUCHPAD"},
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_touch_speed", File: KindMenuStyle, FileLabel: menuFile, Label: "触摸板灵敏度",
+			About: "触摸板移动和缩放地图的速度。数值越高，较短的滑动也能识别。立即生效。",
+			Kind:  KindSelect, Choices: choicePairs("5", "5", "1", "1", "2", "2", "3", "3", "4", "4", "6", "6", "7", "7", "8", "8", "9", "9", "10", "10"), Default: "5",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_touch_invert", File: KindMenuStyle, FileLabel: menuFile, Label: "触摸板地图反向",
+			About: "关闭：手指往哪边，地图视角就往哪边。开启：手指拖动地图。立即生效。",
+			Kind:  KindSwitch, Choices: choicePairs("0", "关", "1", "开"), Default: "0",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_swipe_up", File: KindMenuStyle, FileLabel: menuFile, Label: "向上滑动",
+			About: "游戏中这个滑动按下的按键。需要在“触摸板”中开启滑动。立即生效。",
+			Kind:  KindSelect, Choices: swipeChoices("up"), Default: "up",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_swipe_down", File: KindMenuStyle, FileLabel: menuFile, Label: "向下滑动",
+			About: "游戏中这个滑动按下的按键。需要在“触摸板”中开启滑动。立即生效。",
+			Kind:  KindSelect, Choices: swipeChoices("down"), Default: "down",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_swipe_left", File: KindMenuStyle, FileLabel: menuFile, Label: "向左滑动",
+			About: "游戏中这个滑动按下的按键。需要在“触摸板”中开启滑动。立即生效。",
+			Kind:  KindSelect, Choices: swipeChoices("left"), Default: "left",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_swipe_right", File: KindMenuStyle, FileLabel: menuFile, Label: "向右滑动",
+			About: "游戏中这个滑动按下的按键。需要在“触摸板”中开启滑动。立即生效。",
+			Kind:  KindSelect, Choices: swipeChoices("right"), Default: "right",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_swipe_up_hold", File: KindMenuStyle, FileLabel: menuFile, Label: "向上滑动并按住",
+			About: "滑动后手指停住时一直按下的按键。关闭：只算滑动。需要在“触摸板”中开启滑动。立即生效。",
+			Kind:  KindSelect, Choices: swipeChoices("off"), Default: "off",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_swipe_down_hold", File: KindMenuStyle, FileLabel: menuFile, Label: "向下滑动并按住",
+			About: "滑动后手指停住时一直按下的按键。关闭：只算滑动。需要在“触摸板”中开启滑动。立即生效。",
+			Kind:  KindSelect, Choices: swipeChoices("off"), Default: "off",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_swipe_left_hold", File: KindMenuStyle, FileLabel: menuFile, Label: "向左滑动并按住",
+			About: "滑动后手指停住时一直按下的按键。关闭：只算滑动。需要在“触摸板”中开启滑动。立即生效。",
+			Kind:  KindSelect, Choices: swipeChoices("off"), Default: "off",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_swipe_right_hold", File: KindMenuStyle, FileLabel: menuFile, Label: "向右滑动并按住",
+			About: "滑动后手指停住时一直按下的按键。关闭：只算滑动。需要在“触摸板”中开启滑动。立即生效。",
+			Kind:  KindSelect, Choices: swipeChoices("off"), Default: "off",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "pc_controls", File: KindMenuStyle, FileLabel: menuFile, Label: "键盘和鼠标操作",
+			About: "TrueKeys：每个按键直接执行游戏自带的动作，提示会显示你的按键。按键和选项在 truekeys.ini 中。Darner：Darner 自己的操作方式，使用控制页的按键绑定。下次启动生效。",
+			Kind:  KindSegmented, Choices: choicePairs("truekeys", "TrueKeys", "darner", "Darner"), Default: "truekeys", EnvVars: []string{"DARNER_PC_CONTROLS"},
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "view_notice", File: KindMenuStyle, FileLabel: menuFile, Label: "视角切换提示",
+			About: "在第一人称和第三人称之间切换（F7 或手柄按键）时，屏幕底部显示当前视角的文字。隐藏：切换视角时不显示文字。立即生效。",
+			Kind:  KindSegmented, Choices: choicePairs("1", "显示", "0", "隐藏"), Default: "1",
+			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "general"},
+		// controls.ini keys outside STARTS (share.rs / controls_ini.rs).
+		{Key: "keyboard_driving", File: KindControls, FileLabel: controlsFile, Label: "键盘驾驶",
+			About: "用键盘按键驾驶车辆（前进/刹车/转向），下次启动生效。",
+			Kind:  KindSwitch, Choices: zeroOneChoices(), Default: "0",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "walk_scale", File: KindControls, FileLabel: controlsFile, Label: "步行速度比例",
+			About: "步行键的速度比例（0.05 到 1）。",
+			Kind:  KindSelect, Choices: rawChoices("1", "0.75", "0.5", "0.25", "0.1"), Default: "1",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "controls"},
 		{Key: "perf_overlay", File: KindMenuStyle, FileLabel: menuFile, Label: "启动时的性能面板 (F9)",
 			About: "启动时性能面板的大小。游戏中按 F9 在小、中、大和关闭之间切换。",
 			Kind:  KindSegmented, Choices: choicePairs("0", "关", "mini", "小", "1", "中"), Default: "0", EnvVars: []string{"DARNER_PERF_OVERLAY"},
