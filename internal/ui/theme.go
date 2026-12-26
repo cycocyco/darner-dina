@@ -28,9 +28,14 @@ var (
 	colTextFaint = s.Hex("#8a8a8a")
 	colInk       = s.Hex("#111111")
 
-	colGreen = s.Hex("#4ade80")
-	colAmber = s.Hex("#fbbf24")
-	colRed   = s.Hex("#ef4444")
+	// colBlue is the informational accent for version/first-use notices:
+	// conspicuous against the grayscale theme without reading as a warning.
+	colBlue        = s.Hex("#60a5fa")
+	colBlueBorder  = s.Hex("#2f5d8a")
+	colBlueSurface = s.Hex("#1d2733")
+	colGreen       = s.Hex("#4ade80")
+	colAmber       = s.Hex("#fbbf24")
+	colRed         = s.Hex("#ef4444")
 )
 
 // fontStack prefers the embedded Inter for Latin text and falls back to the

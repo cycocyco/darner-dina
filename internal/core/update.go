@@ -25,7 +25,7 @@ const (
 	// LauncherVersion is the running launcher version. It must stay in
 	// sync with version in mygo.json; the MyGo build embeds the same value
 	// into App.Version().
-	LauncherVersion = "0.3.6"
+	LauncherVersion = "0.4.0"
 	// UpdateCheckTimeout bounds a whole update check: proxy detection,
 	// manifest download and parsing.
 	UpdateCheckTimeout = 8 * time.Second
@@ -74,8 +74,9 @@ type updateManifest struct {
 //
 // The check has a total timeout of 8 seconds, including proxy detection and
 // the manifest download. Failures, timeouts, HTTP errors and malformed
-// manifests are silent: they return no update and are not retried. Only a
-// single manifest request is made. Signature verification of the update
+// manifests are silent: they return no update. The manifest URL is tried
+// officially first, then through mirror prefixes (see updateCandidates).
+// Signature verification of the update
 // files is left to MyGo's Updater when the update is installed.
 func CheckUpdate(ctx context.Context) (UpdateInfo, bool) {
 	if ctx == nil {
@@ -192,31 +193,61 @@ func (s *ProxyUpdateSource) Manifest(ctx context.Context, prereleases bool) (io.
 	return s.Open(ctx, rawURL)
 }
 
+// updateCandidates returns the URLs Open tries for one update file, in
+// order: the official GitHub URL first (through the detected proxy), then
+// the same public ghproxy-style mirror prefixes the runtime downloads use.
+// Mirrors only prefix github.com / raw.githubusercontent.com URLs; MyGo's
+// signature verification still decides whether downloaded bytes install,
+// so a tampered mirror response is rejected downstream.
+func updateCandidates(rawURL string) []string {
+	if !strings.HasPrefix(rawURL, "https://github.com/") &&
+		!strings.HasPrefix(rawURL, "https://raw.githubusercontent.com/") {
+		return []string{rawURL}
+	}
+	out := make([]string, 0, len(mirrorPrefixes)+1)
+	out = append(out, rawURL)
+	for _, prefix := range mirrorPrefixes {
+		out = append(out, prefix+rawURL)
+	}
+	return out
+}
+
 // Open returns the file at url, which the manifest names (the update
-// archive or a delta), through the source's HTTP client. MyGo's Updater
-// verifies the file's signature after downloading it.
+// archive or a delta), through the source's HTTP client. The official URL
+// is tried first; on failure the mirror prefixes are tried in order (see
+// updateCandidates). MyGo's Updater verifies the file's signature after
+// downloading it.
 func (s *ProxyUpdateSource) Open(ctx context.Context, rawURL string) (io.ReadCloser, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "mygo-updater")
 	client := s.client
 	if client == nil {
 		client = ProxyHTTPClient(UpdateCheckTimeout)
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
+	var lastErr error
+	for _, candidate := range updateCandidates(rawURL) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, candidate, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "mygo-updater")
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			lastErr = fmt.Errorf("GET %s: %s", candidate, resp.Status)
+			continue
+		}
+		return resp.Body, nil
 	}
-	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
-		return nil, fmt.Errorf("GET %s: %s", rawURL, resp.Status)
-	}
-	return resp.Body, nil
+	return nil, lastErr
 }
 
 // highestTag returns the newest non-draft release tag of repo tagged v*

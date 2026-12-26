@@ -360,8 +360,10 @@ func TestVersionedDarnerExeDiscovery(t *testing.T) {
 	writeFile(t, filepath.Join(darnerDir, "xess", "libxess_fg.dll"), "x")
 	writeFile(t, filepath.Join(darnerDir, "xess", "libxell.dll"), "x")
 
-	if err := ValidateDarnerExe(exe); err != nil {
-		t.Fatalf("ValidateDarnerExe: %v", err)
+	// Recorded versioned names are still discovered (so the UI can prompt
+	// for a rename) but no longer validate.
+	if err := ValidateDarnerExe(exe); err == nil || !strings.Contains(err.Error(), "改名为 darner.exe") {
+		t.Fatalf("ValidateDarnerExe(versioned) = %v, want rename hint", err)
 	}
 	env := Env{"LOCALAPPDATA": local}
 	paths := DiscoverPaths(env, LauncherConfig{DarnerExe: exe})

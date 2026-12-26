@@ -274,7 +274,11 @@ func resolveRustExpr(expr string, consts map[string]string, tuple bool, seen map
 		return out
 	}
 	if strings.HasPrefix(expr, "degrees![") {
-		return regexp.MustCompile(`-?\d+(?:\.\d+)?`).FindAllString(expr, -1)
+		nums := regexp.MustCompile(`-?\d+(?:\.\d+)?`).FindAllString(expr, -1)
+		if strings.Contains(expr, "game;") || strings.Contains(expr, "game]") {
+			return append([]string{"game"}, nums...)
+		}
+		return nums
 	}
 	name := expr
 	if seen[name] {
@@ -685,13 +689,13 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 				}
 				if s.Key == "upscaler" {
 					// DittoSR 已随 Classic 移除（v2026.12.25.01），只保留 Native 选项。
-					want = []string{"off", "dlss", "fsr", "xess"}
+					want = []string{"off", "dlss", "fsr"}
 					if !sameSet(got, want) {
 						t.Errorf("%s: choices = %v, want %v", s.Key, got, want)
 					}
 				} else if s.Key == "frame_generator" {
-					// XeSS 帧生成 Darner 尚未实现，启动器有意不提供该选项。
-					want = []string{"dlss", "fsr"} // mvfg/ditto 已移除，xess 未实现
+					// XeSS frame generation implemented in v2026.12.26.01.
+					want = []string{"dlss", "fsr", "xess"} // mvfg/ditto 已移除，xess 未实现
 					if !sameSet(got, want) {
 						t.Errorf("%s: choices = %v, want %v", s.Key, got, want)
 					}
@@ -727,18 +731,18 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			case "untested":
 				cs, cok := classicSettings[s.Key]
 				ns, nok := nativeSettings[s.Key]
-				if !cok || !nok {
-					t.Errorf("%s: missing from settings.rs (classic=%v native=%v)", s.Key, cok, nok)
+				if !nok {
+					t.Errorf("%s: missing from native settings.rs (classic=%v)", s.Key, cok)
 					continue
 				}
-				if cs.page != "Untested" || ns.page != "Untested" {
+				if ns.page != "Untested" || (cok && cs.page != "Untested") {
 					t.Errorf("%s: source pages classic=%q native=%q, want Untested", s.Key, cs.page, ns.page)
 				}
-				if !sameStrings(cs.choices, ns.choices) {
+				if cok && !sameStrings(cs.choices, ns.choices) {
 					t.Errorf("%s: Classic/Native untested choices disagree: %v vs %v", s.Key, cs.choices, ns.choices)
 				}
-				if !sameStrings(got, cs.choices) {
-					t.Errorf("%s: choices = %v, want %v", s.Key, got, cs.choices)
+				if !sameStrings(got, ns.choices) {
+					t.Errorf("%s: choices = %v, want %v", s.Key, got, ns.choices)
 				}
 				if s.Default != "default" {
 					t.Errorf("%s: default = %q, want default", s.Key, s.Default)
@@ -831,8 +835,8 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			t.Errorf("%s: FileLabel=%q, SettingFileLabel()=%q", s.Key, s.FileLabel, s.SettingFileLabel())
 		}
 	}
-	if audited != len(Schema) || len(Schema) != 293 {
-		t.Errorf("audited %d of %d schema items (want 293)", audited, len(Schema))
+	if audited != len(Schema) || len(Schema) != 305 {
+		t.Errorf("audited %d of %d schema items (want 305)", audited, len(Schema))
 	}
 	// Every extra.rs menu/controls row the schema claims must exist; make sure
 	// the parser resolved its choices rather than silently yielding nil.
@@ -868,8 +872,8 @@ func TestNativeSettingsSchemaCompleteness(t *testing.T) {
 			t.Errorf("parser missed native SETTINGS key %q", key)
 		}
 	}
-	if len(nativeSettings) != 162 {
-		t.Errorf("native SETTINGS keys = %d, want 162 (65 Setting + 81 untested + 16 ours); parser or source changed", len(nativeSettings))
+	if len(nativeSettings) != 167 {
+		t.Errorf("native SETTINGS keys = %d, want 167 (69 Setting + 82 untested + 16 ours); parser or source changed", len(nativeSettings))
 	}
 	schemaKeys := map[string]bool{}
 	for _, s := range Schema {
@@ -955,15 +959,15 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 	if len(starts) == 0 {
 		t.Fatal("failed to parse native extra.rs STARTS")
 	}
-	if len(starts) != 180 {
-		t.Fatalf("native STARTS keys = %d, want 180", len(starts))
+	if len(starts) != 187 {
+		t.Fatalf("native STARTS keys = %d, want 187", len(starts))
 	}
 	stores := map[string]int{}
 	for _, st := range starts {
 		stores[st.store]++
 	}
-	if stores["Menu"] != 162 || stores["Controls"] != 18 {
-		t.Errorf("STARTS stores = Menu %d / Controls %d, want 162 / 18", stores["Menu"], stores["Controls"])
+	if stores["Menu"] != 169 || stores["Controls"] != 18 {
+		t.Errorf("STARTS stores = Menu %d / Controls %d, want 169 / 18", stores["Menu"], stores["Controls"])
 	}
 	for _, key := range []string{"dlc_owned", "controls", "lmb_melee", "stats_fps", "picture_preset", "hdr_max_nits"} {
 		if _, ok := starts[key]; !ok {
@@ -1050,8 +1054,8 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 }
 
 func TestSchemaChoicesRegression(t *testing.T) {
-	if len(Schema) != 293 {
-		t.Fatalf("schema total = %d, want 293", len(Schema))
+	if len(Schema) != 305 {
+		t.Fatalf("schema total = %d, want 305", len(Schema))
 	}
 	raws := func(key string) []string {
 		t.Helper()
@@ -1086,15 +1090,15 @@ func TestSchemaChoicesRegression(t *testing.T) {
 
 	// Resolution/frame rate: Native settings.rs (superset of Classic).
 	assertRaws("resolution",
-		"5120x1440", "3840x2400", "3840x2160", "3840x1600", "3440x1440",
+		"5120x2160", "5120x1440", "3840x2400", "3840x2160", "3840x1600", "3440x1440",
 		"2560x1600", "2560x1440", "2560x1080", "1920x1200", "1920x1080", "1680x1050",
 		"1664x936", "1280x800", "1280x720")
 	assertRaws("frame_rate",
 		"20", "30", "40", "60", "116", "120", "138", "144", "158", "165", "224", "240", "unlimited")
 
 	// Upscaler/frame generator: union of Classic and Native tokens.
-	assertRaws("upscaler", "off", "dlss", "fsr", "xess")
-	assertRaws("frame_generator", "dlss", "fsr") // mvfg/ditto 已移除，xess 上游未实现
+	assertRaws("upscaler", "off", "dlss", "fsr")
+	assertRaws("frame_generator", "dlss", "fsr", "xess") // mvfg/ditto 已移除；xess v2026.12.26.01 已实现
 	assertRaws("upscaler_mode", "native", "ultra quality", "quality", "balanced", "performance", "ultra performance")
 	assertRaws("frame_generation", "off", "2x", "3x", "4x", "5x", "6x")
 	assertRaws("reflex", "off", "on", "boost")

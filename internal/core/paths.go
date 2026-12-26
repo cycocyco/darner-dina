@@ -583,10 +583,10 @@ func parseManifestElements(text string) []manifestElement {
 	return out
 }
 
-// ValidateDarnerExe checks that the selected path is a readable .exe file.
-// Any .exe file name is accepted because Darner release binaries are versioned
-// (for example darner-v2026.12.24.04.exe); ResolvePaths uses the file's own
-// directory as DarnerDir.
+// ValidateDarnerExe checks that the selected path is darner.exe itself.
+// Only the exact name darner.exe is accepted (case-insensitive): versioned
+// group-file names such as darner-v2026.12.24.04.exe must be renamed first,
+// so users do not mistake them for the original file name.
 func ValidateDarnerExe(path string) error {
 	if path == "" {
 		return errors.New("未选择 darner.exe")
@@ -598,8 +598,8 @@ func ValidateDarnerExe(path string) error {
 	if st.IsDir() {
 		return fmt.Errorf("%s 是目录，不是 darner.exe", path)
 	}
-	if !strings.HasSuffix(strings.ToLower(basePath(path)), ".exe") {
-		return fmt.Errorf("文件名必须以 .exe 结尾（当前为 %s）", basePath(path))
+	if !strings.EqualFold(basePath(path), DarnerExeName) {
+		return fmt.Errorf("Darner 本体文件名必须是 darner.exe（当前为 %s）：请把文件改名为 darner.exe 后重新选择", basePath(path))
 	}
 	if runtime.GOOS != "windows" && st.Mode()&0o111 == 0 {
 		return fmt.Errorf("%s 没有可执行权限", path)

@@ -145,7 +145,7 @@ func TestSettingsSearchFiltersFrameGen(t *testing.T) {
 func TestFrameGenXeSSStatsNote(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.click("帧生成")
-	const note = "XeSS 帧生成 Darner 尚未实现。"
+	const note = "XeSS 帧生成需 Intel 文件，工具页可获取。"
 	if !f.tt.HasText(note) {
 		t.Errorf("framegen page missing XeSS stats note: %v", f.tt.Texts())
 	}

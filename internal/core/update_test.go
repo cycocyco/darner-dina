@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -234,5 +235,62 @@ func TestProxyUpdateSourceManifestAndOpen(t *testing.T) {
 	}
 	if _, err := src.Open(context.Background(), srv.URL+"/missing"); err == nil {
 		t.Error("Open of 404 succeeded, want error")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestUpdateOpenMirrorFallbackOrder: official URL first, then each mirror
+// prefix in order, until one succeeds; non-GitHub URLs are not mirrored.
+func TestUpdateOpenMirrorFallbackOrder(t *testing.T) {
+	old := mirrorPrefixes
+	mirrorPrefixes = []string{"https://m1.example/", "https://m2.example/"}
+	defer func() { mirrorPrefixes = old }()
+
+	var tried []string
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		tried = append(tried, r.URL.String())
+		status := http.StatusBadGateway
+		body := "boom"
+		if strings.HasPrefix(r.URL.String(), "https://m2.example/") {
+			status, body = http.StatusOK, "manifest-bytes"
+		}
+		return &http.Response{
+			StatusCode: status,
+			Status:     http.StatusText(status),
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Header:     make(http.Header),
+		}, nil
+	})}
+	src := &ProxyUpdateSource{client: client}
+	raw := "https://github.com/cycocyco/darner-dina/releases/latest/download/update-windows-amd64.json"
+	body, err := src.Open(context.Background(), raw)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	data, _ := io.ReadAll(body)
+	body.Close()
+	if string(data) != "manifest-bytes" {
+		t.Errorf("body = %q, want manifest-bytes", data)
+	}
+	want := []string{raw, "https://m1.example/" + raw, "https://m2.example/" + raw}
+	if len(tried) != len(want) {
+		t.Fatalf("tried = %v, want %v", tried, want)
+	}
+	for i := range want {
+		if tried[i] != want[i] {
+			t.Errorf("tried[%d] = %q, want %q", i, tried[i], want[i])
+		}
+	}
+
+	// Non-GitHub URLs (e.g. the API base in tests) are tried once, as-is.
+	tried = nil
+	if _, err := src.Open(context.Background(), "https://api.github.com/repos/x/y/releases"); err == nil {
+		t.Error("Open of failing API URL succeeded")
+	}
+	if len(tried) != 1 {
+		t.Errorf("api tried = %v, want single attempt", tried)
 	}
 }

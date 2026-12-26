@@ -27,7 +27,7 @@ func frameGenSettingGroups() []settingsGroup {
 	ray := takePageGroup(core.PageFrameGen, core.GroupRay, seen)
 	expert := takeExpertSettings([]string{core.PageFrameGen}, false, seen)
 	groups := []settingsGroup{
-		{Title: "帧生成", Hint: "XeSS 帧生成 Darner 尚未实现。", Items: frameGen},
+		{Title: "帧生成", Hint: "XeSS 帧生成需 Intel 文件，工具页可获取。", Items: frameGen},
 		{Title: "光线与模型", Items: ray},
 		{Title: "专家设置", Hint: expertGroupHint, Items: expert, Key: "framegen", Collapsible: true},
 	}

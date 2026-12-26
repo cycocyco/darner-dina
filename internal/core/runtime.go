@@ -339,14 +339,26 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 		Note:         dlss5Note,
 	})
 
+	// Darner looks for Intel's files in DARNER_XESS_PATH, xess\ beside
+	// darner.exe, or <home>\intel-xess (where `darner get-xess` puts them).
 	xessDir := ""
 	if exeDir != "" {
 		xessDir = joinPath(exeDir, "xess")
 	}
 	xessInstalled := filesPresent(xessDir, xessRuntimeDLLs)
-	xessNote := "Intel 官方 XeSS SDK 帧生成文件（libxess_fg.dll + libxell.dll），从 intel/xess v3.0.2 发布下载并校验 SHA-256；启动器不打包。"
+	if !xessInstalled && home != "" {
+		if fetched := joinPath(home, "intel-xess"); filesPresent(fetched, xessRuntimeDLLs) {
+			xessDir, xessInstalled = fetched, true
+		}
+	}
+	if !xessInstalled && paths.Env != nil {
+		if custom := strings.TrimSpace(paths.Env.Get("DARNER_XESS_PATH")); custom != "" && filesPresent(custom, xessRuntimeDLLs) {
+			xessDir, xessInstalled = custom, true
+		}
+	}
+	xessNote := "Intel 官方 XeSS 帧生成文件（libxess_fg.dll + libxell.dll）。可在此下载到 darner.exe 旁 xess\\，或在工具页用 Darner 自带 get-xess 获取到 Darner 文件夹 intel-xess\\；均校验 SHA-256，启动器不打包。"
 	if exeDir == "" {
-		xessNote = "未定位 darner.exe 目录，无法检测或下载；文件应放在 darner.exe 同级的 xess\\ 目录。"
+		xessNote = "未定位 darner.exe 目录，无法在此下载；文件应放在 darner.exe 同级 xess\\，或用工具页 get-xess 获取到 Darner 文件夹 intel-xess\\。"
 	}
 	items = append(items, RuntimeItem{
 		ID:           RuntimeXeSS,

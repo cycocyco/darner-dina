@@ -167,11 +167,11 @@ func TestExpertSchemaUntestedSettings(t *testing.T) {
 			}
 		}
 	}
-	if expert != 81 {
-		t.Errorf("expert settings = %d, want 81 untested items", expert)
+	if expert != 82 {
+		t.Errorf("expert settings = %d, want 82 untested items", expert)
 	}
-	if len(Schema) != 293 {
-		t.Errorf("schema total = %d, want 293", len(Schema))
+	if len(Schema) != 305 {
+		t.Errorf("schema total = %d, want 305", len(Schema))
 	}
 
 	qualityRaws := func(s Setting) []string {

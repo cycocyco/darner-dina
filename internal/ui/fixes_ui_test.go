@@ -143,7 +143,7 @@ func TestFrameGenCoversAllPageSchema(t *testing.T) {
 	}
 }
 
-func TestChooseVersionedDarnerExeDialogAndValidation(t *testing.T) {
+func TestChooseDarnerExeDialogAndValidation(t *testing.T) {
 	tmp := t.TempDir()
 	gameDir := filepath.Join(tmp, "Game")
 	if err := os.MkdirAll(gameDir, 0o755); err != nil {
@@ -160,53 +160,57 @@ func TestChooseVersionedDarnerExeDialogAndValidation(t *testing.T) {
 	if err := os.MkdirAll(versionedDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	versioned := filepath.Join(versionedDir, "darner-v2026.12.25.01.exe")
+	versioned := filepath.Join(versionedDir, "darner-v2026.12.26.01.exe")
 	if err := os.WriteFile(versioned, []byte("dummy darner"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateDarnerExeUI(versioned); err != nil {
-		t.Fatalf("versioned darner exe rejected: %v", err)
+	if err := validateDarnerExeUI(versioned); err == nil || !strings.Contains(err.Error(), "改名为 darner.exe") {
+		t.Fatalf("versioned darner exe = %v, want rename hint", err)
+	}
+	plain := filepath.Join(versionedDir, "darner.exe")
+	if err := os.WriteFile(plain, []byte("dummy darner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateDarnerExeUI(plain); err != nil {
+		t.Fatalf("plain darner.exe rejected: %v", err)
 	}
 
 	f := newUIFixture(t, fixtureOpts{
 		withConfig: false,
 		envExtra:   map[string]string{"DARNER_GAME_DIR": gameDir},
 	})
-	f.files = []string{versioned}
+	f.files = []string{plain}
 	f.tt.Frame()
 	f.click("选择 darner.exe…")
 	if len(f.openCalls) != 1 {
 		t.Fatalf("open dialog calls = %d", len(f.openCalls))
 	}
 	call := f.openCalls[0]
-	if !strings.Contains(call.Title, "Darner 本体") || !strings.Contains(call.Title, ".exe") {
+	if !strings.Contains(call.Title, "darner.exe") {
 		t.Errorf("dialog title = %q", call.Title)
 	}
 	if len(call.Filters) == 0 || len(call.Filters[0].Extensions) != 1 ||
 		!strings.EqualFold(call.Filters[0].Extensions[0], "exe") {
 		t.Errorf("dialog filters = %+v", call.Filters)
 	}
-	if strings.EqualFold(call.Filters[0].Name, "darner.exe") {
-		t.Errorf("filter still hard-codes darner.exe: %+v", call.Filters)
+	if !strings.EqualFold(call.Filters[0].Name, "darner.exe") {
+		t.Errorf("filter name = %q, want darner.exe", call.Filters[0].Name)
 	}
-	if f.app.cfg.DarnerExe != versioned {
-		t.Errorf("DarnerExe = %q, want %q", f.app.cfg.DarnerExe, versioned)
-	}
-	if msg := f.app.message(); strings.Contains(msg, "改名") || strings.Contains(msg, "文件名必须") {
-		t.Errorf("selection error asks for rename: %q", msg)
+	if f.app.cfg.DarnerExe != plain {
+		t.Errorf("DarnerExe = %q, want %q", f.app.cfg.DarnerExe, plain)
 	}
 	if !f.tt.HasText("进入主界面") {
-		t.Errorf("versioned exe not accepted by guide: %v", f.tt.Texts())
+		t.Errorf("darner.exe not accepted by guide: %v", f.tt.Texts())
 	}
 
-	// A wrong file type produces a friendly error without demanding a rename.
+	// A wrong file name asks for a rename to darner.exe.
 	bad := filepath.Join(tmp, "not-an-exe.txt")
 	if err := os.WriteFile(bad, []byte("x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := validateDarnerExeUI(bad); err == nil {
 		t.Fatal("non-exe file accepted")
-	} else if strings.Contains(err.Error(), "改名") || strings.Contains(err.Error(), "文件名必须") {
-		t.Errorf("error asks for rename: %v", err)
+	} else if !strings.Contains(err.Error(), "改名为 darner.exe") {
+		t.Errorf("error lacks rename hint: %v", err)
 	}
 }

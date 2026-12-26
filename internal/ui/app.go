@@ -874,9 +874,9 @@ func (a *App) reload() {
 	if a.cfg.OnboardingDone && !valid {
 		switch {
 		case a.paths.DarnerExe == "":
-			a.setMessage("未定位 Darner 本体（.exe），请重新选择。")
+			a.setMessage("未定位 darner.exe，请重新选择。")
 		case !exeOK:
-			a.setMessage("Darner 本体（.exe）已失效，请重新选择。")
+			a.setMessage("Darner 本体已失效或文件名不是 darner.exe，请改名后重新选择。")
 		case !gameOK:
 			a.setMessage("游戏目录中没有 game_scarlett_master.exe，请重新选择。")
 		}
@@ -1114,8 +1114,8 @@ func (a *App) chooseDarnerExe() {
 	}
 	probedVersion := ""
 	get := func() (string, bool) {
-		path, ok := a.pickFile("选择 Darner 本体（.exe）", []mygo.FileFilter{
-			{Name: "Darner 本体（.exe）", Extensions: []string{"exe"}},
+		path, ok := a.pickFile("选择 darner.exe", []mygo.FileFilter{
+			{Name: "darner.exe", Extensions: []string{"exe"}},
 			{Name: "所有文件", Extensions: []string{"*"}},
 		})()
 		if !ok {
@@ -1386,7 +1386,7 @@ func (a *App) chooseSDKDirs() {
 
 func (a *App) enterMain() {
 	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
-		a.setMessage("请先选择有效的 Darner 本体（.exe）。")
+		a.setMessage("请先选择有效的 darner.exe。")
 		return
 	}
 	if !fileExists(a.paths.GameExe) {
@@ -1449,7 +1449,7 @@ func (a *App) onStartGame() {
 		return
 	}
 	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
-		a.setMessage("未定位 Darner 本体（.exe）。")
+		a.setMessage("未定位 darner.exe。")
 		return
 	}
 	if !fileExists(a.paths.GameExe) {
@@ -1575,7 +1575,7 @@ func (a *App) onPreload() {
 		return
 	}
 	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
-		a.setMessage("未定位 Darner 本体（.exe）。")
+		a.setMessage("未定位 darner.exe。")
 		return
 	}
 	exe := a.paths.DarnerExe

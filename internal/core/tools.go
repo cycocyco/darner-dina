@@ -31,6 +31,7 @@ const (
 	ToolClearShaders = "clear-shaders"
 	ToolZipLogs      = "zip-logs"
 	ToolNVProfile    = "nv-profile"
+	ToolGetXess      = "get-xess"
 )
 
 // toolCommandArgs resolves the darner.exe command line for tool. The launcher
@@ -53,10 +54,14 @@ func toolCommandArgs(paths Paths, tool string) ([]string, error) {
 		return []string{ToolZipLogs}, nil
 	case ToolNVProfile:
 		return []string{ToolNVProfile}, nil
+	case ToolGetXess:
+		// No arguments: downloads Intel's XeSS frame-generation files into
+		// <home>\intel-xess with upstream SHA-256 verification.
+		return []string{ToolGetXess}, nil
 	case "config":
 		return nil, errors.New("拒绝执行 darner config：它会触发目录迁移和着色器缓存移动，不是只读命令")
 	default:
-		return nil, fmt.Errorf("未知工具 %q（支持：preload、clear-shaders、zip-logs、nv-profile）", tool)
+		return nil, fmt.Errorf("未知工具 %q（支持：preload、clear-shaders、zip-logs、nv-profile、get-xess）", tool)
 	}
 }
 

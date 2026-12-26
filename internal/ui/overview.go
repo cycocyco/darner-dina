@@ -23,7 +23,7 @@ func (a *App) overviewPage() {
 	a.frameContentPadding(func() {
 		lede := "选择运行模式，确认环境，然后开始游戏。"
 		if a.guide {
-			lede = "首次使用：先定位 Darner 本体（.exe）与游戏目录，再确认路径。"
+			lede = "首次使用：先定位 darner.exe与游戏目录，再确认路径。"
 		}
 		mgo.Row().
 			Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Direction(s.Horizontal)).
@@ -39,6 +39,7 @@ func (a *App) overviewPage() {
 					_ = entry
 				}
 			})
+		a.firstUseNoticeCard()
 		if a.guide || a.ws == nil {
 			a.guideCard()
 			return
@@ -94,12 +95,47 @@ func (a *App) overviewStatusCard() {
 	})
 }
 
+const firstUseNotice = "首次使用 Darner 时，建议先用 Darner 本体跑完全部初始编译，再进行文件夹整理；" +
+	"否则出现路径索引失败，或擅自移动生成的文件与文件夹产生的报错，与本启动器无关。"
+
+const cacheNotice = "Darner 的编译缓存不要手动复制或剪切移动；指定新路径后，下次启动 Darner 会自行搬运，" +
+	"期间启动较慢，请勿重复点击。"
+
+// firstUseNoticeCard is the prominent first-use disclaimer at the top of
+// the overview page: blue-tinted card, distinct from ordinary cards but
+// not a warning color.
+func (a *App) firstUseNoticeCard() {
+	mgo.Column().
+		Label("首次使用提示").
+		Style(
+			s.Width(s.Fill),
+			s.Margin(14, 0, 0, 0),
+			s.Background(colBlueSurface),
+			s.BorderWidth(1),
+			s.BorderColor(colBlueBorder),
+			s.Radius(12),
+			s.Padding(14, 20),
+			s.Gap(6),
+		).
+		Children(func() {
+			mgo.Text("首次使用提示").Style(
+				s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(colBlue),
+			)
+			mgo.Text(firstUseNotice).Style(
+				s.FontSize(12.5), s.TextColor(colTextDim), s.LineHeight(1.55),
+			)
+			mgo.Text(cacheNotice).Style(
+				s.FontSize(12.5), s.TextColor(colTextDim), s.LineHeight(1.55),
+			)
+		})
+}
+
 func (a *App) guideCard() {
 	items := a.pathStatusItems()
 	exeOK := items[0].Located
 	gameOK := items[1].Located
 	mgo.Column().Style(s.Width(s.Fill), s.Margin(14, 0, 0, 0)).Children(func() {
-		card("首次运行引导", "选择 Darner 本体（.exe）后自动发现游戏目录与 data / cache / settings 路径", func() {
+		card("首次运行引导", "选择 darner.exe后自动发现游戏目录与 data / cache / settings 路径", func() {
 			mgo.Column().Style(s.Padding(6, 20, 14)).Children(func() {
 				row(items[0].Title, items[0].Desc, "", false, func() {
 					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -149,7 +185,7 @@ func (a *App) guideCard() {
 						mgo.Text("路径已全部定位，可进入概览开始游戏。").
 							Style(s.FontSize(12.5), s.TextColor(colTextFaint))
 					} else {
-						mgo.Text("请先选择有效的 Darner 本体（.exe）与包含 game_scarlett_master.exe 的游戏目录。").
+						mgo.Text("请先选择有效的 darner.exe与包含 game_scarlett_master.exe 的游戏目录。").
 							Style(s.FontSize(12.5), s.TextColor(colTextFaint))
 					}
 				})
@@ -177,9 +213,13 @@ func (a *App) pathStatusItems() []pathStatusItem {
 	gameOK := fileExists(a.paths.GameExe)
 	exeDesc := a.paths.DarnerExe
 	if strings.TrimSpace(exeDesc) == "" {
-		exeDesc = "尚未定位 Darner 本体（.exe），点击右侧按钮选择"
+		exeDesc = "尚未定位 darner.exe，点击右侧按钮选择"
 	} else if !exeOK {
-		exeDesc += "（无效）"
+		if err := validateDarnerExeUI(a.paths.DarnerExe); err != nil {
+			exeDesc += "（" + err.Error() + "）"
+		} else {
+			exeDesc += "（无效）"
+		}
 	}
 	gameDesc := a.paths.GameExe
 	if !gameOK {

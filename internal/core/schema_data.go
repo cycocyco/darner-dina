@@ -202,7 +202,7 @@ func buildSchema() {
 	// (Classic was removed in Darner v2026.12.25.01; the audit test still
 	// parses the leftover crates/ table to catch drift).
 	resChoices := choicePairs(
-		"5120x1440", "5120 × 1440", "3840x2400", "3840 × 2400",
+		"5120x2160", "5120 × 2160", "5120x1440", "5120 × 1440", "3840x2400", "3840 × 2400",
 		"3840x2160", "3840 × 2160", "3840x1600", "3840 × 1600",
 		"3440x1440", "3440 × 1440", "2560x1600", "2560 × 1600",
 		"2560x1440", "2560 × 1440", "2560x1080", "2560 × 1080", "1920x1200", "1920 × 1200",
@@ -219,7 +219,7 @@ func buildSchema() {
 		"158", "158 FPS（165 Hz VRR）", "165", "165 FPS",
 		"224", "224 FPS（240 Hz VRR）", "240", "240 FPS", "unlimited", "无限制",
 	)
-	upscalerChoices := choicePairs("off", "关闭", "dlss", "DLSS", "fsr", "FSR", "xess", "XeSS") // DittoSR 已随 Classic 移除（v2026.12.25.01）
+	upscalerChoices := choicePairs("off", "关闭", "dlss", "DLSS", "fsr", "FSR") // DittoSR 已随 Classic 移除；XeSS 超分 v2026.12.26.01 上游已移除（仅帧生成）
 	upscalerModeChoices := choicePairs(
 		"native", "原生 DLAA", "ultra quality", "超高质量", "quality", "质量",
 		"balanced", "平衡", "performance", "性能", "ultra performance", "超级性能",
@@ -231,7 +231,7 @@ func buildSchema() {
 	}
 	sharpChoices = append(sharpChoices, ch("1", "1.00"))
 	frameGenChoices := choicePairs("off", "关", "2x", "2×", "3x", "3×", "4x", "4×", "5x", "5×", "6x", "6×")
-	frameGenKindChoices := choicePairs("dlss", "DLSS", "fsr", "FSR") // MVFG/DittoSR 已移除；XeSS 帧生成 Darner 尚未实现，均不提供选项
+	frameGenKindChoices := choicePairs("dlss", "DLSS", "fsr", "FSR", "xess", "XeSS") // MVFG/DittoSR 已移除；XeSS 帧生成 v2026.12.26.01 已实现
 	exposureChoices := choicePairs(
 		"-2.0", "-2.0", "-1.5", "-1.5", "-1.0", "-1.0", "-0.75", "-0.75",
 		"-0.5", "-0.5", "-0.25", "-0.25", "0.0", "0.0", "+0.25", "+0.25",
@@ -289,6 +289,9 @@ func buildSchema() {
 		v := strconv.Itoa(i)
 		firstPersonFovChoices = append(firstPersonFovChoices, ch(v, v+"°"))
 	}
+	fovOrGameChoices := []Choice{ch("game", "跟随步行视野")}
+	fovOrGameChoices = append(fovOrGameChoices, firstPersonFovChoices...)
+	carDetailChoices := rawChoices("12.5%", "25%", "37.5%", "50%", "62.5%", "75%", "100%", "125%", "150%")
 	mipBiasChoices := []Choice{ch("off", "关"), ch("auto", "自动（DLSS）"), ch("auto-soft", "自动柔和")}
 	for _, v := range []string{"-3", "-2.75", "-2.5", "-2.25", "-2", "-1.75", "-1.5", "-1.25", "-1", "-0.75", "-0.5", "-0.25", "0.25", "0.5", "0.75", "1"} {
 		mipBiasChoices = append(mipBiasChoices, ch(v, v))
@@ -360,7 +363,7 @@ func buildSchema() {
 
 		// ---- graphics: upscaler ----
 		{Key: "upscaler", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "超分辨率",
-			About: "画面超分辨率技术：NVIDIA DLSS、AMD FSR（支持 FSR 4 则用 FSR 4，否则 FSR 3.1）或 XeSS，替代游戏自带超分（关闭）。",
+			About: "画面超分辨率技术：NVIDIA DLSS 或 AMD FSR（支持 FSR 4 则用 FSR 4，否则 FSR 3.1），替代游戏自带超分（关闭）。",
 			Kind:  KindSegmented, Choices: upscalerChoices, Default: "default",
 			EnvVars: []string{"DARNER_UPSCALER"}, Effect: EffectReset, Pages: []string{PageGraphics}, Group: "upscale"},
 		{Key: "upscaler_mode", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "超分档位",
@@ -440,11 +443,11 @@ func buildSchema() {
 
 		// ---- frame generation ----
 		{Key: "frame_generation", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "帧生成",
-			About: "在游戏帧之间生成的画面数：每帧 1 到 5 张（2x 到 6x；FSR 只生成一张）。需要 DLSS 或 FSR 超分。",
+			About: "在游戏帧之间生成的画面数：每帧 1 到 5 张（2x 到 6x；FSR 只生成一张）。需要 DLSS、FSR 或 XeSS。",
 			Kind:  KindSegmented, Choices: frameGenChoices, Default: "default",
 			EnvVars: []string{"DARNER_FRAME_GENERATION"}, Effect: EffectNow, Pages: []string{PageFrameGen}, Group: "framegen"},
 		{Key: "frame_generator", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "帧生成类型",
-			About: "生成中间帧的技术：NVIDIA DLSS（Streamline）或 AMD FSR。Darner 尚未实现 XeSS 帧生成。",
+			About: "生成中间帧的技术：NVIDIA DLSS（Streamline，RTX 40/50 或 MFG 解锁）、AMD FSR（2×）或 Intel XeSS（2×，Intel 显卡更高；需 Intel 文件，工具页可获取）。",
 			Kind:  KindSegmented, Choices: frameGenKindChoices, Default: "default",
 			EnvVars: []string{"DARNER_FRAME_GENERATOR"}, Effect: EffectNow, Pages: []string{PageFrameGen}, Group: "framegen"},
 		{Key: "reflex", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "NVIDIA Reflex",
@@ -548,6 +551,9 @@ func buildSchema() {
 			About: "道路上行驶和停放的车辆数量，按游戏自身数量的比例（0% 到 150%）。立即作用于之后出现的车辆。",
 			Kind:  KindSelect, Choices: densityChoices(), Default: "default",
 			EnvVars: []string{"DARNER_TRAFFIC_DENSITY"}, Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
+		pictureSetting("car_detail_distance", "车辆细节距离",
+			"车辆保持完整细节的距离，按游戏自身距离的比例。调低在多车战斗/爆炸时帮助最大；50% 时残骸小碎片更早消失，25% 及以下近处车辆也会显得有棱角。立即生效。",
+			KindSelect, carDetailChoices, EffectNow, "quality", []string{PageAdvanced}),
 		{Key: "draw_distance", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "绘制距离",
 			About: "物体和草地保持细节的距离，按游戏自身数值的比例（20% 到 150%）。",
 			Kind:  KindSelect, Choices: choicePairs("20%", "20%", "30%", "30%", "40%", "40%", "50%", "50%", "60%", "60%", "70%", "70%", "80%", "80%", "90%", "90%", "100%", "100%", "125%", "125%", "150%", "150%"),
@@ -610,6 +616,15 @@ func buildSchema() {
 			KindSwitch, offOnChoices(), EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_FIRST_PERSON"),
 		pictureSetting("first_person_fov", "第一人称视野",
 			"16:9 下的基础水平视野（整度）。缩放仍然有效。",
+			KindSelect, firstPersonFovChoices, EffectNow, GroupDisplay, []string{PageAdvanced}),
+		pictureSetting("first_person_vehicle_fov", "第一人称视野（载具内）",
+			"16:9 下的基础水平视野，坐在载具内时以角色视角。默认跟随步行视野。缩放仍然有效。立即生效。",
+			KindSelect, fovOrGameChoices, EffectNow, GroupDisplay, []string{PageAdvanced}),
+		pictureSetting("third_person_fov", "第三人称视野（步行）",
+			"16:9 下的基础水平视野，步行时在角色身后。瞄准仍会缩放。立即生效。",
+			KindSelect, firstPersonFovChoices, EffectNow, GroupDisplay, []string{PageAdvanced}),
+		pictureSetting("third_person_vehicle_fov", "第三人称视野（载具内）",
+			"16:9 下的基础水平视野，在角色所乘载具的后方。瞄准仍会缩放。立即生效。",
 			KindSelect, firstPersonFovChoices, EffectNow, GroupDisplay, []string{PageAdvanced}),
 		pictureSetting("vignette", "暗角",
 			"关闭：去掉画面的暗角。着色器会重新翻译一次。",
@@ -706,6 +721,7 @@ func buildSchema() {
 		expertSetting("tessellation", "曲面细分", "曲面细分级别。", KindSegmented, qualityChoices, EffectNow),
 		expertSetting("texture_quality", "纹理品质", "纹理品质，未发现读取方。", KindSegmented, qualityChoices, EffectNow),
 		expertSetting("volumetrics_quality", "体积效果品质", "体积效果（雾、光柱）的品质。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("volumetrics_raymarch_quality", "体积光线步进品质", "雾和光束沿每条光线采样的精细程度。", KindSegmented, qualityChoices, EffectReset),
 		expertSetting("water_quality", "水面品质", "水面品质。", KindSegmented, qualityChoices, EffectNow),
 		expertSetting("async_compute_enabled", "异步计算", "允许游戏在异步计算队列上执行任务。", KindSwitch, offOnChoices(), EffectNow),
 		expertSetting("alpha_transmission", "薄表面透光", "光线穿透薄表面（树叶、布料）的品质。", KindSegmented, qualityChoices, EffectNow),
@@ -867,8 +883,8 @@ func buildSchema() {
 			Kind:  KindSelect, Choices: choicePairs("auto", "自动", "mnk", "键盘和鼠标", "pad", "手柄", "dualsense", "DualSense（原生）"), Default: "auto", EnvVars: []string{"DARNER_CONTROLS"},
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
 		{Key: "prompts", File: KindMenuStyle, FileLabel: menuFile, Label: "按键提示",
-			About: "游戏显示的按钮：按所连接的手柄（自动）、Xbox、PlayStation 或键盘按键。",
-			Kind:  KindSelect, Choices: choicePairs("auto", "自动", "xbox", "Xbox", "playstation", "PlayStation", "keys", "键盘"), Default: "auto", EnvVars: []string{"DARNER_PROMPTS"},
+			About: "游戏显示的按钮：按所连接的手柄（自动）、Xbox、PlayStation、Nintendo 或键盘按键。",
+			Kind:  KindSelect, Choices: choicePairs("auto", "自动", "xbox", "Xbox", "playstation", "PlayStation", "nintendo", "Nintendo", "keys", "键盘"), Default: "auto", EnvVars: []string{"DARNER_PROMPTS"},
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
 		{Key: "ds_triggers", File: KindMenuStyle, FileLabel: menuFile, Label: "自适应扳机",
 			About: "将游戏的扳机效果和扳机震动发送到 DualSense。",
@@ -886,6 +902,37 @@ func buildSchema() {
 			About: "将游戏的 PadHaptics 子混音输出至 DualSense USB 致动器（3–4 声道）。已挂钩时实时生效。",
 			Kind:  KindSegmented, Choices: choicePairs("auto", "自动", "1", "开", "0", "关"), Default: "auto", EnvVars: []string{"DARNER_DS_HAPTICS"},
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+
+		// Darner v2026.12.26.01 STARTS additions.
+		{Key: "sc_haptics", File: KindMenuStyle, FileLabel: menuFile, Label: "Steam Controller 触觉反馈",
+			About: "2026 年款 Steam Controller（通过其接收器）：握把播放细腻振动，触控板播放扳机振动。关闭为普通振动。需要 SDL3.dll。立即生效。",
+			Kind:  KindSegmented, Choices: choicePairs("1", "开", "0", "关"), Default: "1",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "input"},
+		{Key: "sc_gyro", File: KindMenuStyle, FileLabel: menuFile, Label: "陀螺仪瞄准（Steam Controller）",
+			About: "2026 年款 Steam Controller（通过其接收器）：步行时按住左扳机，手柄转多少镜头就转多少。需要 SDL3.dll。立即生效。",
+			Kind:  KindSelect, Choices: choicePairs("100", "100%", "off", "关", "25", "25%", "50", "50%", "75", "75%", "125", "125%", "150", "150%", "200", "200%", "250", "250%", "300", "300%"), Default: "100",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "input"},
+		{Key: "cores", File: KindMenuStyle, FileLabel: menuFile, Label: "游戏只用一个芯粒",
+			About: "适用于 12 或 16 核 Ryzen 9：开启后游戏线程只在缓存较大的那半处理器上运行，可能减轻城市卡顿，也可能损失少量帧数。关闭由 Windows 决定。立即生效。",
+			Kind:  KindSegmented, Choices: choicePairs("free", "关", "ccd", "开"), Default: "free", EnvVars: []string{"DARNER_CORES"},
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "general"},
+		{Key: "ultrawide", File: KindMenuStyle, FileLabel: menuFile, Label: "超宽屏兼容性",
+			About: "自动模式在宽高比超出 16:9 达 1% 以上时生效；启用适用于所有更宽的画面，并让 16:10 和 4:3 界面不再被压缩；禁用保留原布局。需重启游戏。",
+			Kind:  KindSegmented, Choices: choicePairs("auto", "自动", "enabled", "启用", "disabled", "禁用"), Default: "auto",
+			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "display"},
+		{Key: "ultrawide_scale", File: KindMenuStyle, FileLabel: menuFile, Label: "超宽屏界面缩放",
+			About: "同时缩放 HUD 和菜单。尺寸越小占用的显存越多。需重启游戏。",
+			Kind:  KindSegmented, Choices: choicePairs("100", "100%", "80", "80%", "120", "120%"), Default: "100",
+			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "display"},
+		{Key: "fog_filter", File: KindMenuStyle, FileLabel: menuFile, Label: "雾与烟过滤",
+			About: "开启消除光线在雾和烟中移动时留下的细小图案，开销很小。默认关闭。立即生效。",
+			Kind:  KindSegmented, Choices: choicePairs("0", "关", "1", "开"), Default: "0", EnvVars: []string{"DARNER_FOG_FILTER"},
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
+		{Key: "water_filter", File: KindMenuStyle, FileLabel: menuFile, Label: "水面反射过滤",
+			About: "开启后水面反射由周围光线沿波浪合成，减少流动水面颗粒感。仅开启光线追踪时有效；光线重建生成画面时不起作用。默认关闭。立即生效。",
+			Kind:  KindSegmented, Choices: choicePairs("0", "关", "1", "开"), Default: "0", EnvVars: []string{"DARNER_WATER_FILTER"},
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
+
 		// DualSense fine controls + pc_controls/view_notice (native extra.rs STARTS).
 		{Key: "ds_link", File: KindMenuStyle, FileLabel: menuFile, Label: "手柄连接方式",
 			About: "自动：插着数据线就用数据线，否则用蓝牙。蓝牙：始终无线，充电时也一样。USB：没有数据线就没有触觉反馈和声音。立即生效。",

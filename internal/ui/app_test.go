@@ -309,6 +309,8 @@ func TestOverviewLayoutAndTheme(t *testing.T) {
 		"darner-dina", "第三方游戏外启动器", "概览", "画面", "帧生成", "控制",
 		"模组", "运行时", "工具与日志", "关于", "Darner 仓库", "启动器仓库",
 		"开始游戏", "预编译着色器", "环境检查", "推荐预设", "12 GB",
+		adaptedDarnerNotice, "首次使用提示", firstUseNotice, cacheNotice,
+		"检查更新", "内置更新模块需要开启 VPN，软件会自动寻找可用的代理端口。",
 	} {
 		if !f.tt.HasText(text) {
 			t.Errorf("overview missing text %q; texts=%v", text, f.tt.Texts())

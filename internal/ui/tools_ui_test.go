@@ -27,7 +27,7 @@ func TestToolsPageLayoutFoldersAndLatestLog(t *testing.T) {
 	}
 	f.click("工具与日志")
 	for _, text := range []string{
-		"工具与日志", "Darner 工具", "预编译着色器", "清理着色器缓存", "打包日志",
+		"工具与日志", "Darner 工具", "预编译着色器", "清理着色器缓存", "打包日志", "XeSS 帧生成文件",
 		"NVIDIA 着色器堆", "打开文件夹", "Darner 目录", "游戏目录", "data 目录",
 		"cache 目录", "日志目录", "模组目录", "最新日志", "存档迁移", "迁移前会先备份",
 		"快捷键速查", "F1", "F3", "F10",

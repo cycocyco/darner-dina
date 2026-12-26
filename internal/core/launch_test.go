@@ -67,8 +67,8 @@ func TestProbeVersionAndValidateDarnerExe(t *testing.T) {
 	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateDarnerExe(exe); err != nil {
-		t.Errorf("ValidateDarnerExe(versioned): %v", err)
+	if err := ValidateDarnerExe(exe); err == nil || !strings.Contains(err.Error(), "改名为 darner.exe") {
+		t.Errorf("ValidateDarnerExe(versioned) = %v, want rename hint", err)
 	}
 	if got := ProbeVersion(exe); got != "v2026.12.24.04" {
 		t.Errorf("ProbeVersion = %q", got)

@@ -331,8 +331,6 @@ func envRawFor(s Setting, text string) string {
 			return "dlss"
 		case "2":
 			return "fsr"
-		case "3":
-			return "xess"
 		}
 	case "frame_generator":
 		switch t {
@@ -340,6 +338,8 @@ func envRawFor(s Setting, text string) string {
 			return "dlss"
 		case "2":
 			return "fsr"
+		case "5":
+			return "xess"
 		}
 	case "frame_generation":
 		switch t {

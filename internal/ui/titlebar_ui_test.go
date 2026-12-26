@@ -10,6 +10,13 @@ func TestTitleBarControlsDragAndHover(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.tt.Frame()
 
+	if !f.tt.HasText(adaptedDarnerNotice) {
+		t.Errorf("title bar adapted-version notice missing: %v", f.tt.Texts())
+	}
+	if adaptedDarnerVersion != "v2026.12.26.01" {
+		t.Errorf("adaptedDarnerVersion = %q", adaptedDarnerVersion)
+	}
+
 	minR, ok1 := f.tt.Find("最小化")
 	maxR, ok2 := f.tt.Find("最大化/还原")
 	closeR, ok3 := f.tt.Find("关闭")

@@ -31,6 +31,8 @@ func toolDisplayName(tool string) string {
 		return "打包日志"
 	case core.ToolNVProfile:
 		return "检查 NVIDIA 着色器堆"
+	case core.ToolGetXess:
+		return "获取 XeSS 帧生成文件"
 	default:
 		return tool
 	}
@@ -106,13 +108,26 @@ func (a *App) toolsActionsCard() {
 				}
 				_ = btn
 			})
-			row("NVIDIA 着色器堆", "只读检查 NVIDIA 着色器堆配置（darner.exe nv-profile）；不修改驱动设置，需要管理员权限的设置不在此处执行。", "", true, func() {
+			row("NVIDIA 着色器堆", "只读检查 NVIDIA 着色器堆配置（darner.exe nv-profile）；不修改驱动设置，需要管理员权限的设置不在此处执行。", "", false, func() {
 				label := "检查状态"
 				if a.toolRunning == core.ToolNVProfile {
 					label = "检查中…"
 				}
 				btn := smallButtonNamed("检查 NVIDIA 着色器堆状态", label, func() {
 					a.startTool(core.ToolNVProfile)
+				})
+				if lock {
+					btn = btn.Disabled(true)
+				}
+				_ = btn
+			})
+			row("XeSS 帧生成文件", "运行 darner.exe get-xess 获取 Intel XeSS 帧生成文件到 Darner 文件夹 intel-xess\\（上游校验 SHA-256）；选 XeSS 帧生成时需要。", "", true, func() {
+				label := "开始获取"
+				if a.toolRunning == core.ToolGetXess {
+					label = "获取中…"
+				}
+				btn := smallButtonNamed("获取 XeSS 帧生成文件", label, func() {
+					a.startTool(core.ToolGetXess)
 				})
 				if lock {
 					btn = btn.Disabled(true)

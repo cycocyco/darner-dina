@@ -217,6 +217,9 @@ func normalizeLaunchPaths(p Paths) (Paths, error) {
 	} else if st.IsDir() {
 		return p, fmt.Errorf("%s 是目录，不是 darner.exe", p.DarnerExe)
 	}
+	if !strings.EqualFold(basePath(p.DarnerExe), DarnerExeName) {
+		return p, fmt.Errorf("Darner 本体文件名必须是 darner.exe（当前为 %s）：请改名后重新选择", basePath(p.DarnerExe))
+	}
 	p.GameDir = strings.TrimSpace(p.GameDir)
 	p.GameExe = strings.TrimSpace(p.GameExe)
 	if p.GameExe != "" {

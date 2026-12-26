@@ -461,11 +461,29 @@ func (a *App) aboutUpdateCard() {
 // in the sidebar's empty space above the repository buttons.
 func (a *App) updateSidebarFooter() {
 	mgo.Column().Style(s.Gap(6), s.Margin(0, 0, 10, 0)).Children(func() {
-		label := "主动更新"
+		label := "检查更新"
 		if a.updateState == updateChecking {
 			label = "正在检查更新…"
 		}
-		smallButton(label, a.onManualUpdateCheck)
+		// Compact button: not stretched to the sidebar width.
+		mgo.Row().Style(s.Direction(s.Horizontal)).Children(func() {
+			mgo.Button(label).
+				Label(label).
+				Style(
+					s.Height(26),
+					s.Padding(0, 10),
+					s.Background(colSurface),
+					s.BorderWidth(1),
+					s.BorderColor(colBorderButton),
+					s.Radius(7),
+					s.FontSize(12),
+					s.FontWeight(s.Medium),
+					s.TextColor(colText),
+					s.Hover(s.Background(colSurfaceHover)),
+					s.Pressed(s.Background(colBorderStrong)),
+				).
+				OnClick(a.onManualUpdateCheck)
+		})
 		mgo.Text("内置更新模块需要开启 VPN，软件会自动寻找可用的代理端口。").Style(
 			s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
 		)
