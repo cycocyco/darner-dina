@@ -63,7 +63,11 @@ func StartProcessEnv(exe string, args []string, cwd string, env []string) (int, 
 		return 0, err
 	}
 	pid := cmd.Process.Pid
-	go func() { _ = cmd.Wait() }()
+	started := time.Now()
+	go func() {
+		err := cmd.Wait()
+		recordLaunchExit(LaunchExit{PID: pid, StartedAt: started, ExitedAt: time.Now(), Err: err})
+	}()
 	return pid, nil
 }
 
@@ -236,6 +240,9 @@ func normalizeLaunchPaths(p Paths) (Paths, error) {
 	}
 	if !fileExists(p.GameExe) {
 		return p, fmt.Errorf("游戏目录中未找到 %s：%s（请重新选择游戏目录）", GameExeName, joinPath(p.GameDir, GameExeName))
+	}
+	if size, ok := fileSize(p.DarnerExe); ok && size == 0 {
+		return p, fmt.Errorf("darner.exe 是空文件（下载不完整）：%s，请重新下载", p.DarnerExe)
 	}
 	if p.DarnerDir == "" {
 		p.DarnerDir = dirPath(p.DarnerExe)
@@ -648,6 +655,9 @@ func normalizeExePath(p string) string {
 type processInfo struct {
 	PID  int
 	Path string
+	// Name is the image file name, used only when Path could not be queried
+	// (for example an elevated darner.exe seen from a non-admin launcher).
+	Name string
 }
 
 // ignoredProcessPIDs holds launcher-spawned helper processes that must not be
@@ -716,6 +726,13 @@ func matchingGameProcessInfos(infos []processInfo, darnerExe string, selfPID int
 		}
 		n := normalizeExePath(info.Path)
 		if n == "" {
+			// Path query failed (e.g. the game runs elevated): an image
+			// named darner.exe still counts, or editing would unlock and a
+			// second start would be allowed while the game runs. The
+			// launcher itself and its probes are excluded by PID above.
+			if strings.EqualFold(info.Name, DarnerExeName) {
+				out = append(out, info.Name)
+			}
 			continue
 		}
 		for _, t := range targets {

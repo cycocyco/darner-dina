@@ -23,13 +23,19 @@ func runningProcesses() []processInfo {
 	}
 	var out []processInfo
 	for {
+		info := processInfo{PID: int(entry.ProcessID), Name: windows.UTF16ToString(entry.ExeFile[:])}
 		if h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, entry.ProcessID); err == nil {
 			buf := make([]uint16, 1024)
 			size := uint32(len(buf))
 			if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err == nil && size > 0 {
-				out = append(out, processInfo{PID: int(entry.ProcessID), Path: windows.UTF16ToString(buf[:size])})
+				info.Path = windows.UTF16ToString(buf[:size])
 			}
 			windows.CloseHandle(h)
+		}
+		// Keep name-only entries: an elevated darner.exe whose path cannot
+		// be queried must still count as running (see launch.go).
+		if info.Path != "" || info.Name != "" {
+			out = append(out, info)
 		}
 		if err := windows.Process32Next(snap, &entry); err != nil {
 			break

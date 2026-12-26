@@ -1288,6 +1288,13 @@ func (a *App) onStartGame() {
 		a.setMessage("未找到 " + core.GameExeName + "。")
 		return
 	}
+	for _, item := range core.PreflightLaunch(a.paths, a.env) {
+		if item.Status == core.CheckBad {
+			a.launching = false
+			a.setMessage("启动前检查未通过：" + item.Title + "。" + item.Detail)
+			return
+		}
+	}
 	exe := a.paths.DarnerExe
 	extraEnv := a.launchEnv()
 	okMsg := "已启动 darner.exe（裸启动，工作目录固定为 exe 所在目录"
@@ -1319,8 +1326,45 @@ func (a *App) onStartGame() {
 				a.setMessage("启动 darner.exe 失败：" + err.Error())
 			} else {
 				a.setMessage(okMsg)
+				a.watchLaunch(a.launchAt)
 			}
 		})
+	}()
+}
+
+// watchLaunch polls core.DiagnoseLaunch after a start so a launch that
+// exits early or stalls without a window surfaces a message instead of
+// leaving the user staring at "已启动". Stops once the game is running,
+// the launch failed, or ten minutes pass.
+func (a *App) watchLaunch(since time.Time) {
+	if a.win == nil {
+		return
+	}
+	paths := a.paths
+	go func() {
+		deadline := time.Now().Add(10 * time.Minute)
+		for time.Now().Before(deadline) {
+			time.Sleep(2 * time.Second)
+			d := core.DiagnoseLaunch(paths, since)
+			switch d.State {
+			case core.LaunchExitedEarly:
+				a.win.Update(func() {
+					a.launching = false
+					a.setMessage(d.Message)
+					a.bump()
+				})
+				return
+			case core.LaunchStaleLog:
+				a.win.Update(func() {
+					a.setMessage(d.Message)
+					a.bump()
+				})
+				return
+			}
+			if d.State == core.LaunchPreparing && d.LogAge > 0 {
+				// Log is moving: shader preparation etc. Keep waiting quietly.
+			}
+		}
 	}()
 }
 

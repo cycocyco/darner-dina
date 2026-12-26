@@ -121,7 +121,7 @@ func newUIFixture(t *testing.T, opts fixtureOpts) *uiFixture {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(f.exe, []byte("dummy darner"), 0o755); err != nil {
+	if err := os.WriteFile(f.exe, make([]byte, 2<<20), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	_ = os.MkdirAll(filepath.Join(f.darnerDir, "D3D12"), 0o755)
@@ -141,7 +141,7 @@ func newUIFixture(t *testing.T, opts fixtureOpts) *uiFixture {
 		_ = fh.Close()
 	}
 	if !opts.noGame {
-		if err := os.WriteFile(f.gameExe, []byte("dummy game"), 0o755); err != nil {
+		if err := os.WriteFile(f.gameExe, make([]byte, 2<<20), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(f.gameDir, "MicrosoftGame.config"),
