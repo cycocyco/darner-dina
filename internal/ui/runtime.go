@@ -191,7 +191,7 @@ func (a *App) runtimeRow(item core.RuntimeItem, last bool) {
 			}
 			if note := strings.TrimSpace(item.Note); note != "" {
 				color := colTextFaint
-				if !item.Downloadable {
+				if !item.Downloadable && !item.Installed {
 					color = colAmber
 				}
 				mgo.Text(note).Style(

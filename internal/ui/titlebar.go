@@ -5,14 +5,6 @@ import (
 	mgo "github.com/egoist/mygo/ui"
 )
 
-// adaptedDarnerVersion is the Darner release this launcher build is
-// adapted to. Bump it when a new upstream major release is followed; the
-// title bar notice below is built from it.
-const adaptedDarnerVersion = "v2026.12.26.01"
-
-const adaptedDarnerNotice = "当前启动器版本仅适配 Darner " + adaptedDarnerVersion +
-	"，如上游有重大更新，启动器会推送适配更新"
-
 // Thin-line window control icons (14×14 in the title bar). The close button
 // keeps the red hover background + white icon as the single functional color
 // exception in the title bar; every other control stays grayscale.
@@ -85,19 +77,8 @@ func (a *App) titleBar() {
 					})
 				})
 
-			// Remaining width is the drag region; the adapted-version
-			// notice sits in it, left-aligned, in informational blue.
-			mgo.Row().
-				Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Align(s.Center), s.Padding(0, 16)).
-				Children(func() {
-					mgo.Text(adaptedDarnerNotice).Style(
-						s.FontSize(12.5),
-						s.FontWeight(s.Semibold),
-						s.TextColor(colBlue),
-						s.MinWidth(0),
-						s.SingleLine(true),
-					)
-				})
+			// Remaining width is the empty drag region.
+			mgo.Box().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
 
 			a.titleBarButton("最小化", func() *mgo.SVG { return iconMinimize }, false, a.minimizeWindow)
 			a.titleBarButton("最大化/还原", func() *mgo.SVG {

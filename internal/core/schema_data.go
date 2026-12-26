@@ -269,8 +269,8 @@ func buildSchema() {
 	rtChoices := choicePairs("hardware", "硬件", "software", "软件", "off", "关")
 
 	// dlss5.ini choices (values formatted as neural.rs choices()).
-	dlssPreset := choicePairs("0", "A（默认）", "1", "B", "2", "C", "3", "D")
-	dlssStyle := choicePairs("0", "A", "1", "B（默认）", "2", "C", "3", "D")
+	dlssPreset := choicePairs("0", "默认", "1", "预设A", "2", "预设B")
+	dlssStyle := choicePairs("0", "模型A", "1", "模型B（默认）", "2", "模型C")
 	pct := percentChoices(false)
 	skin := percentChoices(true)
 	dlssOnOff := dlssOnOffChoices()
@@ -395,11 +395,11 @@ func buildSchema() {
 			About: "dlss5.ini 的神经渲染开关，与「神经渲染（DLSS 5）」同步。",
 			Kind:  KindSwitch, Choices: dlssOnOff, Default: "Off", Effect: EffectNextStart},
 		{Key: "dlss5.preset", File: KindDLSS5, FileLabel: dlssFile, Label: "NR 预设",
-			About: "NVIDIA 的四种神经模型（A 到 D）之一；切换后会重新加载模型，可能短暂卡顿。默认 A。",
+			About: "神经渲染预设：默认、预设A、预设B；切换后会重新加载模型，可能短暂卡顿。默认「默认」。",
 			Kind:  KindSegmented, Choices: dlssPreset, Default: "0", Effect: EffectNextStart,
 			Pages: []string{PageGraphics}, Group: "dlss5"},
 		{Key: "dlss5.style", File: KindDLSS5, FileLabel: dlssFile, Label: "NR 风格",
-			About: "NVIDIA 模型的观感变体（0 到 3）；预设选模型，风格选观感，强度决定效果多���。默认 1。",
+			About: "神经模型风格：模型A、模型B、模型C；预设选组合，风格选模型，强度决定效果多强。默认模型B。",
 			Kind:  KindSegmented, Choices: dlssStyle, Default: "1", Effect: EffectNextStart,
 			Pages: []string{PageGraphics}, Group: "dlss5"},
 		{Key: "dlss5.intensity", File: KindDLSS5, FileLabel: dlssFile, Label: "神经渲染强度",

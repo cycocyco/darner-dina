@@ -19,6 +19,14 @@ func statusColor(st core.CheckStatus) s.Color {
 	}
 }
 
+// adaptedDarnerVersion is the Darner release this launcher build is
+// adapted to. Bump it when a new upstream major release is followed; the
+// overview header notice below is built from it.
+const adaptedDarnerVersion = "v2026.12.26.01"
+
+const adaptedDarnerNotice = "当前启动器版本仅适配 Darner " + adaptedDarnerVersion +
+	"，如上游有重大更新，启动器会推送适配更新"
+
 func (a *App) overviewPage() {
 	a.frameContentPadding(func() {
 		lede := "选择运行模式，确认环境，然后开始游戏。"
@@ -28,8 +36,23 @@ func (a *App) overviewPage() {
 		mgo.Row().
 			Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Direction(s.Horizontal)).
 			Children(func() {
-				mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-					a.pageHeader("概览", lede)
+				mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(4, 0, 0, 0), s.Gap(4)).Children(func() {
+					mgo.Text("概览").Style(s.FontSize(21), s.FontWeight(s.Semibold), s.TextColor(colText), s.LetterSpacing(0.2))
+					// Lede and the adapted-version notice share one row,
+					// baseline-aligned, notice right after the lede.
+					mgo.Row().Style(s.Align(s.Center), s.Gap(12), s.Direction(s.Horizontal)).Children(func() {
+						mgo.Text(lede).Style(s.FontSize(13), s.TextColor(colTextFaint), s.NoShrink(true))
+						mgo.Text(adaptedDarnerNotice).
+							Label("适配版本注明").
+							Style(
+								s.Grow(1),
+								s.MinWidth(0),
+								s.FontSize(12.5),
+								s.FontWeight(s.Semibold),
+								s.TextColor(colBlue),
+								s.SingleLine(true),
+							)
+					})
 				})
 				if !a.guide {
 					entry := smallButtonNamed("打开方案库", "配置分享", func() {

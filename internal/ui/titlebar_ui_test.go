@@ -10,8 +10,13 @@ func TestTitleBarControlsDragAndHover(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.tt.Frame()
 
+	// The adapted-version notice lives in the overview header, not the
+	// title bar: it must be laid out below the title bar strip.
 	if !f.tt.HasText(adaptedDarnerNotice) {
-		t.Errorf("title bar adapted-version notice missing: %v", f.tt.Texts())
+		t.Errorf("adapted-version notice missing: %v", f.tt.Texts())
+	}
+	if r, ok := f.tt.Find("适配版本注明"); !ok || r.W <= 0 || r.Y < titleBarH {
+		t.Errorf("adapted-version notice not in overview header: %v ok=%v", r, ok)
 	}
 	if adaptedDarnerVersion != "v2026.12.26.01" {
 		t.Errorf("adaptedDarnerVersion = %q", adaptedDarnerVersion)
