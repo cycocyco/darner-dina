@@ -83,6 +83,29 @@ func DiscoverPaths(env Env, cfg LauncherConfig) Paths {
 	gameDir := strings.TrimSpace(cfg.GameDir)
 	independent := strings.TrimSpace(cfg.IndependentDir)
 
+	// Manual paths win while they still exist; a folder the user moved or
+	// deleted must not pin discovery to a dead location. Stale manual
+	// values fall back to automatic discovery below (the overview status
+	// rows then show the rediscovered path, or 未定位 when nothing is
+	// found). DarnerExe itself has no automatic candidate in core, so a
+	// stale exe stays visible as invalid for the user to reselect.
+	dataOverride := strings.TrimSpace(cfg.DataDir)
+	if dataOverride != "" && !dirExists(dataOverride) {
+		dataOverride = ""
+	}
+	cacheOverride := strings.TrimSpace(cfg.CacheDir)
+	if cacheOverride != "" && !dirExists(cacheOverride) {
+		cacheOverride = ""
+	}
+	if gameDir != "" && !fileExists(joinPath(gameDir, GameExeName)) {
+		// The recorded game folder no longer holds the game (moved or
+		// renamed): try automatic discovery from the exe / environment
+		// before giving up on it.
+		if d, ge := DiscoverGameDir(exe, env); d != "" && ge != "" {
+			gameDir = d
+		}
+	}
+
 	if gameDir == "" && exe != "" {
 		// Only a folder that really holds the game exe counts; DiscoverGameDir
 		// returns the exe folder even when it found nothing.
@@ -127,6 +150,12 @@ func DiscoverPaths(env Env, cfg LauncherConfig) Paths {
 			IndependentDir:      independent,
 			ControlsIniOverride: strings.TrimSpace(cfg.ControlsIni),
 			ModsDirOverride:     strings.TrimSpace(cfg.ModsDir),
+			// Manual data/cache selections also apply in independent
+			// mode: the user may keep saves/cache elsewhere.
+			DataDirOverride:  dataOverride,
+			CacheDirOverride: cacheOverride,
+			DLSSDirOverride:  strings.TrimSpace(cfg.DLSSDir),
+			FSRDirOverride:   strings.TrimSpace(cfg.FSRDir),
 		})
 	}
 	return ResolvePaths(ResolveOptions{
@@ -134,9 +163,11 @@ func DiscoverPaths(env Env, cfg LauncherConfig) Paths {
 		DarnerExe:           exe,
 		GameDir:             gameDir,
 		Cwd:                 dirPath(exe),
-		DataDirOverride:     strings.TrimSpace(cfg.DataDir),
-		CacheDirOverride:    strings.TrimSpace(cfg.CacheDir),
+		DataDirOverride:     dataOverride,
+		CacheDirOverride:    cacheOverride,
 		ControlsIniOverride: strings.TrimSpace(cfg.ControlsIni),
 		ModsDirOverride:     strings.TrimSpace(cfg.ModsDir),
+		DLSSDirOverride:     strings.TrimSpace(cfg.DLSSDir),
+		FSRDirOverride:      strings.TrimSpace(cfg.FSRDir),
 	})
 }

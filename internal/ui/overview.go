@@ -296,18 +296,47 @@ func (a *App) envCheckCard() {
 		}
 		envItems = append(envItems, it)
 	}
+	// Every row gets a 重新选择 button left of its status pill so a user
+	// who moved folders/files by hand can re-point the launcher without
+	// editing config.json. Locked while the game runs, like the guide
+	// page path choosers.
+	pathChoosers := []func(){
+		a.chooseDarnerExe, a.chooseGameDir, a.chooseDataDir, a.chooseCacheDir, a.chooseSettingsFile,
+	}
+	envChoosers := map[string]func(){
+		"dlss5nr": a.chooseDLSS5File,
+		"d3d12":   a.chooseD3D12File,
+		"dlssfsr": a.chooseSDKDirs,
+	}
+	reselect := func(title string, choose func()) {
+		btn := smallButtonNamed("重新选择"+title, "重新选择", choose)
+		if a.running {
+			btn = btn.Disabled(true)
+		}
+		_ = btn
+	}
 	card("环境检查", "路径定位与启动前自动检测", func() {
 		cardRows(func() {
-			for _, item := range pathItems {
+			for i, item := range pathItems {
 				it := item
+				choose := pathChoosers[i]
 				rowCompact(it.Title, it.Desc, "", false, func() {
-					pathStatusPill(it.Located)
+					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						reselect(it.Title, choose)
+						pathStatusPill(it.Located)
+					})
 				})
 			}
 			for i, item := range envItems {
 				it := item
+				choose := envChoosers[it.Key]
 				rowCompact(it.Title, it.Detail, "", i == len(envItems)-1, func() {
-					statusPill(it.StatusText, statusColor(it.Status))
+					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						if choose != nil {
+							reselect(it.Title, choose)
+						}
+						statusPill(it.StatusText, statusColor(it.Status))
+					})
 				})
 			}
 		})

@@ -59,6 +59,10 @@ type ResolveOptions struct {
 	// Empty means automatic. When set, mods operations use only this folder
 	// and LaunchEnv injects DARNER_MODS_DIR.
 	ModsDirOverride string
+	// DLSSDirOverride/FSRDirOverride are the user-selected SDK folders
+	// (LauncherConfig.DLSSDir/FSRDir). Empty means automatic.
+	DLSSDirOverride string
+	FSRDirOverride  string
 	// Cwd is the working directory Darner would run in. The launcher always
 	// starts darner.exe with cwd fixed to its own folder, so it defaults to
 	// that folder when empty.
@@ -92,6 +96,10 @@ type Paths struct {
 	// ModsDirOverride is the user-selected mods folder, or empty for
 	// Darner's automatic mods folder search.
 	ModsDirOverride string
+	// DLSSDirOverride/FSRDirOverride are the user-selected SDK folders,
+	// or empty for automatic discovery.
+	DLSSDirOverride string
+	FSRDirOverride  string
 
 	Title               TitleInfo
 	SettingsFile        string
@@ -257,6 +265,8 @@ func ResolvePaths(opts ResolveOptions) Paths {
 	independent := strings.TrimSpace(opts.IndependentDir)
 	p.IndependentDir = independent
 	p.ModsDirOverride = strings.TrimSpace(opts.ModsDirOverride)
+	p.DLSSDirOverride = strings.TrimSpace(opts.DLSSDirOverride)
+	p.FSRDirOverride = strings.TrimSpace(opts.FSRDirOverride)
 	if independent != "" {
 		// Independent directory: the selected folder is the Darner root and
 		// home. exe, home contents, data and cache-next all live under it;

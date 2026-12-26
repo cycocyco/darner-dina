@@ -139,8 +139,8 @@ func EnvCheck(p Paths, env Env) EnvCheckResult {
 
 	// 6. DLSS and FSR directories: DARNER_DLSS_PATH/DARNER_FSR_PATH, else
 	// nvidia-sdk/amd-fidelityfx downloads, else darner's dlss\ / fsr\.
-	dlssFound, dlssWhere := resolveSDKDir(env, p.DarnerDir, "DARNER_DLSS_PATH", "dlss", "nvidia-sdk")
-	fsrFound, fsrWhere := resolveSDKDir(env, p.DarnerDir, "DARNER_FSR_PATH", "fsr", "amd-fidelityfx")
+	dlssFound, dlssWhere := resolveSDKDirOverride(p.DLSSDirOverride, env, p.DarnerDir, "DARNER_DLSS_PATH", "dlss", "nvidia-sdk")
+	fsrFound, fsrWhere := resolveSDKDirOverride(p.FSRDirOverride, env, p.DarnerDir, "DARNER_FSR_PATH", "fsr", "amd-fidelityfx")
 	dlssDetail := func(found bool, where, label string) string {
 		if found {
 			return label + "：" + where
@@ -159,6 +159,16 @@ func EnvCheck(p Paths, env Env) EnvCheckResult {
 	add(CheckItem{Key: "dlssfsr", Title: "DLSS 与 FSR 目录", Detail: detail, Status: status, StatusText: text})
 
 	return res
+}
+
+// resolveSDKDirOverride applies the user-selected SDK folder first; a
+// stale selection (folder moved/deleted) falls back to automatic
+// discovery so the status row shows what Darner will actually use.
+func resolveSDKDirOverride(override string, env Env, darnerDir, envVar, beside, downloaded string) (bool, string) {
+	if override != "" && dirExists(override) {
+		return true, override
+	}
+	return resolveSDKDir(env, darnerDir, envVar, beside, downloaded)
 }
 
 // resolveSDKDir mirrors the runtime table: explicit env path, else a

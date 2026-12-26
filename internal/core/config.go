@@ -34,6 +34,13 @@ type LauncherConfig struct {
 	// DownloadSourceOfficial (default, empty) or DownloadSourceMirror
 	// (public GitHub acceleration prefixes, falling back to official).
 	DownloadSource string `json:"download_source,omitempty"`
+	// DLSSDir/FSRDir are user-selected SDK folders (overview 环境检查
+	// 重新选择). Empty means automatic discovery beside darner.exe. When
+	// set and still present they win over automatic discovery and are
+	// injected as DARNER_DLSS_PATH / DARNER_FSR_PATH at launch; a stale
+	// (deleted) folder falls back to automatic discovery.
+	DLSSDir string `json:"dlss_dir,omitempty"`
+	FSRDir  string `json:"fsr_dir,omitempty"`
 }
 
 // LauncherBaseDir returns %LOCALAPPDATA% (or an XDG/HOME fallback on Linux)

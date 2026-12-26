@@ -1134,15 +1134,22 @@ func (a *App) chooseDarnerExe() {
 		}
 		a.cfg.DarnerVersion = probedVersion
 		a.cfg.DarnerExe = path
+		// Reselecting the exe elsewhere invalidates a recorded
+		// independent directory: discovery must re-derive home/data/
+		// cache from the new location (manual data/cache picks in the
+		// config still win). Reload re-detects an independent layout
+		// beside the new exe when one exists.
+		if a.cfg.IndependentDir != "" && !strings.EqualFold(filepath.Dir(path), a.cfg.IndependentDir) {
+			a.cfg.IndependentDir = ""
+		}
 		if a.cfg.GameDir == "" || !fileExists(joinPathUI(a.cfg.GameDir, core.GameExeName)) {
 			if d, _ := core.DiscoverGameDir(path, a.env); d != "" {
 				a.cfg.GameDir = d
 			}
 		}
-		a.cfg.OnboardingDone = false
 		a.saveConfig()
 		a.reload()
-		a.setMessage("已定位 Darner 本体，自动发现路径如下；确认后进入主界面。")
+		a.setMessage("已定位 Darner 本体，路径已按新位置重新发现。")
 		a.messageSig.Set(a.message())
 	})
 }
@@ -1171,7 +1178,6 @@ func (a *App) chooseGameDir() {
 			return
 		}
 		a.cfg.GameDir = path
-		a.cfg.OnboardingDone = false
 		a.saveConfig()
 		a.reload()
 		a.setMessage("已定位游戏目录：" + path)
@@ -1213,6 +1219,163 @@ func (a *App) chooseCacheDir() {
 		a.saveConfig()
 		a.reload()
 		a.setMessage("已手动选择缓存目录：" + path)
+	})
+}
+
+// lockedPathSelection reports whether path reselection is locked because
+// the game is running, mirroring the other path choosers.
+func (a *App) lockedPathSelection() bool {
+	if !a.running {
+		return false
+	}
+	a.setMessage("游戏运行中，已锁定路径选择。")
+	a.bump()
+	return true
+}
+
+// chooseSettingsFile re-points the data directory from a picked
+// settings.ini (<data>\\<TitleID>\\settings.ini).
+func (a *App) chooseSettingsFile() {
+	if a.lockedPathSelection() {
+		return
+	}
+	titleID := a.paths.Title.ID
+	get := func() (string, bool) {
+		path, ok := a.pickFile("选择设置文件（settings.ini）", []mygo.FileFilter{
+			{Name: "settings.ini", Extensions: []string{"ini"}},
+			{Name: "所有文件", Extensions: []string{"*"}},
+		})()
+		if !ok {
+			return "", false
+		}
+		if _, err := core.DataDirFromSettingsFile(path, titleID); err != nil {
+			a.dialogErr = "无法使用该文件：" + err.Error()
+			return "", false
+		}
+		return path, true
+	}
+	a.afterDialog(get, func(path string) {
+		if a.lockedPathSelection() {
+			return
+		}
+		data, err := core.DataDirFromSettingsFile(path, titleID)
+		if err != nil {
+			a.setMessage("无法使用该文件：" + err.Error())
+			a.bump()
+			return
+		}
+		a.cfg.DataDir = data
+		a.saveConfig()
+		a.reload()
+		a.setMessage("已按所选设置文件定位数据目录：" + data)
+	})
+}
+
+// chooseDLSS5File copies a picked nvngx_dlssnr.dll beside darner.exe, the
+// only place Darner loads it from.
+func (a *App) chooseDLSS5File() {
+	if a.lockedPathSelection() {
+		return
+	}
+	get := func() (string, bool) {
+		path, ok := a.pickFile("选择 DLSS 5 神经渲染文件（nvngx_dlssnr.dll）", []mygo.FileFilter{
+			{Name: "nvngx_dlssnr.dll", Extensions: []string{"dll"}},
+			{Name: "所有文件", Extensions: []string{"*"}},
+		})()
+		if !ok {
+			return "", false
+		}
+		if err := core.ValidateDLSS5File(path); err != nil {
+			a.dialogErr = "无法使用该文件：" + err.Error()
+			return "", false
+		}
+		return path, true
+	}
+	a.afterDialog(get, func(path string) {
+		if a.lockedPathSelection() {
+			return
+		}
+		dst := joinPathUI(a.paths.DarnerDir, core.DLSS5RuntimeName)
+		if err := core.InstallBesideExe(path, dst); err != nil {
+			a.setMessage("放置 DLSS 5 文件失败：" + err.Error())
+			a.bump()
+			return
+		}
+		a.reload()
+		a.setMessage("已将 nvngx_dlssnr.dll 放到 darner.exe 同目录。")
+	})
+}
+
+// chooseD3D12File copies a picked D3D12Core.dll into <darner>\\D3D12\\.
+func (a *App) chooseD3D12File() {
+	if a.lockedPathSelection() {
+		return
+	}
+	get := func() (string, bool) {
+		path, ok := a.pickFile("选择 D3D12 运行时（D3D12Core.dll）", []mygo.FileFilter{
+			{Name: "D3D12Core.dll", Extensions: []string{"dll"}},
+			{Name: "所有文件", Extensions: []string{"*"}},
+		})()
+		if !ok {
+			return "", false
+		}
+		if err := core.ValidateD3D12File(path); err != nil {
+			a.dialogErr = "无法使用该文件：" + err.Error()
+			return "", false
+		}
+		return path, true
+	}
+	a.afterDialog(get, func(path string) {
+		if a.lockedPathSelection() {
+			return
+		}
+		dst := joinPathUI(a.paths.DarnerDir, "D3D12", "D3D12Core.dll")
+		if err := core.InstallBesideExe(path, dst); err != nil {
+			a.setMessage("放置 D3D12 运行时失败：" + err.Error())
+			a.bump()
+			return
+		}
+		a.reload()
+		a.setMessage("已将 D3D12Core.dll 放到 darner.exe 旁的 D3D12 文件夹。")
+	})
+}
+
+// chooseSDKDirs records manually selected DLSS/FSR SDK folders; launch
+// injects them as DARNER_DLSS_PATH / DARNER_FSR_PATH.
+func (a *App) chooseSDKDirs() {
+	if a.lockedPathSelection() {
+		return
+	}
+	get := func() (string, bool) {
+		path, ok := a.pickDir("选择 DLSS / FSR 目录（或含 dlss、fsr 的文件夹）")()
+		if !ok {
+			return "", false
+		}
+		if _, _, err := core.InterpretSDKDir(path); err != nil {
+			a.dialogErr = "无法使用该目录：" + err.Error()
+			return "", false
+		}
+		return path, true
+	}
+	a.afterDialog(get, func(path string) {
+		if a.lockedPathSelection() {
+			return
+		}
+		dlss, fsr, err := core.InterpretSDKDir(path)
+		if err != nil {
+			a.setMessage("无法使用该目录：" + err.Error())
+			a.bump()
+			return
+		}
+		if dlss != "" {
+			a.cfg.DLSSDir = dlss
+		}
+		if fsr != "" {
+			a.cfg.FSRDir = fsr
+		}
+		a.saveConfig()
+		a.reload()
+		a.setMessage("已手动选择 DLSS / FSR 目录。")
 	})
 }
 

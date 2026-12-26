@@ -176,12 +176,13 @@ func resolveLaunch(exe, gameExe string) (Paths, LauncherConfig, error) {
 		Cwd:                 exeDir,
 		ControlsIniOverride: strings.TrimSpace(cfg.ControlsIni),
 		ModsDirOverride:     strings.TrimSpace(cfg.ModsDir),
+		DLSSDirOverride:     strings.TrimSpace(cfg.DLSSDir),
+		FSRDirOverride:      strings.TrimSpace(cfg.FSRDir),
+		DataDirOverride:     existingDirOverride(cfg.DataDir),
+		CacheDirOverride:    existingDirOverride(cfg.CacheDir),
 	}
 	if independent != "" {
 		opts.IndependentDir = independent
-	} else {
-		opts.DataDirOverride = strings.TrimSpace(cfg.DataDir)
-		opts.CacheDirOverride = strings.TrimSpace(cfg.CacheDir)
 	}
 	p := ResolvePaths(opts)
 	p, err := normalizeLaunchPaths(p)
@@ -275,12 +276,16 @@ func inferIndependentPaths(exe, gameExe string) (Paths, bool) {
 			}
 		}
 		p := ResolvePaths(ResolveOptions{
-			Env:             env,
-			DarnerExe:       exe,
-			GameDir:         gameDir,
-			Cwd:             exeDir,
-			IndependentDir:  strings.TrimSpace(cfg.IndependentDir),
-			ModsDirOverride: strings.TrimSpace(cfg.ModsDir),
+			Env:              env,
+			DarnerExe:        exe,
+			GameDir:          gameDir,
+			Cwd:              exeDir,
+			IndependentDir:   strings.TrimSpace(cfg.IndependentDir),
+			ModsDirOverride:  strings.TrimSpace(cfg.ModsDir),
+			DLSSDirOverride:  strings.TrimSpace(cfg.DLSSDir),
+			FSRDirOverride:   strings.TrimSpace(cfg.FSRDir),
+			DataDirOverride:  existingDirOverride(cfg.DataDir),
+			CacheDirOverride: existingDirOverride(cfg.CacheDir),
 		})
 		return p, true
 	}
@@ -360,7 +365,7 @@ func LaunchPreloadWithPaths(paths Paths, extraEnv ...string) (int, error) {
 // modes a selected mods folder (Paths.ModsDirOverride) is injected as
 // DARNER_MODS_DIR, replacing any inherited value.
 func LaunchEnv(paths Paths) []string {
-	base := withSelectedModsDir(os.Environ(), paths.ModsDirOverride)
+	base := withSelectedSDKDirs(withSelectedModsDir(os.Environ(), paths.ModsDirOverride), paths.DLSSDirOverride, paths.FSRDirOverride)
 	ind := strings.TrimSpace(paths.IndependentDir)
 	if ind == "" {
 		return withoutPickedMarkers(base)
@@ -450,6 +455,38 @@ func withSelectedModsDir(env []string, dir string) []string {
 	return append(env, ModsDirVar+"="+dir)
 }
 
+// existingDirOverride returns a manual folder only while it still
+// exists; stale selections fall back to automatic discovery.
+func existingDirOverride(dir string) string {
+	dir = strings.TrimSpace(dir)
+	if dir != "" && !dirExists(dir) {
+		return ""
+	}
+	return dir
+}
+
+// sdkDirOverride prefers the resolved Paths value, then the config value.
+func sdkDirOverride(fromPaths, fromCfg string) string {
+	if v := strings.TrimSpace(fromPaths); v != "" {
+		return v
+	}
+	return strings.TrimSpace(fromCfg)
+}
+
+// withSelectedSDKDirs injects user-selected DLSS/FSR SDK folders as
+// DARNER_DLSS_PATH / DARNER_FSR_PATH, replacing inherited values. A stale
+// selection (folder gone) is not injected, matching EnvCheck's fallback
+// to automatic discovery.
+func withSelectedSDKDirs(env []string, dlssDir, fsrDir string) []string {
+	if v := strings.TrimSpace(dlssDir); v != "" && dirExists(v) {
+		env = append(stripEnvKeys(env, "DARNER_DLSS_PATH"), "DARNER_DLSS_PATH="+v)
+	}
+	if v := strings.TrimSpace(fsrDir); v != "" && dirExists(v) {
+		env = append(stripEnvKeys(env, "DARNER_FSR_PATH"), "DARNER_FSR_PATH="+v)
+	}
+	return env
+}
+
 // stripEnvKeys removes keys (case-insensitively) from a KEY=value list.
 func stripEnvKeys(base []string, keys ...string) []string {
 	if len(keys) == 0 {
@@ -488,7 +525,7 @@ func launchEnvWithConfig(p Paths, cfg LauncherConfig) []string {
 	if strings.TrimSpace(p.IndependentDir) != "" {
 		return LaunchEnv(p)
 	}
-	base := withSelectedModsDir(withoutPickedMarkers(os.Environ()), launchModsDir(p, cfg))
+	base := withSelectedSDKDirs(withSelectedModsDir(withoutPickedMarkers(os.Environ()), launchModsDir(p, cfg)), sdkDirOverride(p.DLSSDirOverride, cfg.DLSSDir), sdkDirOverride(p.FSRDirOverride, cfg.FSRDir))
 	if g := strings.TrimSpace(p.GameDir); g != "" {
 		base = mergeEnv(base, []string{GameDirVar + "=" + g})
 	}
@@ -510,7 +547,7 @@ func baseEnvForPaths(p Paths) []string {
 	if strings.TrimSpace(p.IndependentDir) != "" {
 		return LaunchEnv(p)
 	}
-	base := withSelectedModsDir(withoutPickedMarkers(os.Environ()), p.ModsDirOverride)
+	base := withSelectedSDKDirs(withSelectedModsDir(withoutPickedMarkers(os.Environ()), p.ModsDirOverride), p.DLSSDirOverride, p.FSRDirOverride)
 	if g := strings.TrimSpace(p.GameDir); g != "" {
 		base = mergeEnv(base, []string{GameDirVar + "=" + g})
 	}
