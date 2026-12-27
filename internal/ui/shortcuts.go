@@ -30,7 +30,7 @@ var shortcutNotes = []string{
 // shortcutsCard renders the quick-reference card shared by the tools page and
 // linked from the controls page.
 func (a *App) shortcutsCard() {
-	card(i18n.T("快捷键速查"), i18n.T("Darner 游戏内常用快捷键与说明"), func() {
+	a.foldableCard("tools-shortcuts", i18n.T("快捷键速查"), i18n.T("Darner 游戏内常用快捷键与说明"), func() {
 		mgo.Column().Style(s.Padding(6, 20, 14), s.Gap(0)).Children(func() {
 			mgo.Text(i18n.T("游戏内")).
 				Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colTextDim), s.Padding(6, 0, 8, 0))

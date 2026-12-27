@@ -138,6 +138,11 @@ var tables = map[Lang]map[string]string{
 func T(src string) string {
 	lang := Current()
 	if lang == ZhCN {
+		// Identity except context keys like 关闭（选项）, whose zh-CN
+		// display text differs from the source key.
+		if s, ok := zhCN[src]; ok && s != "" {
+			return s
+		}
 		return src
 	}
 	if s, ok := tables[lang][src]; ok && s != "" {

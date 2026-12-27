@@ -310,7 +310,7 @@ func TestOverviewLayoutAndTheme(t *testing.T) {
 		"模组", "运行时", "工具与日志", "关于", "Darner 仓库", "启动器仓库",
 		"开始游戏", "预编译着色器", "环境检查", "请选择外层的 darner.exe，不要选择 native 文件夹内的同名文件（那是生成的游戏程序）。", "推荐预设", "12 GB",
 		adaptedDarnerNotice, "首次使用提示", firstUseNotice, cacheNotice,
-		"检查更新", "内置更新模块需要开启 VPN，软件会自动寻找可用的代理端口。",
+		"检查更新", "更新需VPN",
 	} {
 		if !f.tt.HasText(text) {
 			t.Errorf("overview missing text %q; texts=%v", text, f.tt.Texts())
@@ -374,7 +374,7 @@ func TestOverviewInteractionsAndRepos(t *testing.T) {
 	}
 	// Navigation to graphics and placeholders.
 	f.click("画面")
-	if !f.tt.HasText("超分辨率") || !f.tt.HasText("DLSS 5 神经渲染") {
+	if !f.tt.HasText("超分辨率") || !f.tt.HasText("DLSS 5") {
 		t.Errorf("graphics page not shown: %v", f.tt.Texts())
 	}
 	f.click("帧生成")
@@ -426,7 +426,7 @@ func TestGraphicsPageWritesDlssAndLocks(t *testing.T) {
 		t.Errorf("upscaler DLSS not written")
 	}
 	// DLSS 5 switch writes dlss5.ini with eleven canonical rows.
-	f.tt.Scroll(mgo.Point{X: 600, Y: 500}, 0, 700)
+	f.click("DLSS 5")
 	f.tt.Frame()
 	f.click("神经渲染（DLSS 5）")
 	dlss := f.read(dlssPath)
@@ -435,6 +435,8 @@ func TestGraphicsPageWritesDlssAndLocks(t *testing.T) {
 		t.Errorf("dlss5.ini after toggle:\n%s", dlss)
 	}
 	// Slider: focus sharpening and step with keyboard.
+	f.app.graphicsTab.Set(graphicsTabCommon)
+	f.tt.Frame()
 	if err := f.tt.Focus("锐化强度 滑杆"); err != nil {
 		t.Fatalf("focus sharpening: %v", err)
 	}
@@ -607,7 +609,6 @@ func TestScreenshots(t *testing.T) {
 	graphics.click("画面")
 	graphics.tt.SetScale(2)
 	graphics.tt.Frame()
-	scrollToTextNearTop(t, graphics.tt, "光线重建 (DLSS)")
 	ray, okRay := graphics.tt.Find("光线重建 (DLSS)")
 	raw, okRaw := graphics.tt.Find("原始反射 (Beer RR)")
 	if !okRay || !okRaw {

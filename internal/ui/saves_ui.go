@@ -218,7 +218,7 @@ func (a *App) saveManagementCard() {
 	}
 	_ = storageDir
 
-	card(i18n.T("存档管理"), i18n.T("查看当前档案存档、导出 zip 与导入（导入前自动备份现有存档）"), func() {
+	a.foldableCard("tools-saves", i18n.T("存档管理"), i18n.T("查看当前档案存档、导出 zip 与导入（导入前自动备份现有存档）"), func() {
 		mgo.Column().Style(s.Padding(6, 20, 16), s.Gap(2)).Children(func() {
 			row(i18n.T("当前档案"), profileDesc, "", false, func() {
 				if len(profiles) <= 1 {

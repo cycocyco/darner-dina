@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"github.com/cycocyco/darner-dina/internal/i18n"
+	"sort"
 	"strings"
 
 	"github.com/cycocyco/darner-dina/internal/core"
@@ -11,11 +12,14 @@ import (
 )
 
 type settingsGroup struct {
-	Title       string
-	Hint        string
-	Items       []core.Setting
-	Key         string // stable state key for collapsible groups
-	Collapsible bool
+	Title         string
+	Hint          string
+	Items         []core.Setting
+	Key           string // stable state key for collapsible groups
+	Collapsible   bool
+	Foldable      bool // user-foldable card, state persisted by Key
+	DefaultFolded bool // foldable card that starts folded (expert groups)
+	Tab           int  // graphics page top-tab index; 0 elsewhere
 }
 
 const (
@@ -198,6 +202,7 @@ func takeRemainingGroups(pages []string, seen map[string]bool, order []string, f
 			Title: title,
 			Hint:  meta.Hint,
 			Items: itemsByGroup[g],
+			Key:   g,
 		})
 	}
 	return groups
@@ -322,8 +327,13 @@ func (a *App) filteredSettingCards(query *mgo.Signal[string], groups []settingsG
 					hint = countHint
 				}
 			}
+			if g.DefaultFolded && trimmed == "" {
+				hint = fmt.Sprintf(i18n.T("%d 项"), len(items)) + " · " + hint
+			}
 			if g.Collapsible {
 				a.collapsibleSettingCard(g, items, hint, trimmed != "")
+			} else if g.Foldable {
+				a.foldableSettingCard(g, items, hint, trimmed != "")
 			} else {
 				a.settingCard(g.Title, hint, items)
 			}
@@ -356,6 +366,9 @@ func (a *App) collapsibleSettingCard(g settingsGroup, items []core.Setting, hint
 	sig := a.expertOpenSignal(g.Key)
 	mgo.Dynamic(func() {
 		open := sig.Get()
+		if g.Key != "framegen" && a.graphicsExpertOpen != nil && a.graphicsExpertOpen.Get() {
+			open = true
+		}
 		expanded := open || (searching && len(items) > 0)
 		toggle := i18n.T("展开")
 		if expanded {
@@ -434,6 +447,161 @@ func (a *App) collapsibleSettingCard(g settingsGroup, items []core.Setting, hint
 							a.settingRow(st, i == len(items)-1)
 						}
 					})
+				}
+			})
+	})
+}
+
+// foldableSettingCard is a normal full-width setting card with a fold
+// arrow at the left of the title; the folded state persists in the launcher
+// config. Searching force-expands so matches are never hidden.
+func (a *App) foldableSettingCard(g settingsGroup, items []core.Setting, hint string, searching bool) {
+	mgo.Dynamic(func() {
+		_ = a.collapsedRev.Get()
+		collapsed := a.cardFolded(g.Key, g.DefaultFolded) && !searching
+		chevron := "▾"
+		if collapsed {
+			chevron = "▸"
+		}
+		mgo.Column().
+			Style(
+				s.Width(s.Fill),
+				s.Margin(14, 0, 0, 0),
+				s.Background(colCard),
+				s.BorderWidth(1),
+				s.BorderColor(colBorder),
+				s.Radius(12),
+			).
+			Children(func() {
+				mgo.Row().
+					Style(s.Padding(11, 20, 0, 20), s.Gap(6), s.Align(s.Center)).
+					Children(func() {
+						// Plain clickable arrow, no button frame.
+						mgo.Box().
+							Label(i18n.T("折叠")+" "+i18n.T(g.Title)).
+							Style(
+								s.Width(14), s.Height(24), s.NoShrink(true),
+								s.Padding(7, 0, 0, 0),
+								s.Cursor(s.CursorPointer),
+							).
+							OnClick(func() { a.toggleCardFoldDefault(g.Key, g.DefaultFolded) }).
+							Children(func() {
+								mgo.Text(chevron).Style(s.FontSize(11), s.TextColor(colTextMuted))
+							})
+						mgo.Text(i18n.T(g.Title)).Style(
+							s.FontSize(13), s.FontWeight(s.Semibold),
+							s.TextColor(colTextDim), s.LetterSpacing(0.2),
+							s.NoShrink(true),
+						)
+						if hint != "" {
+							mgo.Text(i18n.T(hint)).Style(
+								s.FontSize(12), s.TextColor(colTextFaint),
+								s.Grow(1), s.MinWidth(0), s.LineHeight(1.4),
+							)
+						}
+					})
+				if !collapsed {
+					cardRows(func() {
+						for i, st := range items {
+							a.settingRow(st, i == len(items)-1)
+						}
+					})
+				} else {
+					mgo.Box().Style(s.Height(11))
+				}
+			})
+	})
+}
+
+func (a *App) cardFolded(key string, defaultFolded bool) bool {
+	if a.collapsedCards[key] {
+		return true
+	}
+	return defaultFolded && !a.expandedCards[key]
+}
+
+func (a *App) toggleCardFold(key string) {
+	a.toggleCardFoldDefault(key, false)
+}
+
+func (a *App) toggleCardFoldDefault(key string, defaultFolded bool) {
+	if a.collapsedCards == nil {
+		a.collapsedCards = map[string]bool{}
+	}
+	if a.expandedCards == nil {
+		a.expandedCards = map[string]bool{}
+	}
+	if a.cardFolded(key, defaultFolded) {
+		delete(a.collapsedCards, key)
+		a.expandedCards[key] = true
+	} else {
+		delete(a.expandedCards, key)
+		a.collapsedCards[key] = true
+	}
+	a.cfg.CollapsedCards = a.cfg.CollapsedCards[:0]
+	for k := range a.collapsedCards {
+		a.cfg.CollapsedCards = append(a.cfg.CollapsedCards, k)
+	}
+	sort.Strings(a.cfg.CollapsedCards)
+	a.cfg.ExpandedCards = a.cfg.ExpandedCards[:0]
+	for k := range a.expandedCards {
+		a.cfg.ExpandedCards = append(a.cfg.ExpandedCards, k)
+	}
+	sort.Strings(a.cfg.ExpandedCards)
+	a.saveConfig()
+	a.collapsedRev.Set(a.collapsedRev.Peek() + 1)
+}
+
+// foldableCard is the generic (non-settings) version of foldableSettingCard
+// for functional pages such as tools: same arrow, same persistence.
+func (a *App) foldableCard(key, title, hint string, body func()) {
+	mgo.Dynamic(func() {
+		_ = a.collapsedRev.Get()
+		collapsed := a.collapsedCards[key]
+		chevron := "▾"
+		if collapsed {
+			chevron = "▸"
+		}
+		mgo.Column().
+			Style(
+				s.Width(s.Fill),
+				s.Margin(14, 0, 0, 0),
+				s.Background(colCard),
+				s.BorderWidth(1),
+				s.BorderColor(colBorder),
+				s.Radius(12),
+			).
+			Children(func() {
+				mgo.Row().
+					Style(s.Padding(11, 20, 0, 20), s.Gap(6), s.Align(s.Center)).
+					Children(func() {
+						mgo.Box().
+							Label(i18n.T("折叠")+" "+title).
+							Style(
+								s.Width(14), s.Height(24), s.NoShrink(true),
+								s.Padding(7, 0, 0, 0),
+								s.Cursor(s.CursorPointer),
+							).
+							OnClick(func() { a.toggleCardFold(key) }).
+							Children(func() {
+								mgo.Text(chevron).Style(s.FontSize(11), s.TextColor(colTextMuted))
+							})
+						mgo.Text(title).Style(
+							s.FontSize(13), s.FontWeight(s.Semibold),
+							s.TextColor(colTextDim), s.LetterSpacing(0.2),
+							s.NoShrink(true),
+						)
+						if hint != "" {
+							mgo.Text(hint).Style(
+								s.FontSize(12), s.TextColor(colTextFaint),
+								s.Grow(1), s.MinWidth(0), s.LineHeight(1.4),
+							)
+						}
+					})
+				if !collapsed {
+					body()
+				} else {
+					mgo.Box().Style(s.Height(11))
 				}
 			})
 	})

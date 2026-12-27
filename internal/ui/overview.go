@@ -22,8 +22,8 @@ func statusColor(st core.CheckStatus) s.Color {
 
 // adaptedDarnerVersion is the Darner release this launcher build is
 // adapted to. Bump it when a new upstream major release is followed; the
-// overview header notice below is built from it.
-const adaptedDarnerVersion = "v2026.12.26.01"
+// sidebar status-card notice is built from it.
+const adaptedDarnerVersion = "v2026.12.27.01"
 
 const adaptedDarnerNotice = "当前启动器仅支持 Darner " + adaptedDarnerVersion +
 	" 版，除非上游重大更新，否则不进行适配"
@@ -39,21 +39,7 @@ func (a *App) overviewPage() {
 			Children(func() {
 				mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(4, 0, 0, 0), s.Gap(4)).Children(func() {
 					mgo.Text(i18n.T("概览")).Style(s.FontSize(21), s.FontWeight(s.Semibold), s.TextColor(colText), s.LetterSpacing(0.2))
-					// Lede and the adapted-version notice share one row,
-					// baseline-aligned, notice right after the lede.
-					mgo.Row().Style(s.Align(s.Center), s.Gap(12), s.Direction(s.Horizontal)).Children(func() {
-						mgo.Text(lede).Style(s.FontSize(13), s.TextColor(colTextFaint), s.MinWidth(0), s.LineHeight(1.4))
-						mgo.Text(i18n.T("当前启动器仅支持 Darner ")+adaptedDarnerVersion+i18n.T(" 版，除非上游重大更新，否则不进行适配")).
-							Label(i18n.T("适配版本注明")).
-							Style(
-								s.Width(340),
-								s.NoShrink(true),
-								s.FontSize(12.5),
-								s.FontWeight(s.Semibold),
-								s.TextColor(colBlue),
-								s.LineHeight(1.4),
-							)
-					})
+					mgo.Text(lede).Style(s.FontSize(13), s.TextColor(colTextFaint), s.MinWidth(0), s.LineHeight(1.4))
 				})
 				a.languageDropdown()
 				if !a.guide {
@@ -158,6 +144,9 @@ const cacheNotice = "Darner 的编译缓存不要手动复制或剪切移动；�
 // the overview page: blue-tinted card, distinct from ordinary cards but
 // not a warning color.
 func (a *App) firstUseNoticeCard() {
+	if a.cfg.FirstUseNoticeDismissed {
+		return
+	}
 	mgo.Column().
 		Label(i18n.T("首次使用提示")).
 		Style(
@@ -171,9 +160,27 @@ func (a *App) firstUseNoticeCard() {
 			s.Gap(6),
 		).
 		Children(func() {
-			mgo.Text(i18n.T("首次使用提示")).Style(
-				s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(colBlue),
-			)
+			mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				mgo.Text(i18n.T("首次使用提示")).Style(
+					s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(colBlue), s.Grow(1),
+				)
+				// Plain ×, no button frame; dismissal persists.
+				mgo.Box().
+					Label(i18n.T("关闭提示")).
+					Style(
+						s.Width(24), s.Height(24), s.NoShrink(true),
+						s.Padding(2, 0, 0, 6),
+						s.Cursor(s.CursorPointer),
+					).
+					OnClick(func() {
+						a.cfg.FirstUseNoticeDismissed = true
+						a.saveConfig()
+						a.bump()
+					}).
+					Children(func() {
+						mgo.Text("×").Style(s.FontSize(15), s.TextColor(colTextMuted))
+					})
+			})
 			mgo.Text(i18n.T(firstUseNotice)).Style(
 				s.FontSize(12.5), s.TextColor(colTextDim), s.LineHeight(1.55),
 			)

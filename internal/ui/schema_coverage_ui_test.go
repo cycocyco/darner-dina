@@ -32,12 +32,14 @@ func pageBelongs(st core.Setting, pages []string) bool {
 // renderedSettingKeysOnPage renders nav with both expert groups expanded and
 // returns how many settingRow calls each schema key produced. The expert
 // groups are opened before navigation so their rows are part of the same
-// render pass.
-func renderedSettingKeysOnPage(t *testing.T, spec uiPageSpec) (map[string]int, *uiFixture) {
+// render pass. The graphics page cycles through its top tabs, collecting
+// keys and visible labels from each.
+func renderedSettingKeysOnPage(t *testing.T, spec uiPageSpec) (map[string]int, *uiFixture, map[string]bool) {
 	t.Helper()
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.app.graphicsExpertOpen.Set(true)
 	f.app.frameGenExpertOpen.Set(true)
+	f.app.expandedCards["fg-expert"] = true
 	// Move away from the initial overview before installing the hook so only
 	// the target page's rows are recorded.
 	f.click("关于")
@@ -46,11 +48,34 @@ func renderedSettingKeysOnPage(t *testing.T, spec uiPageSpec) (map[string]int, *
 	defer func() { settingRowHook = nil }()
 	f.click(spec.nav)
 	f.tt.Frame()
+	labels := map[string]bool{}
+	collectLabels := func() {
+		for _, st := range core.Schema {
+			if f.tt.HasExactText(st.Label) {
+				labels[st.Label] = true
+			}
+		}
+	}
+	collectLabels()
+	if spec.nav == "画面" || spec.nav == "控制" {
+		sig, n := f.app.graphicsTab, len(graphicsTabLabels())
+		if spec.nav == "控制" {
+			sig, n = f.app.controlsTab, len(controlsTabLabels())
+		}
+		for tab := 1; tab < n; tab++ {
+			sig.Set(tab)
+			f.tt.Frame()
+			collectLabels()
+		}
+		settingRowHook = nil
+		sig.Set(0)
+		f.tt.Frame()
+	}
 	counts := map[string]int{}
 	for _, k := range keys {
 		counts[k]++
 	}
-	return counts, f
+	return counts, f, labels
 }
 
 func TestEverySchemaItemRenderedOnceOnItsPage(t *testing.T) {
@@ -76,7 +101,7 @@ func TestEverySchemaItemRenderedOnceOnItsPage(t *testing.T) {
 	// Every schema item appears on each page it belongs to exactly once and
 	// never leaks onto a page it does not belong to.
 	for _, spec := range uiPageSpecs {
-		counts, f := renderedSettingKeysOnPage(t, spec)
+		counts, f, labels := renderedSettingKeysOnPage(t, spec)
 		for _, st := range core.Schema {
 			want := 0
 			if pageBelongs(st, spec.pages) {
@@ -97,7 +122,7 @@ func TestEverySchemaItemRenderedOnceOnItsPage(t *testing.T) {
 			if counts[st.Key] != want {
 				t.Errorf("%s: schema key %q rendered %d times, want %d", spec.nav, st.Key, counts[st.Key], want)
 			}
-			if want == 1 && !f.tt.HasExactText(st.Label) {
+			if want == 1 && !labels[st.Label] {
 				t.Errorf("%s: schema key %q label %q not shown", spec.nav, st.Key, st.Label)
 			}
 		}
@@ -236,11 +261,38 @@ func TestNewSettingsGroupingAndSearch(t *testing.T) {
 		f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 		f.click(spec.nav)
 		f.tt.Frame()
+		visible := map[string]bool{}
+		collect := func() {
+			for _, st := range core.Schema {
+				if f.tt.HasExactText(st.Label) {
+					visible[st.Label] = true
+				}
+			}
+		}
+		collect()
+		if spec.nav == "画面" {
+			for tab := 1; tab < len(graphicsTabLabels()); tab++ {
+				f.app.graphicsTab.Set(tab)
+				f.tt.Frame()
+				collect()
+			}
+			f.app.graphicsTab.Set(graphicsTabDisplay)
+			f.tt.Frame()
+		}
+		if spec.nav == "控制" {
+			for tab := 1; tab < len(controlsTabLabels()); tab++ {
+				f.app.controlsTab.Set(tab)
+				f.tt.Frame()
+				collect()
+			}
+			f.app.controlsTab.Set(controlsTabPad)
+			f.tt.Frame()
+		}
 		for _, st := range core.Schema {
 			if !pageBelongs(st, spec.pages) {
 				continue
 			}
-			if !f.tt.HasExactText(st.Label) {
+			if !visible[st.Label] {
 				// expert rows are collapsed by default on the graphics and
 				// framegen pages; they are verified by the coverage test above.
 				if st.Group == expertGroup {
@@ -324,6 +376,7 @@ func TestDlcOwnedGroupingWhenPresent(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.app.graphicsExpertOpen.Set(true)
 	f.app.frameGenExpertOpen.Set(true)
+	f.app.expandedCards["fg-expert"] = true
 	nav := "概览"
 	if st.OnPage(core.PageGraphics) || st.OnPage(core.PageAdvanced) {
 		nav = "画面"
@@ -333,6 +386,10 @@ func TestDlcOwnedGroupingWhenPresent(t *testing.T) {
 		nav = "控制"
 	}
 	f.click(nav)
+	if nav == "画面" {
+		f.app.graphicsTab.Set(graphicsTabDisplay)
+		f.tt.Frame()
+	}
 	scrollIntoViewLong(t, f.tt, st.Label)
 	if !f.tt.HasText(st.Label) {
 		t.Errorf("%s: dlc_owned label %q not shown", nav, st.Label)

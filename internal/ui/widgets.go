@@ -458,6 +458,8 @@ func rowSized(title, desc, badge string, last bool, minHeight, titleSize, descSi
 					s.FontSize(titleSize),
 					s.FontWeight(s.Medium),
 					s.TextColor(colText),
+					s.NoWrap(true),
+					s.SingleLine(true),
 				)
 				if badge != "" {
 					mgo.Text(badge).Style(
@@ -467,13 +469,15 @@ func rowSized(title, desc, badge string, last bool, minHeight, titleSize, descSi
 					)
 				}
 			})
-			// Description wraps: translated copy is often longer than
-			// the Chinese source, and the row grows past MinHeight.
-			mgo.Text(desc).Style(
-				s.FontSize(descSize),
-				s.TextColor(colTextFaint),
-				s.LineHeight(1.4),
-			)
+			if desc != "" {
+				// Description wraps: translated copy is often longer than
+				// the Chinese source, and the row grows past MinHeight.
+				mgo.Text(desc).Style(
+					s.FontSize(descSize),
+					s.TextColor(colTextFaint),
+					s.LineHeight(1.4),
+				)
+			}
 		})
 		if control != nil {
 			mgo.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(control)

@@ -183,7 +183,7 @@ func (a *App) independentDirCard() {
 	if targetDesc == "" {
 		targetDesc = i18n.T("未选择（请选择独立目录，例如 D:\\Darner）")
 	}
-	card(i18n.T("独立目录整理"), i18n.T("把 Darner 文件从游戏目录与 C 盘归整到独立目录，之后启动自动指向该目录"), func() {
+	a.foldableCard("tools-move", i18n.T("独立目录整理"), i18n.T("把 Darner 文件从游戏目录与 C 盘归整到独立目录，之后启动自动指向该目录"), func() {
 		mgo.Column().Style(s.Padding(6, 20, 16), s.Gap(2)).Children(func() {
 			mgo.Text(i18n.T("启动器会把 Darner 本体、data 与 cache 归整到你选择的独立目录，并更新路径让之后启动自动指向该目录。移动前先扫描清单，确认后才执行；移动过程会写入回退日志，可按日志手动回退。")).
 				Style(s.FontSize(12), s.TextColor(colTextFaint), s.LineHeight(1.55), s.Padding(6, 0, 8, 0))

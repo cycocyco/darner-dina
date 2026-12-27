@@ -28,9 +28,9 @@ func frameGenSettingGroups() []settingsGroup {
 	ray := takePageGroup(core.PageFrameGen, core.GroupRay, seen)
 	expert := takeExpertSettings([]string{core.PageFrameGen}, false, seen)
 	groups := []settingsGroup{
-		{Title: i18n.T("帧生成"), Hint: i18n.T("XeSS 帧生成需 Intel 文件，工具页可获取。"), Items: frameGen},
-		{Title: i18n.T("光线与模型"), Items: ray},
-		{Title: i18n.T("专家设置"), Hint: expertGroupHint, Items: expert, Key: "framegen", Collapsible: true},
+		{Title: i18n.T("帧生成"), Hint: i18n.T("XeSS 帧生成需 Intel 文件，工具页可获取。"), Items: frameGen, Key: "fg-main", Foldable: true},
+		{Title: i18n.T("光线与模型"), Items: ray, Key: "fg-ray", Foldable: true},
+		{Title: i18n.T("专家设置"), Hint: expertGroupHint, Items: expert, Key: "fg-expert", Foldable: true, DefaultFolded: true},
 	}
 	groups = append(groups,
 		takeRemainingGroups([]string{core.PageFrameGen}, seen, nil, i18n.T("其他"))...)

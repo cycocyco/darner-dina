@@ -31,6 +31,9 @@ type LauncherConfig struct {
 	// The UI sets this to MovePlan.TargetDir after a successful ExecuteMove.
 	IndependentDir string `json:"independent_dir,omitempty"`
 	OnboardingDone bool   `json:"onboarding_done,omitempty"`
+	// FirstUseNoticeDismissed hides the overview first-use notice card
+	// after the user closes it with its × button.
+	FirstUseNoticeDismissed bool `json:"first_use_notice_dismissed,omitempty"`
 	// DownloadSource selects where runtime downloads come from:
 	// DownloadSourceOfficial (default, empty) or DownloadSourceMirror
 	// (public GitHub acceleration prefixes, falling back to official).
@@ -46,6 +49,11 @@ type LauncherConfig struct {
 	// first run: the UI picks from the system language (Chinese systems
 	// zh-CN, everything else English) and persists the choice.
 	Language string `json:"language,omitempty"`
+	// CollapsedCards lists setting-card keys the user folded shut on the
+	// graphics page; restored on next launch.
+	CollapsedCards []string `json:"collapsed_cards,omitempty"`
+	// ExpandedCards lists default-folded card keys the user opened.
+	ExpandedCards []string `json:"expanded_cards,omitempty"`
 }
 
 // LauncherBaseDir returns %LOCALAPPDATA% (or an XDG/HOME fallback on Linux)

@@ -152,8 +152,8 @@ func TestExpertSchemaUntestedSettings(t *testing.T) {
 		if s.File != KindSettings || s.FileLabel != SettingsFileName || s.Section != "untested" {
 			t.Errorf("%s: file=%v label=%q section=%q, want settings.ini [untested]", s.Key, s.File, s.FileLabel, s.Section)
 		}
-		if s.Label == "" || !strings.Contains(s.About, "未逐项验证") {
-			t.Errorf("%s: label=%q about=%q, want Chinese label and untested note", s.Key, s.Label, s.About)
+		if s.Label == "" || s.About == "" || strings.Contains(s.About, "未逐项验证") {
+			t.Errorf("%s: label=%q about=%q, want Chinese label and about without per-row disclaimer", s.Key, s.Label, s.About)
 		}
 		if s.Default != "default" || !s.OnPage(PageAdvanced) {
 			t.Errorf("%s: default=%q pages=%v, want default on %s", s.Key, s.Default, s.Pages, PageAdvanced)
@@ -170,8 +170,8 @@ func TestExpertSchemaUntestedSettings(t *testing.T) {
 	if expert != 82 {
 		t.Errorf("expert settings = %d, want 82 untested items", expert)
 	}
-	if len(Schema) != 305 {
-		t.Errorf("schema total = %d, want 305", len(Schema))
+	if len(Schema) != 312 {
+		t.Errorf("schema total = %d, want 312", len(Schema))
 	}
 
 	qualityRaws := func(s Setting) []string {

@@ -78,9 +78,9 @@ func scrollToTextNearTop(t *testing.T, tt *mgo.Tester, label string) {
 }
 
 func TestExpertSettingsCollapsedByDefaultAndLazyRender(t *testing.T) {
-	defer installExpertSchema(t, 81, []string{core.PageAdvanced})()
+	defer installExpertSchema(t, 81, []string{core.PageFrameGen})()
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
-	f.click("画面")
+	f.click("帧生成")
 
 	if !f.tt.HasText("专家设置") {
 		t.Fatalf("expert group header missing: %v", f.tt.Texts())
@@ -93,8 +93,8 @@ func TestExpertSettingsCollapsedByDefaultAndLazyRender(t *testing.T) {
 			t.Errorf("expert warning %q missing", text)
 		}
 	}
-	if !f.tt.HasText("展开") {
-		t.Errorf("collapsed toggle label missing: %v", f.tt.Texts())
+	if !f.tt.HasText("折叠 专家设置") {
+		t.Errorf("fold toggle label missing: %v", f.tt.Texts())
 	}
 	// Collapsed by default: the 81 rows are not built/rendered at all.
 	for _, hidden := range []string{"专家选项 01", "专家选项 42", "专家选项 81"} {
@@ -105,9 +105,9 @@ func TestExpertSettingsCollapsedByDefaultAndLazyRender(t *testing.T) {
 
 	// Clicking the group header expands it and renders all 81 rows.
 	scrollToText(t, f.tt, "专家设置")
-	f.click("专家设置")
+	f.click("折叠 专家设置")
 	f.tt.Frame()
-	for _, shown := range []string{"专家选项 01", "专家选项 42", "专家选项 81", "收起"} {
+	for _, shown := range []string{"专家选项 01", "专家选项 42", "专家选项 81"} {
 		if !f.tt.HasText(shown) {
 			t.Errorf("expert row/toggle %q missing after expand", shown)
 		}
@@ -115,7 +115,7 @@ func TestExpertSettingsCollapsedByDefaultAndLazyRender(t *testing.T) {
 
 	// Clicking again collapses and drops the rows from the tree.
 	scrollToText(t, f.tt, "专家设置")
-	f.click("专家设置")
+	f.click("折叠 专家设置")
 	f.tt.Frame()
 	if f.tt.HasText("专家选项 01") || f.tt.HasText("专家选项 81") {
 		t.Errorf("expert rows still rendered after collapse")
@@ -139,8 +139,8 @@ func TestExpertSettingsSearchFindsAndAutoExpands(t *testing.T) {
 	if !f.tt.HasText("匹配 1 / 81 项") {
 		t.Errorf("expert match count missing: %v", f.tt.Texts())
 	}
-	if !f.tt.HasText("已自动展开") {
-		t.Errorf("auto-expand indicator missing: %v", f.tt.Texts())
+	if !f.tt.HasText("水面与系统") {
+		t.Errorf("expert subgroup title missing: %v", f.tt.Texts())
 	}
 	for _, hidden := range []string{"专家选项 41", "专家选项 43", "超分辨率"} {
 		if f.tt.HasText(hidden) {
@@ -155,11 +155,11 @@ func TestExpertSettingsSearchFindsAndAutoExpands(t *testing.T) {
 		t.Errorf("expert key search failed: %v", f.tt.Texts())
 	}
 
-	// Clearing the search collapses the group again (default state).
+	// Clearing the search returns to the common tab.
 	f.app.graphicsSearch.Set("")
 	f.tt.Frame()
-	if !f.tt.HasText("专家设置") || !f.tt.HasText("展开") {
-		t.Errorf("expert header not restored: %v", f.tt.Texts())
+	if !f.tt.HasText("超分辨率") {
+		t.Errorf("common tab not restored: %v", f.tt.Texts())
 	}
 	if f.tt.HasText("专家选项 42") || f.tt.HasText("专家选项 77") {
 		t.Errorf("expert rows still rendered after clearing search")
@@ -173,8 +173,7 @@ func TestExpertSettingsEditWritesIni(t *testing.T) {
 	defer installExpertSchema(t, 81, []string{core.PageAdvanced})()
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.click("画面")
-	scrollToText(t, f.tt, "专家设置")
-	f.click("专家设置")
+	f.app.graphicsTab.Set(graphicsTabWorld)
 	f.tt.Frame()
 	scrollToText(t, f.tt, "专家选项 01")
 	f.click("专家选项 01")
@@ -228,7 +227,7 @@ func TestExpertGroupOnFrameGenPage(t *testing.T) {
 		t.Errorf("framegen expert row rendered while collapsed")
 	}
 	scrollToText(t, f.tt, "专家设置")
-	f.click("专家设置")
+	f.click("折叠 专家设置")
 	f.tt.Frame()
 	if !f.tt.HasText("专家选项 01") || !f.tt.HasText("专家选项 03") {
 		t.Errorf("framegen expert rows missing after expand: %v", f.tt.Texts())
@@ -247,9 +246,8 @@ func TestExpertGroupOnFrameGenPage(t *testing.T) {
 }
 
 func TestRealSchemaExpertGroupIntegration(t *testing.T) {
-	// The core schema now ships the 81 Page::Untested settings as
-	// Group=expert; verify the UI shows all of them collapsed and expands
-	// on click with the author-unverified warning.
+	// Expert items now live in their topic tabs on the graphics page,
+	// grouped by subtopic instead of one collapsed mega-group.
 	var expert []core.Setting
 	for _, st := range core.Schema {
 		if st.Group == expertGroup {
@@ -272,26 +270,72 @@ func TestRealSchemaExpertGroupIntegration(t *testing.T) {
 	}
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.click("画面")
-	if !f.tt.HasText("专家设置") || !f.tt.HasText(fmt.Sprintf("%d 项", len(expert))) {
-		t.Fatalf("real expert group header missing: %v", f.tt.Texts())
+	f.app.graphicsTab.Set(graphicsTabLighting)
+	f.tt.Frame()
+	if !f.tt.HasText("阴影") || !f.tt.HasText("光照与反射") {
+		t.Fatalf("lighting expert subgroups missing: %v", f.tt.Texts())
 	}
 	if !f.tt.HasText("自动收集自 Darner 源码") {
 		t.Errorf("real expert warning missing")
 	}
 	first := expert[0]
-	if f.tt.HasText(first.Label) {
-		t.Errorf("real expert row %q rendered while collapsed", first.Label)
-	}
-	scrollToText(t, f.tt, "专家设置")
-	f.click("专家设置")
-	f.tt.Frame()
-	if !f.tt.HasText(first.Label) {
-		t.Errorf("real expert row %q missing after expand", first.Label)
-	}
-	// Search reaches the real expert rows and auto-expands them.
+	// Search reaches the real expert rows across tabs.
 	f.app.graphicsSearch.Set(first.Key)
 	f.tt.Frame()
-	if !f.tt.HasText(first.Label) || !f.tt.HasText("已自动展开") {
-		t.Errorf("real expert search/auto-expand failed: %v", f.tt.Texts())
+	if !f.tt.HasText(first.Label) {
+		t.Errorf("real expert search failed: %v", f.tt.Texts())
+	}
+}
+
+func TestGraphicsCardFoldPersists(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	f.click("画面")
+	f.app.graphicsTab.Set(graphicsTabLighting)
+	f.tt.Frame()
+	if !strings.Contains(strings.Join(f.tt.Texts(), " "), "太阳阴影品质") {
+		t.Fatalf("shadow rows missing before fold")
+	}
+	f.click("折叠 阴影")
+	f.tt.Frame()
+	if strings.Contains(strings.Join(f.tt.Texts(), " "), "太阳阴影品质") {
+		t.Errorf("shadow rows still rendered after fold")
+	}
+	cfg, _, _, err := core.LoadConfig(f.app.env, f.app.base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, k := range cfg.CollapsedCards {
+		if k == "gfx-shadow" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("fold not persisted: %v", cfg.CollapsedCards)
+	}
+	// Search force-expands folded cards.
+	f.app.graphicsSearch.Set("太阳阴影品质")
+	f.tt.Frame()
+	if !strings.Contains(strings.Join(f.tt.Texts(), " "), "太阳阴影品质") {
+		t.Errorf("search did not force-expand folded card")
+	}
+}
+
+func TestFirstUseNoticeDismissPersists(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	if !strings.Contains(strings.Join(f.tt.Texts(), " "), "首次使用提示") {
+		t.Fatalf("first-use notice missing")
+	}
+	f.click("关闭提示")
+	f.tt.Frame()
+	if strings.Contains(strings.Join(f.tt.Texts(), " "), "首次使用提示") {
+		t.Errorf("first-use notice still shown after dismiss")
+	}
+	cfg, _, _, err := core.LoadConfig(f.app.env, f.app.base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.FirstUseNoticeDismissed {
+		t.Errorf("dismissal not persisted")
 	}
 }

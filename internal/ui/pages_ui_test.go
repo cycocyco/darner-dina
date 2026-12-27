@@ -104,7 +104,7 @@ func TestSettingsSearchFiltersGraphics(t *testing.T) {
 	}
 	f.app.graphicsSearch.Set("")
 	f.tt.Frame()
-	if !f.tt.HasText("超分辨率") || !f.tt.HasText("DLSS 5 神经渲染") {
+	if !f.tt.HasText("超分辨率") || !f.tt.HasText("DLSS 5") {
 		t.Errorf("clearing search did not restore page: %v", f.tt.Texts())
 	}
 	// Filtering does not break the underlying controls.

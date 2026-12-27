@@ -75,6 +75,12 @@ func settingDescription(st core.Setting) string {
 var settingRowHook func(key string)
 
 func (a *App) settingRow(st core.Setting, last bool) mgo.Element {
+	return a.settingRowVariant(st, last, false)
+}
+
+// settingRowVariant renders a setting row; compact drops the description
+// line (used by the graphics common tab's two-column layout).
+func (a *App) settingRowVariant(st core.Setting, last, compact bool) mgo.Element {
 	if settingRowHook != nil {
 		settingRowHook(st.Key)
 	}
@@ -94,8 +100,16 @@ func (a *App) settingRow(st core.Setting, last bool) mgo.Element {
 		}
 	}
 	desc := settingDescription(st)
+	if compact {
+		desc = ""
+	}
 	if !ev.Locked && ev.Raw != "" && !strings.EqualFold(ev.Raw, "default") && !st.ValidRaw(ev.Raw) && st.Kind != core.KindText {
 		desc += i18n.T(" · 当前值：自定义（") + ev.Raw + "）"
+	}
+	if compact {
+		return rowSized(st.LabelText(), desc, badge, last, 33, 13, 11.5, func() {
+			a.settingControlVariant(st, ev, disabled, true)
+		})
 	}
 	return row(st.LabelText(), desc, badge, last, func() {
 		a.settingControl(st, ev, disabled)
@@ -103,23 +117,69 @@ func (a *App) settingRow(st core.Setting, last bool) mgo.Element {
 }
 
 func (a *App) settingCard(title, hint string, settings []core.Setting) mgo.Element {
-	return card(i18n.T(title), i18n.T(hint), func() {
-		cardRows(func() {
-			for i, s := range settings {
-				a.settingRow(s, i == len(settings)-1)
-			}
+	return a.settingCardVariant(title, hint, settings, false)
+}
+
+func (a *App) settingCardVariant(title, hint string, settings []core.Setting, compact bool) mgo.Element {
+	if !compact {
+		return card(i18n.T(title), i18n.T(hint), func() {
+			cardRows(func() {
+				for i, s := range settings {
+					a.settingRowVariant(s, i == len(settings)-1, compact)
+				}
+			})
 		})
-	})
+	}
+	return mgo.Column().
+		Style(
+			s.Width(s.Fill),
+			s.Margin(10, 0, 0, 0),
+			s.Background(colCard),
+			s.BorderWidth(1),
+			s.BorderColor(colBorder),
+			s.Radius(12),
+		).
+		Children(func() {
+			mgo.Row().
+				Style(s.Padding(8, 16, 0), s.Gap(8), s.Align(s.Center)).
+				Children(func() {
+					mgo.Text(i18n.T(title)).Style(
+						s.FontSize(13), s.FontWeight(s.Semibold),
+						s.TextColor(colTextDim), s.LetterSpacing(0.2),
+					)
+					if hint != "" {
+						mgo.Text(i18n.T(hint)).Style(
+							s.FontSize(11.5), s.TextColor(colTextFaint),
+							s.Grow(1), s.MinWidth(0), s.SingleLine(true),
+						)
+					}
+				})
+			mgo.Column().Style(s.Padding(2, 16, 4)).Children(func() {
+				for i, st := range settings {
+					a.settingRowVariant(st, i == len(settings)-1, true)
+				}
+			})
+		})
 }
 
 func (a *App) settingControl(st core.Setting, ev core.EffectiveValue, disabled bool) {
+	a.settingControlVariant(st, ev, disabled, false)
+}
+
+func (a *App) settingControlVariant(st core.Setting, ev core.EffectiveValue, disabled, compact bool) {
 	commit := func(raw string) {
 		if disabled {
 			return
 		}
 		a.commitSetting(st.Key, raw)
 	}
-	switch st.Kind {
+	kind := st.Kind
+	if compact && kind == core.KindSegmented && len(st.Choices) > 4 {
+		// A six-way segmented control cannot fit a half-width column;
+		// the same choices become a dropdown there.
+		kind = core.KindSelect
+	}
+	switch kind {
 	case core.KindSwitch:
 		onRaw, offRaw := switchTokens(st)
 		on := strings.EqualFold(ev.Raw, onRaw)

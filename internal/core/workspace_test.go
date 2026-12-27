@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -400,7 +401,7 @@ func TestConfigPathSaveLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _, exists, err := LoadConfig(nil, base)
-	if err != nil || !exists || got != want {
+	if err != nil || !exists || !reflect.DeepEqual(got, want) {
 		t.Fatalf("loaded config = %+v exists=%v err=%v", got, exists, err)
 	}
 	// baseDir empty falls back to LOCALAPPDATA in env.

@@ -59,8 +59,18 @@ func TestPathStatusLightsInGuideAndOverview(t *testing.T) {
 func TestGraphicsIncludesAdvancedGroupsAndSearch(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.click("画面")
+	seenTexts := map[string]bool{}
+	for tab := 0; tab < len(graphicsTabLabels()); tab++ {
+		f.app.graphicsTab.Set(tab)
+		f.tt.Frame()
+		for _, text := range f.tt.Texts() {
+			seenTexts[text] = true
+		}
+	}
+	f.app.graphicsTab.Set(graphicsTabCommon)
+	f.tt.Frame()
 	for _, text := range []string{
-		"显示", "显示（高级）", "质量与世界", "通用与启动", "管线与缓存",
+		"显示", "显示（附加）", "质量与世界", "通用与启动", "管线与缓存",
 		"分辨率", "无边框全屏", "超分辨率", "DLSS 5 神经渲染",
 		"纹理质量", "行人密度", "交通密度", "绘制距离",
 		"NVAPI CPU-Visible VRAM (CVV)", "渲染比例 (游戏)", "时间性抗锯齿",
@@ -69,7 +79,7 @@ func TestGraphicsIncludesAdvancedGroupsAndSearch(t *testing.T) {
 		"动态模糊上限", "动态模糊强度",
 		"界面语言", "管线缓存目录",
 	} {
-		if !f.tt.HasText(text) {
+		if !seenTexts[text] && !f.tt.HasText(text) {
 			t.Errorf("graphics page missing %q", text)
 		}
 	}

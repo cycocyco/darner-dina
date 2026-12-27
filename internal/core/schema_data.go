@@ -70,9 +70,9 @@ func zeroOneChoices() []Choice   { return choicePairs("0", "关", "1", "开") }
 func oneZeroChoices() []Choice   { return choicePairs("1", "开", "0", "关") }
 func dlssOnOffChoices() []Choice { return choicePairs("Off", "关", "On", "开") }
 
-// untestedSettingNote is appended to every expert setting's About: Darner
-// marks these settings Page::Untested because the author has not verified
-// each one on the game.
+// untestedSettingNote is the legacy per-row disclaimer for expert
+// settings; the card header hint covers it now, so rows no longer carry
+// it. Kept so AboutText can still strip/translate it if it reappears.
 const untestedSettingNote = "（Darner 作者未逐项验证，实际效果未知，请谨慎调整。）"
 
 // expertSetting builds one of Darner's Page::Untested settings.ini options
@@ -81,7 +81,7 @@ const untestedSettingNote = "（Darner 作者未逐项验证，实际效果未�
 func expertSetting(key, label, about string, kind SettingKind, choices []Choice, effect EffectTiming) Setting {
 	return Setting{
 		Key: key, File: KindSettings, FileLabel: SettingsFileName, Section: "untested",
-		Label: label, About: about + untestedSettingNote,
+		Label: label, About: about,
 		Kind: kind, Choices: choices, Default: "default",
 		Effect: effect, Pages: []string{PageAdvanced}, Group: "expert",
 	}
@@ -278,6 +278,10 @@ func buildSchema() {
 	// controls.ini choices.
 	profileChoices := choicePairs("darner", "Darner（默认）", "classic", "经典 PC", "modern", "现代 PC", "custom", "自定义")
 	sensChoices := choicePairs("1", "1", "0.25", "0.25", "0.5", "0.5", "0.75", "0.75", "1.25", "1.25", "1.5", "1.5", "2", "2", "3", "3")
+	gasRiseChoices := choicePairs(
+		"0", "关", "250", "0.25 秒", "500", "0.5 秒", "750", "0.75 秒",
+		"1000", "1 秒", "1500", "1.5 秒", "2000", "2 秒",
+	)
 
 	// native settings.rs Page::Picture choices (settings.ini [picture]).
 	upscalerSharpenerChoices := choicePairs("rcas", "RCAS", "cas", "CAS", "nis", "NIS")
@@ -293,6 +297,7 @@ func buildSchema() {
 	fovOrGameChoices = append(fovOrGameChoices, firstPersonFovChoices...)
 	carDetailChoices := rawChoices("12.5%", "25%", "37.5%", "50%", "62.5%", "75%", "100%", "125%", "150%")
 	mipBiasChoices := []Choice{ch("off", "关"), ch("auto", "自动（DLSS）"), ch("auto-soft", "自动柔和")}
+	mipBiasChoices = append(mipBiasChoices, ch("0", "0（不添加偏移）"))
 	for _, v := range []string{"-3", "-2.75", "-2.5", "-2.25", "-2", "-1.75", "-1.5", "-1.25", "-1", "-0.75", "-0.5", "-0.25", "0.25", "0.5", "0.75", "1"} {
 		mipBiasChoices = append(mipBiasChoices, ch(v, v))
 	}
@@ -323,8 +328,15 @@ func buildSchema() {
 	pauseIdleChoices := choicePairs("off", "关", "1 min", "1 分钟", "5 min", "5 分钟")
 	screenshotFolderChoices := choicePairs("darner", "Darner 目录", "pictures", "图片\\Darner", "captures", "视频\\捕获")
 	dspGainChoices := rawChoices("100%", "150%", "200%", "300%", "400%")
-	aspectRatioChoices := rawChoices("16:9", "16:10", "21:9", "32:9", "4:3")
+	aspectRatioChoices := rawChoices("16:9", "16:10", "21:9", "32:9", "4:3", "3:2")
+	monitorChoices := choicePairs("#1", "显示器 1", "#2", "显示器 2", "#3", "显示器 3", "#4", "显示器 4")
 	preloadWorkersChoices := choicePairs("auto", "自动", "1", "1", "2", "2", "4", "4", "6", "6", "8", "8", "12", "12", "16", "16", "24", "24", "32", "32")
+	hostCacheChoices := choicePairs(
+		"auto", "自动", "0", "关",
+		"256", "256 MB", "512", "512 MB", "1024", "1 GB", "2048", "2 GB",
+		"3072", "3 GB", "4096", "4 GB", "6144", "6 GB", "8192", "8 GB",
+		"12288", "12 GB", "16384", "16 GB",
+	)
 
 	const (
 		settingsFile = "settings.ini"
@@ -434,6 +446,10 @@ func buildSchema() {
 			About: "神经结果的色彩强度，0% 到 100%。默认 100%。",
 			Kind:  KindSlider, Choices: pct, Default: "100%", Effect: EffectNextStart,
 			Pages: []string{PageGraphics}, Group: "dlss5"},
+		{Key: "dlss5.lights", File: KindDLSS5, FileLabel: dlssFile, Label: "NR 保留高光",
+			About: "DLSS 5 可能让明亮的灯、招牌和 HDR 高光变暗、发灰。开：明亮部分至少保留自身 95% 的亮度和颜色，画面其余部分保持 DLSS 5 的结果。关：原样显示 DLSS 5 的结果。默认关。",
+			Kind:  KindSwitch, Choices: dlssOnOff, Default: "Off", Effect: EffectNextStart,
+			Pages: []string{PageGraphics}, Group: GroupDLSS5},
 		pictureSetting("neural_rendering", "神经渲染（DLSS 5）",
 			"默认关闭。需要 DLSS 或 FSR 超分、支持该功能的显卡与驱动，以及放入 dlss 文件夹的 NVIDIA 官方 nvngx_dlssnr.dll。",
 			KindSwitch, offOnChoices(), EffectNow, GroupDLSS5, []string{PageGraphics}),
@@ -651,7 +667,7 @@ func buildSchema() {
 			"游戏默认 + 下雨：使用游戏自身的天气，雨天时会真正下雨。多变：天气卡住时雨、风暴和雾会回来；不跟随季节和剧情章节。需要游戏的 1.0.2.1 可执行文件。",
 			KindSegmented, weatherChoices, EffectStart, GroupDisplay, []string{PageAdvanced}, "DARNER_WEATHER"),
 		pictureSetting("mip_bias", "纹理 LOD 偏移",
-			"游戏采样器读取的纹理级别：低于 0 更锐利（闪烁也更多），高于 0 更柔和。自动（DLSS）按 NVIDIA 对渲染比例的建议，自动柔和取其一半；关闭则保留游戏自己的。对之后创建的采样器立即生效。",
+			"游戏采样器读取的纹理级别：低于 0 更锐利（闪烁也更多），高于 0 更柔和。自动（DLSS）按 NVIDIA 对渲染比例的建议，自动柔和取其一半；0 表示不添加任何偏移（连引擎为超分自行添加的偏移也不加）；关闭则保留游戏自己的。对之后创建的采样器立即生效。",
 			KindSelect, mipBiasChoices, EffectStart, GroupDisplay, []string{PageAdvanced}, "DARNER_MIP_BIAS"),
 		pictureSetting("panel_scale", "面板大小",
 			"面板及其文字的大小。中面板在 100% 时占满可用高度，更小的值会缩小它。立即生效。",
@@ -664,8 +680,11 @@ func buildSchema() {
 		pictureSetting("adapter", "GPU",
 			"在有多块显卡的电脑上由哪块显卡运行游戏。自动按通常顺序（高性能显卡优先）。列出的是自带显存 2 GB 及以上的显卡。",
 			KindSelect, adapterChoices, EffectStart, GroupDisplay, []string{PageAdvanced}, "DARNER_ADAPTER"),
+		pictureSetting("monitor", "显示器",
+			"在有多台显示器的电脑上，游戏在哪台显示器上打开。自动使用 Windows 的主显示器。如果所选显示器未连接，游戏会在主显示器上打开。下次启动时生效。",
+			KindSelect, monitorChoices, EffectStart, GroupDisplay, []string{PageGraphics}),
 		pictureSetting("aspect_ratio", "画面比例",
-			"画面的形状：仅限 Series X 的 2560x1440（3840x2160 或 Series S 不适用）。选择显示器的比例即可铺满；其他比例会显示黑边。16:9 即 2560x1440。",
+			"画面的形状：仅限 Series X 的 2560x1440（3840x2160 或 Series S 不适用）。选择显示器的比例即可铺满；其他比例会显示黑边。16:9 即 2560x1440，3:2 为 2160x1440。",
 			KindSelect, aspectRatioChoices, EffectStart, GroupDisplay, []string{PageAdvanced}, "DARNER_ASPECT"),
 		pictureSetting("stretch", "拉伸至窗口",
 			"用画面填满整个窗口，而不是加黑边保持比例。",
@@ -822,6 +841,10 @@ func buildSchema() {
 			About: "鼠标移动镜头后，镜头会回到车辆后方。",
 			Kind:  KindSegmented, Choices: choicePairs("1", "开", "auto", "自动", "0", "关"), Default: "1", EnvVars: []string{"DARNER_VEHICLE_AUTO_CENTER"},
 			Effect: EffectNow, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "gas_rise", File: KindControls, FileLabel: controlsFile, Label: "键盘渐进油门",
+			About: "在汽车和摩托车中，按住油门键后达到全油门所需的时间，让车辆起步时不打滑。短暂松开后会从原来的位置继续。关闭：立即全油门。立即生效。",
+			Kind:  KindSelect, Choices: gasRiseChoices, Default: "0",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "controls"},
 		{Key: "lt_strength", File: KindControls, FileLabel: controlsFile, Label: "左扳机按键强度（瞄准/刹车）",
 			About: "绑定左扳机的按键按下力度，100% 为全压。立即生效。",
 			Kind:  KindSelect, Choices: strengthChoices(), Default: "100",
@@ -883,8 +906,8 @@ func buildSchema() {
 			Kind:  KindSelect, Choices: choicePairs("auto", "自动", "mnk", "键盘和鼠标", "pad", "手柄", "dualsense", "DualSense（原生）"), Default: "auto", EnvVars: []string{"DARNER_CONTROLS"},
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
 		{Key: "prompts", File: KindMenuStyle, FileLabel: menuFile, Label: "按键提示",
-			About: "游戏显示的按钮：按所连接的手柄（自动）、Xbox、PlayStation、Nintendo 或键盘按键。",
-			Kind:  KindSelect, Choices: choicePairs("auto", "自动", "xbox", "Xbox", "playstation", "PlayStation", "nintendo", "Nintendo", "keys", "键盘"), Default: "auto", EnvVars: []string{"DARNER_PROMPTS"},
+			About: "游戏显示的按钮：按所连接的手柄（自动）、自动但忽略鼠标（只由键盘按键切回键帽，鼠标移动或点击不再切换；仅对 Darner 自己的键鼠操作有效，TrueKeys 不适用）、Xbox、PlayStation、Nintendo 或键盘按键。下次启动生效。",
+			Kind:  KindSelect, Choices: choicePairs("auto", "自动", "nomouse", "自动（忽略鼠标）", "xbox", "Xbox", "playstation", "PlayStation", "nintendo", "Nintendo", "keys", "键盘"), Default: "auto", EnvVars: []string{"DARNER_PROMPTS"},
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
 		{Key: "ds_triggers", File: KindMenuStyle, FileLabel: menuFile, Label: "自适应扳机",
 			About: "将游戏的扳机效果和扳机震动发送到 DualSense。",
@@ -958,6 +981,10 @@ func buildSchema() {
 			About: "游戏时两个扳机始终有阻力，10 最强。更耗电。在菜单和地图中关闭。立即生效。",
 			Kind:  KindSelect, Choices: choicePairs("off", "关", "1", "1", "2", "2", "3", "3", "4", "4", "5", "5", "6", "6", "7", "7", "8", "8", "9", "9", "10", "10"), Default: "off",
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "input"},
+		{Key: "ds_speed_limiter", File: KindMenuStyle, FileLabel: menuFile, Label: "自适应限速器",
+			About: "将 R2 保持在阻力点，即可按道路限速行驶。需要先启用自适应扳机（DualSense）。立即生效。",
+			Kind:  KindSwitch, Choices: zeroOneChoices(), Default: "0",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "input"},
 		{Key: "ds_lightbar_first", File: KindMenuStyle, FileLabel: menuFile, Label: "灯条：第一位角色",
 			About: "使用该角色时灯条的颜色。“与灯条相同”跟随灯条设置。警灯仍然优先。立即生效。",
 			Kind:  KindSelect, Choices: ownLightbarChoices(), Default: "same",
@@ -1050,6 +1077,10 @@ func buildSchema() {
 			About: "在第一人称和第三人称之间切换（F7 或手柄按键）时，屏幕底部显示当前视角的文字。隐藏：切换视角时不显示文字。立即生效。",
 			Kind:  KindSegmented, Choices: choicePairs("1", "显示", "0", "隐藏"), Default: "1",
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "general"},
+		{Key: "view_key", File: KindMenuStyle, FileLabel: menuFile, Label: "F7 切换视角",
+			About: "按 F7 键在第一人称和第三人称之间切换。关：按键无作用；第一人称视角选项和手柄按键仍可切换。立即生效。",
+			Kind:  KindSwitch, Choices: choicePairs("1", "开", "0", "关"), Default: "1",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "controls"},
 		// controls.ini keys outside STARTS (share.rs / controls_ini.rs).
 		{Key: "keyboard_driving", File: KindControls, FileLabel: controlsFile, Label: "键盘驾驶",
 			About: "用键盘按键驾驶车辆（前进/刹车/转向），下次启动生效。",
@@ -1063,6 +1094,10 @@ func buildSchema() {
 			About: "启动时性能面板的大小。游戏中按 F9 在小、中、大和关闭之间切换。",
 			Kind:  KindSegmented, Choices: choicePairs("0", "关", "mini", "小", "1", "中"), Default: "0", EnvVars: []string{"DARNER_PERF_OVERLAY"},
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "panel"},
+		{Key: "building_notice", File: KindMenuStyle, FileLabel: menuFile, Label: "游戏中的着色器提示",
+			About: "游戏过程中画面等待着色器时出现的小窗口。隐藏：画面等待的时间不变，只是不显示窗口。启动前的准备进度仍会显示。立即生效。",
+			Kind:  KindSwitch, Choices: choicePairs("1", "显示", "0", "隐藏"), Default: "1",
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "panel"},
 		{Key: "advisor", File: KindMenuStyle, FileLabel: menuFile, Label: "启动提示",
 			About: "启动时顾问的检查（着色器堆、内存速度）写入日志。",
 			Kind:  KindSwitch, Choices: choicePairs("1", "开", "0", "关"), Default: "1", EnvVars: []string{"DARNER_ADVISOR"},
@@ -1107,6 +1142,10 @@ func buildSchema() {
 			About: "游戏力求使用的最大显存。调低可给其他程序留出空间，但纹理可能更晚载入。自动：Windows 分给显卡的量，8 GB 及以下的显卡再少 512 MB。",
 			Kind:  KindSelect, Choices: choicePairs("", "默认", "4096", "4096 MB", "6144", "6144 MB", "8192", "8192 MB", "10240", "10240 MB", "12288", "12288 MB", "16384", "16384 MB", "20480", "20480 MB"), Default: "",
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "memory"},
+		{Key: "host_cache", File: KindMenuStyle, FileLabel: menuFile, Label: "RAM→VRAM 纹理缓存",
+			About: "从显卡显存中被换出的纹理会保存在显卡可直接读取的系统内存中，再次需要时由复制队列直接拷回，无需重新读取文件或占用处理器。自动（默认）按空闲内存和提交余量选择上限（最多为电脑内存的四分之一且不超过 16 GB，不计缓存自身占用）；关闭则禁用缓存；固定大小会限制缓存上限。立即生效。",
+			Kind:  KindSelect, Choices: hostCacheChoices, Default: "auto",
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "memory"},
 		{Key: "wc_no_back", File: KindMenuStyle, FileLabel: menuFile, Label: "跳过大块回拷",
 			About: "【新版 Darner 此项恒定/未实现，修改不生效】开：着色器写入游戏写合并内存中大缓冲区的内容留在显卡上，不再每帧拷回电脑。更快。仅在测试画面缺失部分时关闭。",
 			Kind:  KindSwitch, Choices: choicePairs("1", "开", "0", "关"), Default: "1", EnvVars: []string{"DARNER_WC_NO_BACK"},

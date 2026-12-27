@@ -568,6 +568,8 @@ var nativeAddedSettings = []string{
 	"preload_workers",
 	// v2026.12.25.01 additions:
 	"color_temperature", "sharper_textures", "stay_under_screen",
+	// v2026.12.27.01 additions:
+	"monitor",
 }
 
 func nativeAddedSet() map[string]bool {
@@ -624,11 +626,14 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 		// Native neural.rs adds passes (1-10) and color (percent).
 		"dlss5.passes": {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"},
 		"dlss5.color":  pct,
+		// v2026.12.27.01 adds the "lights" row (NR Keep Lights).
+		"dlss5.lights": {"Off", "On"},
 	}
 	dlss5Defaults := map[string]string{
 		"dlss5.enabled": "Off", "dlss5.preset": "0", "dlss5.style": "1",
 		"dlss5.intensity": "100%", "dlss5.tone": "100%", "dlss5.structure": "100%",
 		"dlss5.skin": "Auto", "dlss5.mask": "Off", "dlss5.ui": "Off", "dlss5.passes": "1", "dlss5.color": "100%",
+		"dlss5.lights": "Off",
 	}
 	// Controls profile/enabled are not in extra.rs: profile is mouse.rs
 	// Profile::ALL (darner, classic, modern, custom; default darner when the
@@ -836,8 +841,8 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			t.Errorf("%s: FileLabel=%q, SettingFileLabel()=%q", s.Key, s.FileLabel, s.SettingFileLabel())
 		}
 	}
-	if audited != len(Schema) || len(Schema) != 305 {
-		t.Errorf("audited %d of %d schema items (want 305)", audited, len(Schema))
+	if audited != len(Schema) || len(Schema) != 312 {
+		t.Errorf("audited %d of %d schema items (want 312)", audited, len(Schema))
 	}
 	// Every extra.rs menu/controls row the schema claims must exist; make sure
 	// the parser resolved its choices rather than silently yielding nil.
@@ -868,13 +873,13 @@ func TestNativeSettingsSchemaCompleteness(t *testing.T) {
 	}
 	// Guard against the parser silently missing one of the three SETTINGS
 	// entry forms (Setting{}, untested(...), ours(...)).
-	for _, key := range []string{"rr_raw", "desired_fps", "adapter", "supersampling"} {
+	for _, key := range []string{"rr_raw", "desired_fps", "adapter", "monitor", "supersampling"} {
 		if _, ok := nativeSettings[key]; !ok {
 			t.Errorf("parser missed native SETTINGS key %q", key)
 		}
 	}
-	if len(nativeSettings) != 167 {
-		t.Errorf("native SETTINGS keys = %d, want 167 (69 Setting + 82 untested + 16 ours); parser or source changed", len(nativeSettings))
+	if len(nativeSettings) != 168 {
+		t.Errorf("native SETTINGS keys = %d, want 168 (69 Setting + 82 untested + 17 ours); parser or source changed", len(nativeSettings))
 	}
 	schemaKeys := map[string]bool{}
 	for _, s := range Schema {
@@ -940,8 +945,8 @@ var startsExcluded = map[string]string{
 }
 
 // TestStartsSchemaCompleteness guards against a key in native extra.rs
-// STARTS (the menu_style.ini / controls.ini start table, 180 rows:
-// 162 Menu + 18 Controls)
+// STARTS (the menu_style.ini / controls.ini start table, 193 rows:
+// 174 Menu + 19 Controls)
 // being silently left out of the schema: every row must be in Schema or
 // registered in startsExcluded with a reason.
 //
@@ -960,17 +965,17 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 	if len(starts) == 0 {
 		t.Fatal("failed to parse native extra.rs STARTS")
 	}
-	if len(starts) != 187 {
-		t.Fatalf("native STARTS keys = %d, want 187", len(starts))
+	if len(starts) != 193 {
+		t.Fatalf("native STARTS keys = %d, want 193", len(starts))
 	}
 	stores := map[string]int{}
 	for _, st := range starts {
 		stores[st.store]++
 	}
-	if stores["Menu"] != 169 || stores["Controls"] != 18 {
-		t.Errorf("STARTS stores = Menu %d / Controls %d, want 169 / 18", stores["Menu"], stores["Controls"])
+	if stores["Menu"] != 174 || stores["Controls"] != 19 {
+		t.Errorf("STARTS stores = Menu %d / Controls %d, want 174 / 19", stores["Menu"], stores["Controls"])
 	}
-	for _, key := range []string{"dlc_owned", "controls", "lmb_melee", "stats_fps", "picture_preset", "hdr_max_nits"} {
+	for _, key := range []string{"dlc_owned", "controls", "lmb_melee", "stats_fps", "picture_preset", "hdr_max_nits", "gas_rise", "ds_speed_limiter", "host_cache", "view_key", "building_notice", "monitor"} {
 		if _, ok := starts[key]; !ok {
 			t.Errorf("parser missed STARTS key %q", key)
 		}
@@ -1055,8 +1060,8 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 }
 
 func TestSchemaChoicesRegression(t *testing.T) {
-	if len(Schema) != 305 {
-		t.Fatalf("schema total = %d, want 305", len(Schema))
+	if len(Schema) != 312 {
+		t.Fatalf("schema total = %d, want 312", len(Schema))
 	}
 	raws := func(key string) []string {
 		t.Helper()
@@ -1166,6 +1171,27 @@ func TestSchemaChoicesRegression(t *testing.T) {
 	assertRaws("invert_y", "0", "1")
 	assertRaws("wheel_invert", "0", "1")
 
+	// Darner v2026.12.27.01 additions and option changes.
+	assertRaws("prompts", "auto", "nomouse", "xbox", "playstation", "nintendo", "keys")
+	assertDefault("prompts", "auto")
+	assertRaws("aspect_ratio", "16:9", "16:10", "21:9", "32:9", "4:3", "3:2")
+	assertDefault("aspect_ratio", "default")
+	assertRaws("mip_bias", "off", "auto", "auto-soft", "0", "-3", "-2.75", "-2.5", "-2.25", "-2", "-1.75", "-1.5", "-1.25", "-1", "-0.75", "-0.5", "-0.25", "0.25", "0.5", "0.75", "1")
+	assertRaws("monitor", "#1", "#2", "#3", "#4")
+	assertDefault("monitor", "default")
+	assertRaws("gas_rise", "0", "250", "500", "750", "1000", "1500", "2000")
+	assertDefault("gas_rise", "0")
+	assertRaws("ds_speed_limiter", "0", "1")
+	assertDefault("ds_speed_limiter", "0")
+	assertRaws("host_cache", "auto", "0", "256", "512", "1024", "2048", "3072", "4096", "6144", "8192", "12288", "16384")
+	assertDefault("host_cache", "auto")
+	assertRaws("view_key", "1", "0")
+	assertDefault("view_key", "1")
+	assertRaws("building_notice", "1", "0")
+	assertDefault("building_notice", "1")
+	assertRaws("dlss5.lights", "Off", "On")
+	assertDefault("dlss5.lights", "Off")
+
 	// Expert settings samples (all 81 are checked by the source audit test).
 	assertRaws("desired_fps", "30", "40", "60")
 	assertRaws("reflection_quality", "low", "medium", "high", "ultra")
@@ -1175,8 +1201,8 @@ func TestSchemaChoicesRegression(t *testing.T) {
 }
 
 func TestNativeSettingsAdditionsRegression(t *testing.T) {
-	if len(nativeAddedSettings) != 51 {
-		t.Fatalf("nativeAddedSettings = %d, want 51", len(nativeAddedSettings))
+	if len(nativeAddedSettings) != 52 {
+		t.Fatalf("nativeAddedSettings = %d, want 52", len(nativeAddedSettings))
 	}
 	cases := []struct {
 		key    string
@@ -1234,6 +1260,7 @@ func TestNativeSettingsAdditionsRegression(t *testing.T) {
 		{"color_temperature", EffectNow, ""},
 		{"sharper_textures", EffectNow, ""},
 		{"stay_under_screen", EffectNow, ""},
+		{"monitor", EffectStart, ""},
 	}
 	if len(cases) != len(nativeAddedSettings) {
 		t.Fatalf("test table has %d keys, nativeAddedSettings has %d", len(cases), len(nativeAddedSettings))
@@ -1302,7 +1329,7 @@ func TestNativeSettingsAdditionsRegression(t *testing.T) {
 	}()...)
 	assertRaws("dark_edges", "off", "on")
 	assertRaws("weather", "game", "rain", "varied")
-	assertRaws("mip_bias", "off", "auto", "auto-soft", "-3", "-2.75", "-2.5", "-2.25", "-2", "-1.75", "-1.5", "-1.25", "-1", "-0.75", "-0.5", "-0.25", "0.25", "0.5", "0.75", "1")
+	assertRaws("mip_bias", "off", "auto", "auto-soft", "0", "-3", "-2.75", "-2.5", "-2.25", "-2", "-1.75", "-1.5", "-1.25", "-1", "-0.75", "-0.5", "-0.25", "0.25", "0.5", "0.75", "1")
 	assertRaws("shadow_lift", "off", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%")
 	assertRaws("darkening_strength", "custom", "0%", "25%", "50%", "75%", "100%")
 	assertRaws("fog_cap", "1", "0.5", "0.6", "0.75", "1.5", "2", "no cap")
@@ -1318,7 +1345,7 @@ func TestNativeSettingsAdditionsRegression(t *testing.T) {
 	assertRaws("skip_intro", "off", "on", "all")
 	assertRaws("dark_title", "off", "on", "auto")
 	assertRaws("screenshot_folder", "darner", "pictures", "captures")
-	assertRaws("aspect_ratio", "16:9", "16:10", "21:9", "32:9", "4:3")
+	assertRaws("aspect_ratio", "16:9", "16:10", "21:9", "32:9", "4:3", "3:2")
 	assertRaws("preload_workers", "auto", "1", "2", "4", "6", "8", "12", "16", "24", "32")
 
 	// A DARNER_* value of 1/0 must show the off/on choice token for the new
@@ -1328,6 +1355,55 @@ func TestNativeSettingsAdditionsRegression(t *testing.T) {
 	}
 	if got := envRawFor(mustSetting(t, "rr_raw"), "0"); got != "off" {
 		t.Errorf("envRawFor(rr_raw, 0) = %q, want off", got)
+	}
+}
+
+// TestSchemaV2026122701Additions pins where the v2026.12.27.01 keys live and
+// which launcher page/group shows them.
+func TestSchemaV2026122701Additions(t *testing.T) {
+	cases := []struct {
+		key       string
+		file      FileKind
+		fileLabel string
+		section   string
+		group     string
+		pages     []string
+		def       string
+	}{
+		{"monitor", KindSettings, SettingsFileName, "picture", GroupDisplay, []string{PageGraphics}, "default"},
+		{"gas_rise", KindControls, ControlsFileName, "", "controls", []string{PageControls}, "0"},
+		{"ds_speed_limiter", KindMenuStyle, MenuStyleFileName, "", "input", []string{PageControls}, "0"},
+		{"host_cache", KindMenuStyle, MenuStyleFileName, "", "memory", []string{PageAdvanced}, "auto"},
+		{"view_key", KindMenuStyle, MenuStyleFileName, "", "controls", []string{PageControls}, "1"},
+		{"building_notice", KindMenuStyle, MenuStyleFileName, "", "panel", []string{PageAdvanced}, "1"},
+		{"dlss5.lights", KindDLSS5, DLSS5FileName, "", GroupDLSS5, []string{PageGraphics}, "Off"},
+	}
+	for _, tc := range cases {
+		s, ok := SchemaSetting(tc.key)
+		if !ok {
+			t.Errorf("missing v2026.12.27.01 schema key %q", tc.key)
+			continue
+		}
+		if s.File != tc.file || s.FileLabel != tc.fileLabel || s.Section != tc.section {
+			t.Errorf("%s: file=%v label=%q section=%q, want %v/%q/%q", tc.key, s.File, s.FileLabel, s.Section, tc.file, tc.fileLabel, tc.section)
+		}
+		if s.Group != tc.group || !reflect.DeepEqual(s.Pages, tc.pages) {
+			t.Errorf("%s: group=%q pages=%v, want %q/%v", tc.key, s.Group, s.Pages, tc.group, tc.pages)
+		}
+		if s.Default != tc.def {
+			t.Errorf("%s: default=%q, want %q", tc.key, s.Default, tc.def)
+		}
+		if s.Label == "" || s.About == "" || len(s.Choices) == 0 {
+			t.Errorf("%s: incomplete schema entry: label=%q about=%q choices=%v", tc.key, s.Label, s.About, s.Choices)
+		}
+	}
+	for key, raw := range map[string]string{
+		"prompts": "nomouse", "aspect_ratio": "3:2", "mip_bias": "0",
+	} {
+		s, ok := SchemaSetting(key)
+		if !ok || !s.ValidRaw(raw) {
+			t.Errorf("%s: missing v2026.12.27.01 choice %q", key, raw)
+		}
 	}
 }
 

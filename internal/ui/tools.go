@@ -70,7 +70,7 @@ func (a *App) toolsPage() {
 func (a *App) toolsActionsCard() {
 	toolBusy := a.toolRunning != ""
 	lock := a.running || toolBusy
-	card(i18n.T("Darner 工具"), i18n.T("直接运行 darner.exe 子命令；输出实时显示在下方"), func() {
+	a.foldableCard("tools-actions", i18n.T("Darner 工具"), i18n.T("直接运行 darner.exe 子命令；输出实时显示在下方"), func() {
 		cardRows(func() {
 			preloadDesc := i18n.T("运行 darner.exe preload，提前翻译着色器并构建管线；流式输出可随时取消。")
 			if a.toolRunning == core.ToolPreload {
@@ -144,7 +144,7 @@ func (a *App) toolLogCard() {
 	if a.toolRunning != "" {
 		hint = i18n.T("正在运行：") + toolDisplayName(a.toolRunning)
 	}
-	card(i18n.T("输出"), hint, func() {
+	a.foldableCard("tools-output", i18n.T("输出"), hint, func() {
 		mgo.Column().Style(s.Padding(10, 20, 16), s.Gap(8)).Children(func() {
 			mgo.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 				status := i18n.T("空闲")
@@ -359,7 +359,7 @@ func (a *App) folderTargets() []folderTarget {
 }
 
 func (a *App) openFoldersCard() {
-	card(i18n.T("打开文件夹"), i18n.T("在 Explorer 中定位 Darner 相关目录"), func() {
+	a.foldableCard("tools-folders", i18n.T("打开文件夹"), i18n.T("在 Explorer 中定位 Darner 相关目录"), func() {
 		mgo.Row().
 			Style(s.Padding(12, 20, 16), s.Width(s.Fill), s.Gap(8), s.Wrap(true), s.Direction(s.Horizontal)).
 			Children(func() {
@@ -436,7 +436,7 @@ func (a *App) latestLogCard() {
 	if a.latestLogShown && path != "" {
 		desc = path
 	}
-	card(i18n.T("最新日志"), "play.log / darner-play-*.log", func() {
+	a.foldableCard("tools-log", i18n.T("最新日志"), "play.log / darner-play-*.log", func() {
 		mgo.Column().Style(s.Padding(10, 20, 16), s.Gap(8)).Children(func() {
 			mgo.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
 				mgo.Text(desc).Style(
@@ -578,7 +578,7 @@ func (a *App) saveMigrationCard() {
 	if dstDesc == "" {
 		dstDesc = i18n.T("未定位当前 Darner 的 saves 目录")
 	}
-	card(i18n.T("存档迁移"), i18n.T("在 vodka / LMB / Darner 等安装之间复制 saves 文件夹"), func() {
+	a.foldableCard("tools-save-migration", i18n.T("存档迁移"), i18n.T("在 vodka / LMB / Darner 等安装之间复制 saves 文件夹"), func() {
 		mgo.Column().Style(s.Padding(6, 20, 16), s.Gap(2)).Children(func() {
 			mgo.Text(i18n.T("迁移前会先备份：若目标文件夹已存在且非空，会先整体改名为 <目标>.bak-<时间戳>，再复制源文件夹内容；源文件夹不会被修改。")).
 				Style(s.FontSize(12), s.TextColor(colAmber), s.LineHeight(1.5), s.Padding(6, 0, 8, 0))

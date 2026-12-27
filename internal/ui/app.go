@@ -179,6 +179,12 @@ type App struct {
 
 	// Configured page search queries (graphics / frame generation).
 	graphicsSearch *mgo.Signal[string]
+	graphicsTab    *mgo.Signal[int]
+	controlsTab    *mgo.Signal[int]
+	// Folded setting cards (persisted in config.CollapsedCards).
+	collapsedCards map[string]bool
+	expandedCards  map[string]bool
+	collapsedRev   *mgo.Signal[int]
 	frameGenSearch *mgo.Signal[string]
 	controlsSearch *mgo.Signal[string]
 
@@ -370,6 +376,11 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		applyPreviewOpen:      mgo.NewSignal(false),
 		profileDialogErr:      mgo.NewSignal(""),
 		graphicsSearch:        mgo.NewSignal(""),
+		graphicsTab:           mgo.NewSignal(0),
+		controlsTab:           mgo.NewSignal(0),
+		collapsedCards:        map[string]bool{},
+		expandedCards:         map[string]bool{},
+		collapsedRev:          mgo.NewSignal(0),
 		frameGenSearch:        mgo.NewSignal(""),
 		controlsSearch:        mgo.NewSignal(""),
 		graphicsExpertOpen:    mgo.NewSignal(false),
@@ -683,11 +694,14 @@ func (a *App) statusCard() {
 					s.FontSize(11), s.TextColor(colTextFaint), s.LineHeight(1.45), s.SingleLine(true),
 				)
 			}
-			for _, note := range a.versionNoteList() {
-				mgo.Text(i18n.T("提示：")+note).Style(
-					s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
+			// Adapted-version notice (blue), moved here from the overview
+			// header; replaces the per-version tip line.
+			mgo.Text(i18n.T("当前启动器仅支持 Darner ")+adaptedDarnerVersion+i18n.T(" 版，除非上游重大更新，否则不进行适配")).
+				Label(i18n.T("适配版本注明")).
+				Style(
+					s.FontSize(11), s.FontWeight(s.Semibold),
+					s.TextColor(colBlue), s.LineHeight(1.45),
 				)
-			}
 		})
 }
 
@@ -840,6 +854,14 @@ func (a *App) reload() {
 		}
 	}
 	a.cfg = cfg
+	a.collapsedCards = map[string]bool{}
+	for _, k := range cfg.CollapsedCards {
+		a.collapsedCards[k] = true
+	}
+	a.expandedCards = map[string]bool{}
+	for _, k := range cfg.ExpandedCards {
+		a.expandedCards[k] = true
+	}
 	// UI language: persisted choice wins; first run follows the system
 	// (Chinese -> zh-CN, everything else English) and persists it.
 	if a.cfg.Language == "" {

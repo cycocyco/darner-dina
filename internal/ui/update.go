@@ -468,7 +468,7 @@ func (a *App) updateSidebarFooter() {
 			label = i18n.T("正在检查更新…")
 		}
 		// Compact button: not stretched to the sidebar width.
-		mgo.Row().Style(s.Direction(s.Horizontal)).Children(func() {
+		mgo.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
 			mgo.Button(label).
 				Label(label).
 				Style(
@@ -485,9 +485,10 @@ func (a *App) updateSidebarFooter() {
 					s.Pressed(s.Background(colBorderStrong)),
 				).
 				OnClick(a.onManualUpdateCheck)
+			mgo.Text(i18n.T("更新需VPN")).Style(
+				s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
+				s.MinWidth(0),
+			)
 		})
-		mgo.Text(i18n.T("内置更新模块需要开启 VPN，软件会自动寻找可用的代理端口。")).Style(
-			s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
-		)
 	})
 }
