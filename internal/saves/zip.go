@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"io"
 	"io/fs"
 	"os"
@@ -63,54 +64,54 @@ func Info(dir string) SaveInfo {
 func ExportZip(savesDir, storageDir, zipPath string, includeStorage bool) (Result, error) {
 	var res Result
 	if savesDir == "" {
-		return res, errors.New("saves 目录不能为空")
+		return res, errors.New(i18n.T("saves 目录不能为空"))
 	}
 	if zipPath == "" {
-		return res, errors.New("zip 输出路径不能为空")
+		return res, errors.New(i18n.T("zip 输出路径不能为空"))
 	}
 	savesDir = filepath.Clean(savesDir)
 	savesInfo, err := os.Stat(savesDir)
 	if err != nil {
-		return res, fmt.Errorf("读取 saves 目录失败：%w", err)
+		return res, fmt.Errorf(i18n.T("读取 saves 目录失败：%w"), err)
 	}
 	if !savesInfo.IsDir() {
-		return res, fmt.Errorf("%s 不是目录", savesDir)
+		return res, fmt.Errorf(i18n.T("%s 不是目录"), savesDir)
 	}
 	if pathWithin(zipPath, savesDir) {
-		return res, errors.New("zip 输出路径不能位于 saves 目录内")
+		return res, errors.New(i18n.T("zip 输出路径不能位于 saves 目录内"))
 	}
 
 	includeTree := false
 	storageDir = filepath.Clean(storageDir)
 	if includeStorage {
 		if storageDir == "" || storageDir == "." {
-			return res, errors.New("包含 storage 时必须指定 storage 目录")
+			return res, errors.New(i18n.T("包含 storage 时必须指定 storage 目录"))
 		}
 		st, err := os.Stat(storageDir)
 		switch {
 		case err == nil:
 			if !st.IsDir() {
-				return res, fmt.Errorf("%s 不是目录", storageDir)
+				return res, fmt.Errorf(i18n.T("%s 不是目录"), storageDir)
 			}
 			includeTree = true
 		case os.IsNotExist(err):
 			// A fresh installation may not have storage yet; export saves only.
 			includeTree = false
 		default:
-			return res, fmt.Errorf("读取 storage 目录失败：%w", err)
+			return res, fmt.Errorf(i18n.T("读取 storage 目录失败：%w"), err)
 		}
 	}
 	if includeTree && pathWithin(zipPath, storageDir) {
-		return res, errors.New("zip 输出路径不能位于 storage 目录内")
+		return res, errors.New(i18n.T("zip 输出路径不能位于 storage 目录内"))
 	}
 
 	parent := filepath.Dir(zipPath)
 	if _, err := ensureDir(parent); err != nil {
-		return res, fmt.Errorf("创建 zip 输出目录失败：%w", err)
+		return res, fmt.Errorf(i18n.T("创建 zip 输出目录失败：%w"), err)
 	}
 	tmp, err := os.CreateTemp(parent, ".saves-export-*.tmp")
 	if err != nil {
-		return res, fmt.Errorf("创建临时 zip 失败：%w", err)
+		return res, fmt.Errorf(i18n.T("创建临时 zip 失败：%w"), err)
 	}
 	tmpName := tmp.Name()
 	removeTemp := true
@@ -139,10 +140,10 @@ func ExportZip(savesDir, storageDir, zipPath string, includeStorage bool) (Resul
 		addErr = cerr
 	}
 	if addErr != nil {
-		return res, fmt.Errorf("写入 zip 失败：%w", addErr)
+		return res, fmt.Errorf(i18n.T("写入 zip 失败：%w"), addErr)
 	}
 	if err := replaceFile(tmpName, zipPath); err != nil {
-		return res, fmt.Errorf("保存 zip 失败：%w", err)
+		return res, fmt.Errorf(i18n.T("保存 zip 失败：%w"), err)
 	}
 	removeTemp = false
 	res.FilesCopied = savesFiles + storageFiles
@@ -161,7 +162,7 @@ func addTreeToZip(zw *zip.Writer, root, prefix string) (int, int64, error) {
 		return 0, 0, err
 	}
 	if !rootInfo.IsDir() {
-		return 0, 0, fmt.Errorf("%s 不是目录", root)
+		return 0, 0, fmt.Errorf(i18n.T("%s 不是目录"), root)
 	}
 	if err := addZipDir(zw, prefix+"/", rootInfo.ModTime()); err != nil {
 		return 0, 0, err
@@ -181,20 +182,20 @@ func addTreeToZip(zw *zip.Writer, root, prefix string) (int, int64, error) {
 		}
 		relSlash := filepath.ToSlash(rel)
 		if err := validateRelPath(relSlash); err != nil {
-			return fmt.Errorf("源目录条目路径非法 %q：%w", relSlash, err)
+			return fmt.Errorf(i18n.T("源目录条目路径非法 %q：%w"), relSlash, err)
 		}
 		fi, err := d.Info()
 		if err != nil {
 			return err
 		}
 		if fi.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("源目录包含符号链接：%s", relSlash)
+			return fmt.Errorf(i18n.T("源目录包含符号链接：%s"), relSlash)
 		}
 		if fi.IsDir() {
 			return addZipDir(zw, prefix+"/"+relSlash+"/", fi.ModTime())
 		}
 		if !fi.Mode().IsRegular() {
-			return fmt.Errorf("源目录包含不支持的条目：%s", relSlash)
+			return fmt.Errorf(i18n.T("源目录包含不支持的条目：%s"), relSlash)
 		}
 		hdr := &zip.FileHeader{Name: prefix + "/" + relSlash, Method: zip.Deflate}
 		hdr.SetModTime(fi.ModTime())
@@ -235,11 +236,11 @@ func addZipDir(zw *zip.Writer, name string, mod time.Time) error {
 
 func validateRelPath(rel string) error {
 	if rel == "" || strings.ContainsAny(rel, "\\:\x00") || strings.HasPrefix(rel, "/") {
-		return errors.New("非法路径")
+		return errors.New(i18n.T("非法路径"))
 	}
 	for _, part := range strings.Split(rel, "/") {
 		if part == "" || part == "." || part == ".." {
-			return errors.New("非法路径")
+			return errors.New(i18n.T("非法路径"))
 		}
 	}
 	return nil
@@ -291,10 +292,10 @@ type importPlan struct {
 func Import(src, savesDir, storageDir string) (Result, error) {
 	var zero Result
 	if src == "" {
-		return zero, errors.New("源存档路径不能为空")
+		return zero, errors.New(i18n.T("源存档路径不能为空"))
 	}
 	if savesDir == "" {
-		return zero, errors.New("目标 saves 目录不能为空")
+		return zero, errors.New(i18n.T("目标 saves 目录不能为空"))
 	}
 	savesTarget := filepath.Clean(savesDir)
 	storageTarget := ""
@@ -304,7 +305,7 @@ func Import(src, savesDir, storageDir string) (Result, error) {
 
 	st, err := os.Stat(src)
 	if err != nil {
-		return zero, fmt.Errorf("读取源存档失败：%w", err)
+		return zero, fmt.Errorf(i18n.T("读取源存档失败：%w"), err)
 	}
 	var plan *importPlan
 	switch {
@@ -313,7 +314,7 @@ func Import(src, savesDir, storageDir string) (Result, error) {
 	case st.Mode().IsRegular():
 		plan, err = inspectZipSource(src)
 	default:
-		return zero, fmt.Errorf("源存档 %s 既不是文件也不是文件夹", src)
+		return zero, fmt.Errorf(i18n.T("源存档 %s 既不是文件也不是文件夹"), src)
 	}
 	if err != nil {
 		return zero, err
@@ -324,25 +325,25 @@ func Import(src, savesDir, storageDir string) (Result, error) {
 
 	if plan.isZip {
 		if pathWithin(src, savesTarget) {
-			return zero, errors.New("源 zip 不能位于目标 saves 目录内")
+			return zero, errors.New(i18n.T("源 zip 不能位于目标 saves 目录内"))
 		}
 		if plan.hasStorage && storageTarget != "" && pathWithin(src, storageTarget) {
-			return zero, errors.New("源 zip 不能位于目标 storage 目录内")
+			return zero, errors.New(i18n.T("源 zip 不能位于目标 storage 目录内"))
 		}
 	} else {
 		if pathsOverlap(plan.savesRoot, savesTarget) {
-			return zero, errors.New("源 saves 与目标 saves 是同一目录或相互包含")
+			return zero, errors.New(i18n.T("源 saves 与目标 saves 是同一目录或相互包含"))
 		}
 		if plan.hasStorage && storageTarget != "" && pathsOverlap(plan.storageRoot, storageTarget) {
-			return zero, errors.New("源 storage 与目标 storage 是同一目录或相互包含")
+			return zero, errors.New(i18n.T("源 storage 与目标 storage 是同一目录或相互包含"))
 		}
 	}
 	if plan.hasStorage {
 		if storageDir == "" {
-			return zero, errors.New("源包含 storage，但未指定目标 storage 目录")
+			return zero, errors.New(i18n.T("源包含 storage，但未指定目标 storage 目录"))
 		}
 		if pathsOverlap(savesTarget, storageTarget) {
-			return zero, errors.New("目标 saves 与 storage 不能是同一目录或相互嵌套")
+			return zero, errors.New(i18n.T("目标 saves 与 storage 不能是同一目录或相互嵌套"))
 		}
 	}
 
@@ -357,17 +358,17 @@ func Import(src, savesDir, storageDir string) (Result, error) {
 		tx.createdParents = append(tx.createdParents, created...)
 		if err != nil {
 			tx.cleanup()
-			return zero, fmt.Errorf("创建目标目录失败：%w", err)
+			return zero, fmt.Errorf(i18n.T("创建目标目录失败：%w"), err)
 		}
 		stage, err := os.MkdirTemp(filepath.Dir(t.target), "."+t.name+"-import-*")
 		if err != nil {
 			tx.cleanup()
-			return zero, fmt.Errorf("创建导入临时目录失败：%w", err)
+			return zero, fmt.Errorf(i18n.T("创建导入临时目录失败：%w"), err)
 		}
 		if err := os.Chmod(stage, 0o755); err != nil {
 			_ = os.RemoveAll(stage)
 			tx.cleanup()
-			return zero, fmt.Errorf("设置导入临时目录权限失败：%w", err)
+			return zero, fmt.Errorf(i18n.T("设置导入临时目录权限失败：%w"), err)
 		}
 		t.stage = stage
 	}
@@ -390,7 +391,7 @@ func Import(src, savesDir, storageDir string) (Result, error) {
 	}
 	if err != nil {
 		tx.cleanup()
-		return zero, fmt.Errorf("导入失败：%w", err)
+		return zero, fmt.Errorf(i18n.T("导入失败：%w"), err)
 	}
 
 	stamp := time.Now().Format("20060102-150405")
@@ -399,19 +400,19 @@ func Import(src, savesDir, storageDir string) (Result, error) {
 			backup := uniqueBackupPath(t.target, stamp)
 			if err := os.Rename(t.target, backup); err != nil {
 				tx.rollback()
-				return zero, fmt.Errorf("备份现有 %s 失败：%w", t.name, err)
+				return zero, fmt.Errorf(i18n.T("备份现有 %s 失败：%w"), t.name, err)
 			}
 			t.backup = backup
 			t.hadOriginal = true
 		} else if !os.IsNotExist(err) {
 			tx.rollback()
-			return zero, fmt.Errorf("检查现有 %s 失败：%w", t.name, err)
+			return zero, fmt.Errorf(i18n.T("检查现有 %s 失败：%w"), t.name, err)
 		}
 	}
 	for _, t := range tx.targets {
 		if err := os.Rename(t.stage, t.target); err != nil {
 			tx.rollback()
-			return zero, fmt.Errorf("写入目标 %s 失败：%w", t.name, err)
+			return zero, fmt.Errorf(i18n.T("写入目标 %s 失败：%w"), t.name, err)
 		}
 		t.installed = true
 		t.stage = ""
@@ -438,13 +439,13 @@ func Import(src, savesDir, storageDir string) (Result, error) {
 func inspectFolderSource(src string) (*importPlan, error) {
 	li, err := os.Lstat(src)
 	if err != nil {
-		return nil, fmt.Errorf("读取源文件夹失败：%w", err)
+		return nil, fmt.Errorf(i18n.T("读取源文件夹失败：%w"), err)
 	}
 	if li.Mode()&os.ModeSymlink != 0 {
-		return nil, errors.New("源文件夹不能是符号链接")
+		return nil, errors.New(i18n.T("源文件夹不能是符号链接"))
 	}
 	if !li.IsDir() {
-		return nil, fmt.Errorf("%s 不是目录", src)
+		return nil, fmt.Errorf(i18n.T("%s 不是目录"), src)
 	}
 	plan := &importPlan{savesRoot: src}
 	parentForm := false
@@ -475,13 +476,13 @@ func inspectFolderSource(src string) (*importPlan, error) {
 func scanFolder(root string) ([]folderEntry, error) {
 	li, err := os.Lstat(root)
 	if err != nil {
-		return nil, fmt.Errorf("读取源存档失败：%w", err)
+		return nil, fmt.Errorf(i18n.T("读取源存档失败：%w"), err)
 	}
 	if li.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("源存档文件夹不能是符号链接：%s", root)
+		return nil, fmt.Errorf(i18n.T("源存档文件夹不能是符号链接：%s"), root)
 	}
 	if !li.IsDir() {
-		return nil, fmt.Errorf("%s 不是目录", root)
+		return nil, fmt.Errorf(i18n.T("%s 不是目录"), root)
 	}
 	var entries []folderEntry
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -500,14 +501,14 @@ func scanFolder(root string) ([]folderEntry, error) {
 			return err
 		}
 		if fi.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("源存档包含符号链接：%s", filepath.ToSlash(rel))
+			return fmt.Errorf(i18n.T("源存档包含符号链接：%s"), filepath.ToSlash(rel))
 		}
 		if fi.IsDir() {
 			entries = append(entries, folderEntry{rel: rel, isDir: true})
 			return nil
 		}
 		if !fi.Mode().IsRegular() {
-			return fmt.Errorf("源存档包含不支持的条目：%s", filepath.ToSlash(rel))
+			return fmt.Errorf(i18n.T("源存档包含不支持的条目：%s"), filepath.ToSlash(rel))
 		}
 		entries = append(entries, folderEntry{rel: rel})
 		return nil
@@ -548,7 +549,7 @@ func stageFolderEntries(root string, entries []folderEntry, stage string) (int, 
 func inspectZipSource(path string) (*importPlan, error) {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
-		return nil, fmt.Errorf("打开 zip 失败：%w", err)
+		return nil, fmt.Errorf(i18n.T("打开 zip 失败：%w"), err)
 	}
 	plan := &importPlan{isZip: true, zip: zr}
 	seen := map[string]bool{}
@@ -557,22 +558,22 @@ func inspectZipSource(path string) (*importPlan, error) {
 		top, rel, nameDir, err := parseZipEntryName(f.Name)
 		if err != nil {
 			zr.Close()
-			return nil, fmt.Errorf("zip 条目路径非法 %q：%w", f.Name, err)
+			return nil, fmt.Errorf(i18n.T("zip 条目路径非法 %q：%w"), f.Name, err)
 		}
 		mode := f.Mode()
 		if mode&os.ModeSymlink != 0 {
 			zr.Close()
-			return nil, fmt.Errorf("zip 包含符号链接条目：%q", f.Name)
+			return nil, fmt.Errorf(i18n.T("zip 包含符号链接条目：%q"), f.Name)
 		}
 		modeDir := mode.IsDir()
 		if mode&os.ModeType != 0 && !modeDir {
 			zr.Close()
-			return nil, fmt.Errorf("zip 包含不支持的条目类型：%q", f.Name)
+			return nil, fmt.Errorf(i18n.T("zip 包含不支持的条目类型：%q"), f.Name)
 		}
 		isDir := nameDir || modeDir
 		if rel == "" && !isDir {
 			zr.Close()
-			return nil, fmt.Errorf("zip 条目不是目录：%q", f.Name)
+			return nil, fmt.Errorf(i18n.T("zip 条目不是目录：%q"), f.Name)
 		}
 		key := top
 		if rel != "" {
@@ -583,7 +584,7 @@ func inspectZipSource(path string) (*importPlan, error) {
 		key = strings.ToLower(key)
 		if seen[key] {
 			zr.Close()
-			return nil, fmt.Errorf("zip 包含重复条目：%q", f.Name)
+			return nil, fmt.Errorf(i18n.T("zip 包含重复条目：%q"), f.Name)
 		}
 		seen[key] = true
 		if top == "saves" {
@@ -597,29 +598,29 @@ func inspectZipSource(path string) (*importPlan, error) {
 	}
 	if !hasSaves {
 		zr.Close()
-		return nil, errors.New("zip 不包含 saves/ 目录")
+		return nil, errors.New(i18n.T("zip 不包含 saves/ 目录"))
 	}
 	return plan, nil
 }
 
 func parseZipEntryName(name string) (top, rel string, isDir bool, err error) {
 	if name == "" || strings.ContainsAny(name, "\\:\x00") || strings.HasPrefix(name, "/") {
-		return "", "", false, errors.New("非法路径")
+		return "", "", false, errors.New(i18n.T("非法路径"))
 	}
 	isDir = strings.HasSuffix(name, "/")
 	trimmed := strings.TrimSuffix(name, "/")
 	if trimmed == "" {
-		return "", "", false, errors.New("非法路径")
+		return "", "", false, errors.New(i18n.T("非法路径"))
 	}
 	parts := strings.Split(trimmed, "/")
 	for _, part := range parts {
 		if part == "" || part == "." || part == ".." {
-			return "", "", false, errors.New("非法路径")
+			return "", "", false, errors.New(i18n.T("非法路径"))
 		}
 	}
 	top = parts[0]
 	if top != "saves" && top != "storage" {
-		return "", "", false, errors.New("不支持的顶层目录")
+		return "", "", false, errors.New(i18n.T("不支持的顶层目录"))
 	}
 	rel = strings.Join(parts[1:], "/")
 	return top, rel, isDir, nil
@@ -639,7 +640,7 @@ func stageZipEntries(entries []zipImportEntry, savesStage, storageStage string) 
 		}
 		totalDeclared += e.file.UncompressedSize64
 		if totalDeclared > uint64(maxZipImportBytes) {
-			return 0, 0, 0, 0, fmt.Errorf("zip 解压后总大小超过上限（%d 字节）", maxZipImportBytes)
+			return 0, 0, 0, 0, fmt.Errorf(i18n.T("zip 解压后总大小超过上限（%d 字节）"), maxZipImportBytes)
 		}
 	}
 	for _, e := range entries {
@@ -647,7 +648,7 @@ func stageZipEntries(entries []zipImportEntry, savesStage, storageStage string) 
 		if e.top == "storage" {
 			base = storageStage
 			if base == "" {
-				return 0, 0, 0, 0, errors.New("缺少 storage 目标目录")
+				return 0, 0, 0, 0, errors.New(i18n.T("缺少 storage 目标目录"))
 			}
 		}
 		if e.isDir {
@@ -675,7 +676,7 @@ func stageZipEntries(entries []zipImportEntry, savesStage, storageStage string) 
 		}
 		in, err := e.file.Open()
 		if err != nil {
-			return 0, 0, 0, 0, fmt.Errorf("读取 zip 条目 %s 失败：%w", e.file.Name, err)
+			return 0, 0, 0, 0, fmt.Errorf(i18n.T("读取 zip 条目 %s 失败：%w"), e.file.Name, err)
 		}
 		out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
@@ -686,10 +687,10 @@ func stageZipEntries(entries []zipImportEntry, savesStage, storageStage string) 
 		outErr := out.Close()
 		inErr := in.Close()
 		if copyErr != nil {
-			return 0, 0, 0, 0, fmt.Errorf("解压 zip 条目 %s 失败：%w", e.file.Name, copyErr)
+			return 0, 0, 0, 0, fmt.Errorf(i18n.T("解压 zip 条目 %s 失败：%w"), e.file.Name, copyErr)
 		}
 		if savesBytes+storageBytes+n > maxZipImportBytes {
-			return 0, 0, 0, 0, fmt.Errorf("zip 解压后总大小超过上限（%d 字节）", maxZipImportBytes)
+			return 0, 0, 0, 0, fmt.Errorf(i18n.T("zip 解压后总大小超过上限（%d 字节）"), maxZipImportBytes)
 		}
 		if outErr != nil {
 			return 0, 0, 0, 0, outErr
@@ -781,7 +782,7 @@ func ensureDir(dir string) ([]string, error) {
 		fi, err := os.Stat(cur)
 		if err == nil {
 			if !fi.IsDir() {
-				return missing, fmt.Errorf("%s 不是目录", cur)
+				return missing, fmt.Errorf(i18n.T("%s 不是目录"), cur)
 			}
 			break
 		}
@@ -819,34 +820,34 @@ func uniqueBackupPath(target, stamp string) string {
 
 func safeJoinSlash(base, rel string) (string, error) {
 	if rel == "" || strings.ContainsAny(rel, "\\:\x00") {
-		return "", errors.New("非法路径")
+		return "", errors.New(i18n.T("非法路径"))
 	}
 	cur := base
 	for _, part := range strings.Split(rel, "/") {
 		if part == "" || part == "." || part == ".." {
-			return "", errors.New("非法路径")
+			return "", errors.New(i18n.T("非法路径"))
 		}
 		cur = filepath.Join(cur, part)
 	}
 	if !pathWithin(cur, base) || samePath(cur, base) {
-		return "", errors.New("路径越界")
+		return "", errors.New(i18n.T("路径越界"))
 	}
 	return cur, nil
 }
 
 func safeJoinLocal(base, rel string) (string, error) {
 	if rel == "" || filepath.IsAbs(rel) || strings.ContainsRune(rel, '\x00') {
-		return "", errors.New("非法路径")
+		return "", errors.New(i18n.T("非法路径"))
 	}
 	cur := base
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		if part == "" || part == "." || part == ".." {
-			return "", errors.New("非法路径")
+			return "", errors.New(i18n.T("非法路径"))
 		}
 		cur = filepath.Join(cur, part)
 	}
 	if !pathWithin(cur, base) || samePath(cur, base) {
-		return "", errors.New("路径越界")
+		return "", errors.New(i18n.T("路径越界"))
 	}
 	return cur, nil
 }

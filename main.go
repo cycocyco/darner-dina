@@ -9,11 +9,15 @@ import (
 	"time"
 
 	"github.com/cycocyco/darner-dina/internal/core"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"github.com/cycocyco/darner-dina/internal/ui"
 	"github.com/egoist/mygo"
 )
 
 func main() {
+	// First-run UI language follows the system (Chinese -> zh-CN,
+	// everything else English); a persisted choice overrides in reload.
+	i18n.Set(i18n.SystemDefault())
 	mygo.App.SetName("darner-dina")
 	mygo.App.SetVersion(core.LauncherVersion)
 	// Fetch signed update manifests and archives through the proxy core

@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"io"
 	"os"
 	"runtime"
@@ -288,7 +289,7 @@ func ResolvePaths(opts ResolveOptions) Paths {
 		p.Home = independent
 		p.DataDir = joinPath(independent, "data")
 		p.CacheDir = joinPath(independent, CacheInHomeName)
-		p.Notes = append(p.Notes, "独立目录模式："+independent)
+		p.Notes = append(p.Notes, i18n.T("独立目录模式：")+independent)
 	} else {
 		var lines []foldersLine
 		if p.FoldersFile != "" {
@@ -342,7 +343,7 @@ func ResolvePaths(opts ResolveOptions) Paths {
 				// retry on the next start.
 				p.MigrationFailed = true
 				home = homeFrom
-				p.Notes = append(p.Notes, fmt.Sprintf("Darner 目录迁移失败（%v），本次沿用旧目录 %s，下次启动重试。", err, homeFrom))
+				p.Notes = append(p.Notes, fmt.Sprintf(i18n.T("Darner 目录迁移失败（%v），本次沿用旧目录 %s，下次启动重试。"), err, homeFrom))
 			}
 		}
 		p.Home = home
@@ -374,7 +375,7 @@ func ResolvePaths(opts ResolveOptions) Paths {
 		p.MoveCacheFrom = cacheFrom
 		p.CacheMovePending = cacheFrom != "" && !samePath(cacheFrom, p.CacheDir)
 		if p.CacheMovePending {
-			p.Notes = append(p.Notes, fmt.Sprintf("着色器缓存待迁移：%s → %s（迁移失败时保留旧目录，但本次仍使用新缓存目录）。", cacheFrom, p.CacheDir))
+			p.Notes = append(p.Notes, fmt.Sprintf(i18n.T("着色器缓存待迁移：%s → %s（迁移失败时保留旧目录，但本次仍使用新缓存目录）。"), cacheFrom, p.CacheDir))
 		}
 	}
 
@@ -387,7 +388,7 @@ func ResolvePaths(opts ResolveOptions) Paths {
 	p.TitleDir = titleDir
 	p.Title = ReadTitle(titleDir)
 	if p.Title.Fallback {
-		p.Notes = append(p.Notes, fmt.Sprintf("未从 MicrosoftGame.config 读到 TitleId（%s），回退为 %s。", p.Title.Reason, DefaultTitleID))
+		p.Notes = append(p.Notes, fmt.Sprintf(i18n.T("未从 MicrosoftGame.config 读到 TitleId（%s），回退为 %s。"), p.Title.Reason, DefaultTitleID))
 	}
 
 	if p.DataDir != "" {
@@ -398,11 +399,11 @@ func ResolvePaths(opts ResolveOptions) Paths {
 	}
 	if opts.DataDirOverride != "" {
 		p.DataDir = opts.DataDirOverride
-		p.Notes = append(p.Notes, "数据目录使用手动选择："+p.DataDir)
+		p.Notes = append(p.Notes, i18n.T("数据目录使用手动选择：")+p.DataDir)
 	}
 	if opts.CacheDirOverride != "" {
 		p.CacheDir = opts.CacheDirOverride
-		p.Notes = append(p.Notes, "缓存目录使用手动选择："+p.CacheDir)
+		p.Notes = append(p.Notes, i18n.T("缓存目录使用手动选择：")+p.CacheDir)
 	}
 	if opts.DataDirOverride != "" {
 		idDir := joinPath(p.DataDir, p.Title.ID)
@@ -421,7 +422,7 @@ func ResolvePaths(opts ResolveOptions) Paths {
 	var candidates []string
 	if opts.ControlsIniOverride != "" {
 		controlsExplicit = opts.ControlsIniOverride
-		p.Notes = append(p.Notes, "controls.ini 使用手动选择："+controlsExplicit)
+		p.Notes = append(p.Notes, i18n.T("controls.ini 使用手动选择：")+controlsExplicit)
 	}
 	if controlsExplicit != "" {
 		candidates = append(candidates, controlsExplicit)
@@ -479,9 +480,9 @@ func ResolvePaths(opts ResolveOptions) Paths {
 // addressed by path (Game/TitleId); missing, unparseable or zero TitleId
 // falls back to 7952987A, as run.rs does.
 func ReadTitle(dir string) TitleInfo {
-	fallback := TitleInfo{ID: DefaultTitleID, Fallback: true, Reason: "MicrosoftGame.config 不存在"}
+	fallback := TitleInfo{ID: DefaultTitleID, Fallback: true, Reason: i18n.T("MicrosoftGame.config 不存在")}
 	if dir == "" {
-		fallback.Reason = "未定位游戏目录"
+		fallback.Reason = i18n.T("未定位游戏目录")
 		return fallback
 	}
 	path := joinPath(dir, "MicrosoftGame.config")
@@ -489,7 +490,7 @@ func ReadTitle(dir string) TitleInfo {
 	if err != nil {
 		return fallback
 	}
-	fallback.Reason = "MicrosoftGame.config 中没有有效的 Game/TitleId"
+	fallback.Reason = i18n.T("MicrosoftGame.config 中没有有效的 Game/TitleId")
 	elements := parseManifestElements(strings.TrimPrefix(string(b), "\uFEFF"))
 	idText := ""
 	for _, el := range elements {
@@ -589,23 +590,23 @@ func parseManifestElements(text string) []manifestElement {
 // so users do not mistake them for the original file name.
 func ValidateDarnerExe(path string) error {
 	if path == "" {
-		return errors.New("未选择 darner.exe")
+		return errors.New(i18n.T("未选择 darner.exe"))
 	}
 	st, err := os.Stat(path)
 	if err != nil {
-		return fmt.Errorf("无法读取 %s：%w", path, err)
+		return fmt.Errorf(i18n.T("无法读取 %s：%w"), path, err)
 	}
 	if st.IsDir() {
-		return fmt.Errorf("%s 是目录，不是 darner.exe", path)
+		return fmt.Errorf(i18n.T("%s 是目录，不是 darner.exe"), path)
 	}
 	if !strings.EqualFold(basePath(path), DarnerExeName) {
-		return fmt.Errorf("Darner 本体文件名必须是 darner.exe（当前为 %s）：请把文件改名为 darner.exe 后重新选择", basePath(path))
+		return fmt.Errorf(i18n.T("Darner 本体文件名必须是 darner.exe（当前为 %s）：请把文件改名为 darner.exe 后重新选择"), basePath(path))
 	}
 	if IsNativeGeneratedExe(path) {
-		return errors.New("选中的是 native 文件夹内生成的游戏程序，不是 Darner 本体：请选择外层的 darner.exe")
+		return errors.New(i18n.T("选中的是 native 文件夹内生成的游戏程序，不是 Darner 本体：请选择外层的 darner.exe"))
 	}
 	if runtime.GOOS != "windows" && st.Mode()&0o111 == 0 {
-		return fmt.Errorf("%s 没有可执行权限", path)
+		return fmt.Errorf(i18n.T("%s 没有可执行权限"), path)
 	}
 	return nil
 }

@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"io"
 	"os"
 	"strings"
@@ -61,22 +62,22 @@ func ReuseRuntime(paths Paths, id string, srcDir string) error {
 	case RuntimeMFG:
 		return reuseMFGRuntime(paths, srcDir)
 	case RuntimeAgility:
-		return errors.New("Agility SDK 运行时不支持复用：启动器只检测不下载")
+		return errors.New(i18n.T("Agility SDK 运行时不支持复用：启动器只检测不下载"))
 	default:
-		return fmt.Errorf("未知运行时：%s", id)
+		return fmt.Errorf(i18n.T("未知运行时：%s"), id)
 	}
 }
 
 func reuseFolderRuntime(paths Paths, spec runtimeReuseSpec, srcDir string) error {
 	exeDir := exeDirOf(paths)
 	if exeDir == "" {
-		return fmt.Errorf("未定位 darner.exe 目录，无法复用 %s 运行时", spec.id)
+		return fmt.Errorf(i18n.T("未定位 darner.exe 目录，无法复用 %s 运行时"), spec.id)
 	}
 	if strings.TrimSpace(srcDir) == "" {
-		return errors.New("未选择要复用的源文件夹")
+		return errors.New(i18n.T("未选择要复用的源文件夹"))
 	}
 	if !dirExists(srcDir) {
-		return fmt.Errorf("源文件夹不存在或不是目录：%s", srcDir)
+		return fmt.Errorf(i18n.T("源文件夹不存在或不是目录：%s"), srcDir)
 	}
 
 	srcPath, err := locateReuseSource(srcDir, spec)
@@ -86,7 +87,7 @@ func reuseFolderRuntime(paths Paths, spec runtimeReuseSpec, srcDir string) error
 	target := joinPath(exeDir, spec.layout...)
 	if samePath(srcPath, target) {
 		if !filesPresent(srcPath, spec.required) {
-			return fmt.Errorf("源目录 %s 缺少必需文件：%s", srcPath, strings.Join(missingFiles(srcPath, spec.required), "、"))
+			return fmt.Errorf(i18n.T("源目录 %s 缺少必需文件：%s"), srcPath, strings.Join(missingFiles(srcPath, spec.required), "、"))
 		}
 		return verifyReusedRuntime(paths, spec.id)
 	}
@@ -101,7 +102,7 @@ func reuseFolderRuntime(paths Paths, spec runtimeReuseSpec, srcDir string) error
 	// unrelated files in the source folder are deliberately ignored.
 	for _, name := range spec.required {
 		if err := copyReuseFile(joinPath(srcPath, name), joinPath(payload, name)); err != nil {
-			return fmt.Errorf("复制 %s 失败：%w", name, err)
+			return fmt.Errorf(i18n.T("复制 %s 失败：%w"), name, err)
 		}
 	}
 	for _, name := range spec.licenses {
@@ -110,12 +111,12 @@ func reuseFolderRuntime(paths Paths, spec runtimeReuseSpec, srcDir string) error
 			continue
 		}
 		if err := copyReuseFile(src, joinPath(payload, name)); err != nil {
-			return fmt.Errorf("复制 %s 失败：%w", name, err)
+			return fmt.Errorf(i18n.T("复制 %s 失败：%w"), name, err)
 		}
 	}
 	if !filesPresent(payload, spec.required) {
 		missing := missingFiles(payload, spec.required)
-		return fmt.Errorf("暂存校验失败：缺少必需文件 %s", strings.Join(missing, "、"))
+		return fmt.Errorf(i18n.T("暂存校验失败：缺少必需文件 %s"), strings.Join(missing, "、"))
 	}
 	if err := replaceDir(payload, target); err != nil {
 		return err
@@ -159,12 +160,12 @@ func locateReuseSource(srcDir string, spec runtimeReuseSpec) (string, error) {
 	if bestCount > 0 && bestDir != "" {
 		missing := missingFiles(bestDir, spec.required)
 		return "", fmt.Errorf(
-			"在 %s 下未找到完整的 %s 运行时：%s 缺少必需文件 %s",
+			i18n.T("在 %s 下未找到完整的 %s 运行时：%s 缺少必需文件 %s"),
 			srcDir, spec.id, bestDir, strings.Join(missing, "、"),
 		)
 	}
 	return "", fmt.Errorf(
-		"在 %s 下未找到 %s 运行时文件，缺少必需文件：%s",
+		i18n.T("在 %s 下未找到 %s 运行时文件，缺少必需文件：%s"),
 		srcDir, spec.id, strings.Join(spec.required, "、"),
 	)
 }
@@ -235,13 +236,13 @@ func missingFiles(dir string, names []string) []string {
 func reuseDLSS5Runtime(paths Paths, srcDir string) error {
 	exeDir := exeDirOf(paths)
 	if exeDir == "" {
-		return errors.New("未定位 darner.exe 目录，无法复用 dlss5-neural 运行时")
+		return errors.New(i18n.T("未定位 darner.exe 目录，无法复用 dlss5-neural 运行时"))
 	}
 	if strings.TrimSpace(srcDir) == "" {
-		return errors.New("未选择要复用的源文件夹")
+		return errors.New(i18n.T("未选择要复用的源文件夹"))
 	}
 	if !dirExists(srcDir) {
-		return fmt.Errorf("源文件夹不存在或不是目录：%s", srcDir)
+		return fmt.Errorf(i18n.T("源文件夹不存在或不是目录：%s"), srcDir)
 	}
 
 	candidates := []string{
@@ -268,12 +269,12 @@ func reuseDLSS5Runtime(paths Paths, srcDir string) error {
 	if srcPath == "" {
 		if wrongPath != "" {
 			return fmt.Errorf(
-				"源文件大小不符：%s（实际 %d 字节，应为 %d 字节）",
+				i18n.T("源文件大小不符：%s（实际 %d 字节，应为 %d 字节）"),
 				wrongPath, wrongSize, DLSS5RuntimeSize,
 			)
 		}
 		return fmt.Errorf(
-			"在 %s 中未找到 %s（已检查 %s 与 %s）：缺少必需文件 %s",
+			i18n.T("在 %s 中未找到 %s（已检查 %s 与 %s）：缺少必需文件 %s"),
 			srcDir, DLSS5RuntimeName, candidates[0], candidates[1], DLSS5RuntimeName,
 		)
 	}
@@ -285,7 +286,7 @@ func reuseDLSS5Runtime(paths Paths, srcDir string) error {
 
 	tmp, err := os.CreateTemp(exeDir, ".runtime-stage-*")
 	if err != nil {
-		return fmt.Errorf("创建暂存文件失败：%w", err)
+		return fmt.Errorf(i18n.T("创建暂存文件失败：%w"), err)
 	}
 	stagePath := tmp.Name()
 	stageKept := false
@@ -296,14 +297,14 @@ func reuseDLSS5Runtime(paths Paths, srcDir string) error {
 	}()
 	if err := copyFileToHandle(srcPath, tmp); err != nil {
 		_ = tmp.Close()
-		return fmt.Errorf("复制 %s 失败：%w", DLSS5RuntimeName, err)
+		return fmt.Errorf(i18n.T("复制 %s 失败：%w"), DLSS5RuntimeName, err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("写入暂存文件失败：%w", err)
+		return fmt.Errorf(i18n.T("写入暂存文件失败：%w"), err)
 	}
 	if size, ok := fileSize(stagePath); !ok || size != DLSS5RuntimeSize {
 		return fmt.Errorf(
-			"暂存校验失败：%s 大小不符（实际 %d 字节，应为 %d 字节）",
+			i18n.T("暂存校验失败：%s 大小不符（实际 %d 字节，应为 %d 字节）"),
 			stagePath, size, DLSS5RuntimeSize,
 		)
 	}
@@ -318,9 +319,9 @@ func copyReuseFile(src, dst string) (retErr error) {
 	if st, err := os.Stat(src); err != nil {
 		return err
 	} else if !st.Mode().IsRegular() {
-		return fmt.Errorf("%s 不是普通文件", src)
+		return fmt.Errorf(i18n.T("%s 不是普通文件"), src)
 	} else if st.Size() > maxZipEntryBytes {
-		return fmt.Errorf("%s 过大（%d 字节）", src, st.Size())
+		return fmt.Errorf(i18n.T("%s 过大（%d 字节）"), src, st.Size())
 	}
 	in, err := os.Open(src)
 	if err != nil {
@@ -343,7 +344,7 @@ func copyReuseFile(src, dst string) (retErr error) {
 		return err
 	}
 	if st, err := out.Stat(); err == nil && st.Size() > maxZipEntryBytes {
-		return fmt.Errorf("%s 过大", src)
+		return fmt.Errorf(i18n.T("%s 过大"), src)
 	}
 	return nil
 }
@@ -364,29 +365,29 @@ func replaceFile(src, target string) error {
 	info, err := os.Lstat(target)
 	if err == nil {
 		if info.IsDir() {
-			return fmt.Errorf("目标路径 %s 已存在且不是文件", target)
+			return fmt.Errorf(i18n.T("目标路径 %s 已存在且不是文件"), target)
 		}
 		backup, err := uniqueBackupPath(target)
 		if err != nil {
-			return fmt.Errorf("准备备份文件失败：%w", err)
+			return fmt.Errorf(i18n.T("准备备份文件失败：%w"), err)
 		}
 		if err := os.Rename(target, backup); err != nil {
-			return fmt.Errorf("备份旧文件 %s 失败：%w", target, err)
+			return fmt.Errorf(i18n.T("备份旧文件 %s 失败：%w"), target, err)
 		}
 		if err := os.Rename(src, target); err != nil {
 			if restoreErr := os.Rename(backup, target); restoreErr != nil {
-				return fmt.Errorf("替换 %s 失败（%v），且恢复旧文件失败（%v），旧文件在 %s", target, err, restoreErr, backup)
+				return fmt.Errorf(i18n.T("替换 %s 失败（%v），且恢复旧文件失败（%v），旧文件在 %s"), target, err, restoreErr, backup)
 			}
-			return fmt.Errorf("替换 %s 失败，已恢复旧文件：%w", target, err)
+			return fmt.Errorf(i18n.T("替换 %s 失败，已恢复旧文件：%w"), target, err)
 		}
 		_ = os.Remove(backup)
 		return nil
 	}
 	if !os.IsNotExist(err) {
-		return fmt.Errorf("检查目标路径 %s 失败：%w", target, err)
+		return fmt.Errorf(i18n.T("检查目标路径 %s 失败：%w"), target, err)
 	}
 	if err := os.Rename(src, target); err != nil {
-		return fmt.Errorf("写入目标文件 %s 失败：%w", target, err)
+		return fmt.Errorf(i18n.T("写入目标文件 %s 失败：%w"), target, err)
 	}
 	return nil
 }
@@ -399,9 +400,9 @@ func verifyReusedRuntime(paths Paths, id string) error {
 		if item.Installed {
 			return nil
 		}
-		return fmt.Errorf("复用后复验失败：%s 仍未通过安装判定（%s）", id, item.Path)
+		return fmt.Errorf(i18n.T("复用后复验失败：%s 仍未通过安装判定（%s）"), id, item.Path)
 	}
-	return fmt.Errorf("复用后复验失败：未找到运行时 %s", id)
+	return fmt.Errorf(i18n.T("复用后复验失败：未找到运行时 %s"), id)
 }
 
 // reuseMFGRuntime copies an existing MFGUnlocker.dll (or winmm.dll variant)
@@ -410,13 +411,13 @@ func verifyReusedRuntime(paths Paths, id string) error {
 func reuseMFGRuntime(paths Paths, srcDir string) error {
 	exeDir := exeDirOf(paths)
 	if exeDir == "" {
-		return errors.New("未定位 darner.exe 目录，无法复用 MFG 解锁")
+		return errors.New(i18n.T("未定位 darner.exe 目录，无法复用 MFG 解锁"))
 	}
 	if strings.TrimSpace(srcDir) == "" {
-		return errors.New("未选择要复用的源文件夹")
+		return errors.New(i18n.T("未选择要复用的源文件夹"))
 	}
 	if !dirExists(srcDir) {
-		return fmt.Errorf("源文件夹不存在或不是目录：%s", srcDir)
+		return fmt.Errorf(i18n.T("源文件夹不存在或不是目录：%s"), srcDir)
 	}
 	srcPath := ""
 	for _, name := range []string{"MFGUnlocker.dll", "winmm.dll"} {
@@ -439,7 +440,7 @@ func reuseMFGRuntime(paths Paths, srcDir string) error {
 		}
 	}
 	if srcPath == "" {
-		return fmt.Errorf("在 %s 中未找到 MFGUnlocker.dll 或 winmm.dll", srcDir)
+		return fmt.Errorf(i18n.T("在 %s 中未找到 MFGUnlocker.dll 或 winmm.dll"), srcDir)
 	}
 	target := joinPath(exeDir, "mfg")
 	if samePath(dirPath(srcPath), target) {
@@ -452,7 +453,7 @@ func reuseMFGRuntime(paths Paths, srcDir string) error {
 	defer cleanup()
 	name := basePath(srcPath)
 	if err := copyReuseFile(srcPath, joinPath(payload, name)); err != nil {
-		return fmt.Errorf("复制 %s 失败：%w", name, err)
+		return fmt.Errorf(i18n.T("复制 %s 失败：%w"), name, err)
 	}
 	if err := replaceDir(payload, target); err != nil {
 		return err

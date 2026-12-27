@@ -1,6 +1,9 @@
 package core
 
-import "strings"
+import (
+	"github.com/cycocyco/darner-dina/internal/i18n"
+	"strings"
+)
 
 // versionNotes is the launcher's version knowledge table. It is updated with
 // the launcher; unknown versions have no notes.
@@ -22,7 +25,9 @@ func VersionNotes(version string) []string {
 		return nil
 	}
 	out := make([]string, len(notes))
-	copy(out, notes)
+	for i, n := range notes {
+		out[i] = i18n.T(n)
+	}
 	return out
 }
 
@@ -33,7 +38,7 @@ func normalizeVersion(version string) string {
 	if v == "" {
 		return ""
 	}
-	if strings.EqualFold(v, "未知") || strings.EqualFold(v, "unknown") {
+	if strings.EqualFold(v, i18n.T("未知")) || strings.EqualFold(v, "unknown") {
 		return ""
 	}
 	// Accept "darner v2026.12.24.04" as well as a bare version.

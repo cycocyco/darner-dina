@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"errors"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 )
 
@@ -41,6 +42,10 @@ type LauncherConfig struct {
 	// (deleted) folder falls back to automatic discovery.
 	DLSSDir string `json:"dlss_dir,omitempty"`
 	FSRDir  string `json:"fsr_dir,omitempty"`
+	// Language is the UI language tag ("zh-CN", "en", ...). Empty means
+	// first run: the UI picks from the system language (Chinese systems
+	// zh-CN, everything else English) and persists the choice.
+	Language string `json:"language,omitempty"`
 }
 
 // LauncherBaseDir returns %LOCALAPPDATA% (or an XDG/HOME fallback on Linux)
@@ -69,7 +74,7 @@ func LauncherBaseDir(env Env, baseDir string) string {
 func ConfigPath(env Env, baseDir string) (string, error) {
 	base := LauncherBaseDir(env, baseDir)
 	if base == "" {
-		return "", errors.New("无法确定 %LOCALAPPDATA% 目录")
+		return "", errors.New(i18n.T("无法确定 %LOCALAPPDATA% 目录"))
 	}
 	return joinPath(base, "darner-dina", "config.json"), nil
 }

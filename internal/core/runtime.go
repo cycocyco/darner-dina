@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"io"
 	"net/http"
 	"os"
@@ -200,7 +201,7 @@ func downloadVerified(client *http.Client, rawURL, source, dest string, limit in
 		_ = os.Remove(dest)
 	}
 	if len(candidates) > 1 {
-		return 0, fmt.Errorf("镜像与官方源均下载失败：%w", lastErr)
+		return 0, fmt.Errorf(i18n.T("镜像与官方源均下载失败：%w"), lastErr)
 	}
 	return 0, lastErr
 }
@@ -243,19 +244,19 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 		exeDir, home, nvidiaRuntimeDLLs, "nvidia-sdk", "Streamline", "bin", "x64",
 	)
 	nvidiaPath, nvidiaInstalled := nvidiaLookup.path, nvidiaLookup.installed
-	nvidiaNote := "NVIDIA 官方文件（Streamline + DLSS / 帧生成 / 光线重建），从 NVIDIA-RTX/Streamline GitHub 发布下载并校验 SHA-256；启动器不打包。"
+	nvidiaNote := i18n.T("NVIDIA 官方文件（Streamline + DLSS / 帧生成 / 光线重建），从 NVIDIA-RTX/Streamline GitHub 发布下载并校验 SHA-256；启动器不打包。")
 	if home == "" && exeDir == "" {
-		nvidiaNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），无法检测或下载。"
+		nvidiaNote = i18n.T("未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），无法检测或下载。")
 	} else if home == "" {
-		nvidiaNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），只能检测 darner.exe 旁的 nvidia-sdk 与 dlss\\ + streamline\\ 布局，无法下载。"
+		nvidiaNote = i18n.T("未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），只能检测 darner.exe 旁的 nvidia-sdk 与 dlss\\ + streamline\\ 布局，无法下载。")
 	}
 	if !nvidiaInstalled && nvidiaLookup.partial && len(nvidiaLookup.missing) > 0 {
-		nvidiaNote += " 缺少：" + strings.Join(nvidiaLookup.missing, "、") + "（检测 nvidia-sdk\\Streamline\\bin\\x64 与 darner.exe 旁 dlss\\ + streamline\\ 布局）。"
+		nvidiaNote += i18n.T(" 缺少：") + strings.Join(nvidiaLookup.missing, "、") + i18n.T("（检测 nvidia-sdk\\Streamline\\bin\\x64 与 darner.exe 旁 dlss\\ + streamline\\ 布局）。")
 	}
 	items = append(items, RuntimeItem{
 		ID:           RuntimeNvidia,
 		Name:         "NVIDIA Streamline / DLSS",
-		Desc:         "Streamline 与 DLSS 超分 / 帧生成 / 光线重建 DLL（sl.*.dll、nvngx_dlss/g/d.dll）",
+		Desc:         i18n.T("Streamline 与 DLSS 超分 / 帧生成 / 光线重建 DLL（sl.*.dll、nvngx_dlss/g/d.dll）"),
 		Installed:    nvidiaInstalled,
 		Version:      runtimeNvidiaVersion,
 		Path:         nvidiaPath,
@@ -265,16 +266,16 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 	})
 
 	amdPath, amdInstalled := findRuntimeDir(exeDir, home, amdRuntimeDLLs, "amd-fidelityfx")
-	amdNote := "AMD 官方文件（FSR 超分 / 帧生成 3 个 DLL + 许可），从 GPUOpen FidelityFX-SDK v2.4.0 逐文件下载并校验 SHA-256；启动器不打包。"
+	amdNote := i18n.T("AMD 官方文件（FSR 超分 / 帧生成 3 个 DLL + 许可），从 GPUOpen FidelityFX-SDK v2.4.0 逐文件下载并校验 SHA-256；启动器不打包。")
 	if home == "" && exeDir == "" {
-		amdNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），无法检测或下载。"
+		amdNote = i18n.T("未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），无法检测或下载。")
 	} else if home == "" {
-		amdNote = "未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），只能检测 darner.exe 旁的 amd-fidelityfx，无法下载。"
+		amdNote = i18n.T("未定位 Darner 文件夹（LOCALAPPDATA 或 DARNER_HOME），只能检测 darner.exe 旁的 amd-fidelityfx，无法下载。")
 	}
 	items = append(items, RuntimeItem{
 		ID:           RuntimeAMD,
 		Name:         "AMD FidelityFX FSR",
-		Desc:         "FSR 超分与帧生成运行时（3 个 DLL + 许可）",
+		Desc:         i18n.T("FSR 超分与帧生成运行时（3 个 DLL + 许可）"),
 		Installed:    amdInstalled,
 		Version:      runtimeAMDVersion,
 		Path:         amdPath,
@@ -315,22 +316,22 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 			}
 		}
 	}
-	dlss5Note := fmt.Sprintf("无公开下载源，请自行获取 nvngx_dlssnr.dll 后放入 darner.exe 同目录或 dlss5-compat\\（大小严格为 %d 字节）。", DLSS5RuntimeSize)
+	dlss5Note := fmt.Sprintf(i18n.T("无公开下载源，请自行获取 nvngx_dlssnr.dll 后放入 darner.exe 同目录或 dlss5-compat\\（大小严格为 %d 字节）。"), DLSS5RuntimeSize)
 	if exeDir != "" {
 		dlss5Note = fmt.Sprintf(
-			"无公开下载源，请自行获取 nvngx_dlssnr.dll 后放入 %s 或 %s（大小严格为 %d 字节）。",
+			i18n.T("无公开下载源，请自行获取 nvngx_dlssnr.dll 后放入 %s 或 %s（大小严格为 %d 字节）。"),
 			joinPath(exeDir, DLSS5RuntimeName),
 			joinPath(exeDir, "dlss5-compat", DLSS5RuntimeName),
 			DLSS5RuntimeSize,
 		)
 	}
 	if wrongPath != "" && !dlss5Installed {
-		dlss5Note = fmt.Sprintf("文件大小不符：%s（实际 %d 字节，应为 %d 字节）。%s", wrongPath, wrongSize, DLSS5RuntimeSize, dlss5Note)
+		dlss5Note = fmt.Sprintf(i18n.T("文件大小不符：%s（实际 %d 字节，应为 %d 字节）。%s"), wrongPath, wrongSize, DLSS5RuntimeSize, dlss5Note)
 	}
 	items = append(items, RuntimeItem{
 		ID:           RuntimeDLSS5,
-		Name:         "DLSS 5 神经渲染",
-		Desc:         "nvngx_dlssnr.dll（DLSS 5 神经渲染模型）",
+		Name:         i18n.T("DLSS 5 神经渲染"),
+		Desc:         i18n.T("nvngx_dlssnr.dll（DLSS 5 神经渲染模型）"),
 		Installed:    dlss5Installed,
 		Version:      "",
 		Path:         dlss5Path,
@@ -356,14 +357,14 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 			xessDir, xessInstalled = custom, true
 		}
 	}
-	xessNote := "Intel 官方 XeSS 帧生成文件（libxess_fg.dll + libxell.dll）。可在此下载到 darner.exe 旁 xess\\，或在工具页用 Darner 自带 get-xess 获取到 Darner 文件夹 intel-xess\\；均校验 SHA-256，启动器不打包。"
+	xessNote := i18n.T("Intel 官方 XeSS 帧生成文件（libxess_fg.dll + libxell.dll）。可在此下载到 darner.exe 旁 xess\\，或在工具页用 Darner 自带 get-xess 获取到 Darner 文件夹 intel-xess\\；均校验 SHA-256，启动器不打包。")
 	if exeDir == "" {
-		xessNote = "未定位 darner.exe 目录，无法在此下载；文件应放在 darner.exe 同级 xess\\，或用工具页 get-xess 获取到 Darner 文件夹 intel-xess\\。"
+		xessNote = i18n.T("未定位 darner.exe 目录，无法在此下载；文件应放在 darner.exe 同级 xess\\，或用工具页 get-xess 获取到 Darner 文件夹 intel-xess\\。")
 	}
 	items = append(items, RuntimeItem{
 		ID:           RuntimeXeSS,
-		Name:         "Intel XeSS 帧生成",
-		Desc:         "libxess_fg.dll + libxell.dll（XeSS 帧生成，放在 xess\\）",
+		Name:         i18n.T("Intel XeSS 帧生成"),
+		Desc:         i18n.T("libxess_fg.dll + libxell.dll（XeSS 帧生成，放在 xess\\）"),
 		Installed:    xessInstalled,
 		Version:      runtimeXeSSVersion,
 		Path:         xessDir,
@@ -391,16 +392,16 @@ func ListRuntimes(paths Paths) []RuntimeItem {
 	if agilityPath == "" && len(agilityCandidates) > 0 {
 		agilityPath = agilityCandidates[0]
 	}
-	agilityNote := "Microsoft Agility SDK 运行时；启动器只检测不下载。可由 Darner 自带或从 Microsoft.Direct3D.D3D12 1.620.2 NuGet 包取 D3D12\\D3D12Core.dll 放到 darner.exe 旁。"
+	agilityNote := i18n.T("Microsoft Agility SDK 运行时；启动器只检测不下载。可由 Darner 自带或从 Microsoft.Direct3D.D3D12 1.620.2 NuGet 包取 D3D12\\D3D12Core.dll 放到 darner.exe 旁。")
 	if len(agilityCandidates) == 0 {
-		agilityNote = "未定位 darner.exe 或游戏目录，无法检测。Microsoft Agility SDK 运行时；启动器只检测不下载。"
+		agilityNote = i18n.T("未定位 darner.exe 或游戏目录，无法检测。Microsoft Agility SDK 运行时；启动器只检测不下载。")
 	}
 	items = append(items, mfgRuntimeItem(paths, exeDir))
 
 	items = append(items, RuntimeItem{
 		ID:           RuntimeAgility,
 		Name:         "Agility SDK (D3D12)",
-		Desc:         "D3D12\\D3D12Core.dll（Microsoft Agility SDK 运行时）",
+		Desc:         i18n.T("D3D12\\D3D12Core.dll（Microsoft Agility SDK 运行时）"),
 		Installed:    agilityInstalled,
 		Version:      runtimeAgilityVersion,
 		Path:         agilityPath,
@@ -460,14 +461,14 @@ func mfgRuntimeItem(paths Paths, exeDir string) RuntimeItem {
 	if path == "" && exeDir != "" {
 		path = joinPath(exeDir, "mfg", "MFGUnlocker.dll")
 	}
-	note := "RTX 20/30 需要；40/50 内置，无需下载。下载后还需在帧生成页开启 MFG 解锁，并备好 Streamline 文件。"
+	note := i18n.T("RTX 20/30 需要；40/50 内置，无需下载。下载后还需在帧生成页开启 MFG 解锁，并备好 Streamline 文件。")
 	if exeDir == "" {
-		note = "未定位 darner.exe 目录，无法检测或下载。" + note
+		note = i18n.T("未定位 darner.exe 目录，无法检测或下载。") + note
 	}
 	return RuntimeItem{
 		ID:           RuntimeMFG,
-		Name:         "MFG 解锁（RTX 20/30）",
-		Desc:         "MFGUnlocker.dll（多帧生成解锁，放在 mfg 文件夹）",
+		Name:         i18n.T("MFG 解锁（RTX 20/30）"),
+		Desc:         i18n.T("MFGUnlocker.dll（多帧生成解锁，放在 mfg 文件夹）"),
 		Installed:    installed,
 		Version:      runtimeMFGVersion,
 		Path:         path,
@@ -644,13 +645,13 @@ func DownloadRuntimeWithSource(paths Paths, id, source string, progress func(don
 	switch id {
 	case RuntimeNvidia:
 		if paths.Home == "" {
-			return errors.New("未定位 Darner 文件夹（请先设置 LOCALAPPDATA 或 DARNER_HOME）")
+			return errors.New(i18n.T("未定位 Darner 文件夹（请先设置 LOCALAPPDATA 或 DARNER_HOME）"))
 		}
 		target := joinPath(paths.Home, "nvidia-sdk", "Streamline")
 		return installZipRuntime(target, nvidiaRuntimeURL, source, nvidiaRuntimeSHA, nvidiaRuntimeEntries, nvidiaRuntimeLimit, progress)
 	case RuntimeAMD:
 		if paths.Home == "" {
-			return errors.New("未定位 Darner 文件夹（请先设置 LOCALAPPDATA 或 DARNER_HOME）")
+			return errors.New(i18n.T("未定位 Darner 文件夹（请先设置 LOCALAPPDATA 或 DARNER_HOME）"))
 		}
 		target := joinPath(paths.Home, "amd-fidelityfx")
 		return installFilesRuntime(target, amdRuntimeBaseURL, source, amdRuntimeFiles, progress)
@@ -658,31 +659,31 @@ func DownloadRuntimeWithSource(paths Paths, id, source string, progress func(don
 		exeDir := exeDirOf(paths)
 		if exeDir != "" {
 			return fmt.Errorf(
-				"DLSS 5 神经渲染文件（nvngx_dlssnr.dll）没有公开下载源，请自行获取后放入 %s 或 %s（大小严格为 %d 字节）",
+				i18n.T("DLSS 5 神经渲染文件（nvngx_dlssnr.dll）没有公开下载源，请自行获取后放入 %s 或 %s（大小严格为 %d 字节）"),
 				joinPath(exeDir, DLSS5RuntimeName),
 				joinPath(exeDir, "dlss5-compat", DLSS5RuntimeName),
 				DLSS5RuntimeSize,
 			)
 		}
-		return fmt.Errorf("DLSS 5 神经渲染文件（nvngx_dlssnr.dll）没有公开下载源，请自行获取后放入 darner.exe 同目录或 dlss5-compat\\（大小严格为 %d 字节）", DLSS5RuntimeSize)
+		return fmt.Errorf(i18n.T("DLSS 5 神经渲染文件（nvngx_dlssnr.dll）没有公开下载源，请自行获取后放入 darner.exe 同目录或 dlss5-compat\\（大小严格为 %d 字节）"), DLSS5RuntimeSize)
 	case RuntimeXeSS:
 		exeDir := exeDirOf(paths)
 		if exeDir == "" {
-			return errors.New("未定位 darner.exe 目录，无法安装 XeSS 运行时")
+			return errors.New(i18n.T("未定位 darner.exe 目录，无法安装 XeSS 运行时"))
 		}
 		target := joinPath(exeDir, "xess")
 		return installZipRuntime(target, xessRuntimeURL, source, xessRuntimeSHA, xessRuntimeEntries, xessRuntimeLimit, progress)
 	case RuntimeMFG:
 		exeDir := exeDirOf(paths)
 		if exeDir == "" {
-			return errors.New("未定位 darner.exe 目录，无法安装 MFG 解锁")
+			return errors.New(i18n.T("未定位 darner.exe 目录，无法安装 MFG 解锁"))
 		}
 		target := joinPath(exeDir, "mfg")
 		return installZipRuntime(target, mfgRuntimeURL, source, mfgRuntimeSHA, mfgRuntimeEntries, mfgRuntimeLimit, progress)
 	case RuntimeAgility:
-		return errors.New("Agility SDK 运行时只检测不下载：可由 Darner 自带或从 Microsoft.Direct3D.D3D12 1.620.2 NuGet 包取得 D3D12\\D3D12Core.dll 放到 darner.exe 旁")
+		return errors.New(i18n.T("Agility SDK 运行时只检测不下载：可由 Darner 自带或从 Microsoft.Direct3D.D3D12 1.620.2 NuGet 包取得 D3D12\\D3D12Core.dll 放到 darner.exe 旁"))
 	default:
-		return fmt.Errorf("未知运行时：%s", id)
+		return fmt.Errorf(i18n.T("未知运行时：%s"), id)
 	}
 }
 
@@ -693,26 +694,26 @@ func DownloadRuntimeWithSource(paths Paths, id, source string, progress func(don
 func prepareStage(target string) (work, payload string, cleanup func(), err error) {
 	parent := dirPath(target)
 	if parent == "" {
-		return "", "", nil, fmt.Errorf("无法确定目标目录：%s", target)
+		return "", "", nil, fmt.Errorf(i18n.T("无法确定目标目录：%s"), target)
 	}
 	createdParent := false
 	if !dirExists(parent) {
 		if err := os.MkdirAll(parent, 0o755); err != nil {
-			return "", "", nil, fmt.Errorf("创建目录 %s 失败：%w", parent, err)
+			return "", "", nil, fmt.Errorf(i18n.T("创建目录 %s 失败：%w"), parent, err)
 		}
 		createdParent = true
 	}
 	if st, statErr := os.Lstat(target); statErr == nil && !st.IsDir() {
-		return "", "", nil, fmt.Errorf("目标路径 %s 已存在且不是目录", target)
+		return "", "", nil, fmt.Errorf(i18n.T("目标路径 %s 已存在且不是目录"), target)
 	} else if statErr != nil && !os.IsNotExist(statErr) {
-		return "", "", nil, fmt.Errorf("检查目标路径 %s 失败：%w", target, statErr)
+		return "", "", nil, fmt.Errorf(i18n.T("检查目标路径 %s 失败：%w"), target, statErr)
 	}
 	work, err = os.MkdirTemp(parent, ".runtime-stage-")
 	if err != nil {
 		if createdParent {
 			_ = os.Remove(parent)
 		}
-		return "", "", nil, fmt.Errorf("创建临时目录失败：%w", err)
+		return "", "", nil, fmt.Errorf(i18n.T("创建临时目录失败：%w"), err)
 	}
 	payload = joinPath(work, "payload")
 	if err := os.MkdirAll(payload, 0o755); err != nil {
@@ -720,7 +721,7 @@ func prepareStage(target string) (work, payload string, cleanup func(), err erro
 		if createdParent {
 			_ = os.Remove(parent)
 		}
-		return "", "", nil, fmt.Errorf("创建暂存目录失败：%w", err)
+		return "", "", nil, fmt.Errorf(i18n.T("创建暂存目录失败：%w"), err)
 	}
 	cleanup = func() {
 		_ = os.RemoveAll(work)
@@ -740,7 +741,7 @@ func installZipRuntime(target, rawURL, source, expectedSHA string, entries []zip
 
 	archive := joinPath(work, "archive.zip")
 	if _, err := downloadVerified(runtimeHTTPClient(), rawURL, source, archive, limit, expectedSHA, progress); err != nil {
-		return fmt.Errorf("下载失败：%w", err)
+		return fmt.Errorf(i18n.T("下载失败：%w"), err)
 	}
 	if err := extractZip(archive, entries, payload, maxZipEntryBytes); err != nil {
 		return err
@@ -771,10 +772,10 @@ func installFilesRuntime(target, baseURL, source string, files []remoteFile, pro
 	for i, f := range files {
 		dest, err := safeJoin(payload, f.Name)
 		if err != nil {
-			return fmt.Errorf("非法文件名 %q：%w", f.Name, err)
+			return fmt.Errorf(i18n.T("非法文件名 %q：%w"), f.Name, err)
 		}
 		if err := os.MkdirAll(dirPath(dest), 0o755); err != nil {
-			return fmt.Errorf("创建下载目录失败：%w", err)
+			return fmt.Errorf(i18n.T("创建下载目录失败：%w"), err)
 		}
 		base := done
 		fileDone, err := downloadVerified(runtimeHTTPClient(), urls[i], source, dest, f.Limit, f.SHA256, func(fileDone, fileTotal int64) {
@@ -792,7 +793,7 @@ func installFilesRuntime(target, baseURL, source string, files []remoteFile, pro
 			progress(base+fileDone, reportedTotal)
 		})
 		if err != nil {
-			return fmt.Errorf("%s 下载失败：%w", f.Name, err)
+			return fmt.Errorf(i18n.T("%s 下载失败：%w"), f.Name, err)
 		}
 		done += fileDone
 	}
@@ -835,31 +836,31 @@ func probeContentLength(client *http.Client, urls []string) int64 {
 func downloadURLToFile(client *http.Client, rawURL, dest string, limit int64, progress func(done, total int64)) (done int64, retErr error) {
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
-		return 0, fmt.Errorf("创建下载请求失败：%w", err)
+		return 0, fmt.Errorf(i18n.T("创建下载请求失败：%w"), err)
 	}
 	req.Header.Set("User-Agent", runtimeUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("请求 %s 失败：%w", rawURL, err)
+		return 0, fmt.Errorf(i18n.T("请求 %s 失败：%w"), rawURL, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("下载 %s 失败：HTTP %d", rawURL, resp.StatusCode)
+		return 0, fmt.Errorf(i18n.T("下载 %s 失败：HTTP %d"), rawURL, resp.StatusCode)
 	}
 	total := resp.ContentLength
 	if total < 0 {
 		total = 0
 	}
 	if limit > 0 && total > limit {
-		return 0, fmt.Errorf("下载 %s 超过大小上限（%d > %d 字节）", rawURL, total, limit)
+		return 0, fmt.Errorf(i18n.T("下载 %s 超过大小上限（%d > %d 字节）"), rawURL, total, limit)
 	}
 	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
-		return 0, fmt.Errorf("创建临时文件失败：%w", err)
+		return 0, fmt.Errorf(i18n.T("创建临时文件失败：%w"), err)
 	}
 	defer func() {
 		if closeErr := out.Close(); closeErr != nil && retErr == nil {
-			retErr = fmt.Errorf("写入临时文件失败：%w", closeErr)
+			retErr = fmt.Errorf(i18n.T("写入临时文件失败：%w"), closeErr)
 		}
 		if retErr != nil {
 			_ = os.Remove(dest)
@@ -873,10 +874,10 @@ func downloadURLToFile(client *http.Client, rawURL, dest string, limit int64, pr
 		n, readErr := resp.Body.Read(buf)
 		if n > 0 {
 			if limit > 0 && done+int64(n) > limit {
-				return done, fmt.Errorf("下载 %s 超过大小上限（%d 字节）", rawURL, limit)
+				return done, fmt.Errorf(i18n.T("下载 %s 超过大小上限（%d 字节）"), rawURL, limit)
 			}
 			if _, writeErr := out.Write(buf[:n]); writeErr != nil {
-				return done, fmt.Errorf("写入临时文件失败：%w", writeErr)
+				return done, fmt.Errorf(i18n.T("写入临时文件失败：%w"), writeErr)
 			}
 			done += int64(n)
 			if progress != nil {
@@ -887,11 +888,11 @@ func downloadURLToFile(client *http.Client, rawURL, dest string, limit int64, pr
 			if readErr == io.EOF {
 				break
 			}
-			return done, fmt.Errorf("读取下载数据失败：%w", readErr)
+			return done, fmt.Errorf(i18n.T("读取下载数据失败：%w"), readErr)
 		}
 	}
 	if total > 0 && done != total {
-		return done, fmt.Errorf("下载不完整：收到 %d / %d 字节", done, total)
+		return done, fmt.Errorf(i18n.T("下载不完整：收到 %d / %d 字节"), done, total)
 	}
 	if progress != nil {
 		if total <= 0 {
@@ -918,10 +919,10 @@ func sha256File(filePath string) (string, error) {
 func verifyFileSHA256(filePath, expected string) error {
 	got, err := sha256File(filePath)
 	if err != nil {
-		return fmt.Errorf("计算 SHA-256 失败：%w", err)
+		return fmt.Errorf(i18n.T("计算 SHA-256 失败：%w"), err)
 	}
 	if !strings.EqualFold(got, expected) {
-		return fmt.Errorf("SDK 下载校验失败：%s 的 SHA-256 不匹配（得到 %s，期望 %s），已放弃安装", basePath(filePath), got, strings.ToLower(expected))
+		return fmt.Errorf(i18n.T("SDK 下载校验失败：%s 的 SHA-256 不匹配（得到 %s，期望 %s），已放弃安装"), basePath(filePath), got, strings.ToLower(expected))
 	}
 	return nil
 }
@@ -946,17 +947,17 @@ func safeZipName(name string, isDir bool) bool {
 
 func safeJoin(root, rel string) (string, error) {
 	if rel == "" || strings.ContainsAny(rel, "\\\x00:") {
-		return "", fmt.Errorf("路径非法：%q", rel)
+		return "", fmt.Errorf(i18n.T("路径非法：%q"), rel)
 	}
 	out := root
 	for _, part := range strings.Split(rel, "/") {
 		if part == "" || part == "." || part == ".." {
-			return "", fmt.Errorf("路径非法：%q", rel)
+			return "", fmt.Errorf(i18n.T("路径非法：%q"), rel)
 		}
 		out = joinPath(out, part)
 	}
 	if !isWithin(out, root) || samePath(out, root) {
-		return "", fmt.Errorf("路径越界：%q", rel)
+		return "", fmt.Errorf(i18n.T("路径越界：%q"), rel)
 	}
 	return out, nil
 }
@@ -966,55 +967,55 @@ func safeJoin(root, rel string) (string, error) {
 // missing entries.
 func extractZip(archivePath string, entries []zipEntry, destDir string, maxBytes int64) error {
 	if len(entries) == 0 {
-		return errors.New("zip 条目清单为空")
+		return errors.New(i18n.T("zip 条目清单为空"))
 	}
 	wanted := make(map[string]zipEntry, len(entries))
 	for _, entry := range entries {
 		if !safeZipName(entry.Name, false) {
-			return fmt.Errorf("zip 清单条目非法：%q", entry.Name)
+			return fmt.Errorf(i18n.T("zip 清单条目非法：%q"), entry.Name)
 		}
 		if _, dup := wanted[entry.Name]; dup {
-			return fmt.Errorf("zip 清单条目重复：%s", entry.Name)
+			return fmt.Errorf(i18n.T("zip 清单条目重复：%s"), entry.Name)
 		}
 		wanted[entry.Name] = entry
 	}
 	reader, err := zip.OpenReader(archivePath)
 	if err != nil {
-		return fmt.Errorf("打开 zip 失败：%w", err)
+		return fmt.Errorf(i18n.T("打开 zip 失败：%w"), err)
 	}
 	defer reader.Close()
 
 	matched := make(map[string]*zip.File, len(entries))
 	for _, file := range reader.File {
 		if !safeZipName(file.Name, file.FileInfo().IsDir()) {
-			return fmt.Errorf("zip 包含非法路径条目：%q", file.Name)
+			return fmt.Errorf(i18n.T("zip 包含非法路径条目：%q"), file.Name)
 		}
 		if file.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("zip 包含符号链接条目：%q", file.Name)
+			return fmt.Errorf(i18n.T("zip 包含符号链接条目：%q"), file.Name)
 		}
 		if _, ok := wanted[file.Name]; !ok {
 			continue
 		}
 		if _, dup := matched[file.Name]; dup {
-			return fmt.Errorf("zip 包含重复条目：%s", file.Name)
+			return fmt.Errorf(i18n.T("zip 包含重复条目：%s"), file.Name)
 		}
 		if file.FileInfo().IsDir() {
-			return fmt.Errorf("zip 条目不是文件：%s", file.Name)
+			return fmt.Errorf(i18n.T("zip 条目不是文件：%s"), file.Name)
 		}
 		if maxBytes > 0 && file.UncompressedSize64 > uint64(maxBytes) {
-			return fmt.Errorf("zip 条目过大：%s", file.Name)
+			return fmt.Errorf(i18n.T("zip 条目过大：%s"), file.Name)
 		}
 		matched[file.Name] = file
 	}
 	for _, entry := range entries {
 		if _, ok := matched[entry.Name]; !ok {
-			return fmt.Errorf("压缩包缺少清单条目：%s", entry.Name)
+			return fmt.Errorf(i18n.T("压缩包缺少清单条目：%s"), entry.Name)
 		}
 	}
 	for _, entry := range entries {
 		dest, err := safeJoin(destDir, entry.Dest)
 		if err != nil {
-			return fmt.Errorf("条目 %s 的目标非法：%w", entry.Name, err)
+			return fmt.Errorf(i18n.T("条目 %s 的目标非法：%w"), entry.Name, err)
 		}
 		if err := extractZipFile(matched[entry.Name], dest, maxBytes); err != nil {
 			return err
@@ -1026,21 +1027,21 @@ func extractZip(archivePath string, entries []zipEntry, destDir string, maxBytes
 func extractZipFile(file *zip.File, dest string, maxBytes int64) (retErr error) {
 	if parent := dirPath(dest); parent != "" {
 		if err := os.MkdirAll(parent, 0o755); err != nil {
-			return fmt.Errorf("创建解压目录失败：%w", err)
+			return fmt.Errorf(i18n.T("创建解压目录失败：%w"), err)
 		}
 	}
 	in, err := file.Open()
 	if err != nil {
-		return fmt.Errorf("读取 zip 条目 %s 失败：%w", file.Name, err)
+		return fmt.Errorf(i18n.T("读取 zip 条目 %s 失败：%w"), file.Name, err)
 	}
 	defer in.Close()
 	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
 	if err != nil {
-		return fmt.Errorf("创建解压文件 %s 失败：%w", dest, err)
+		return fmt.Errorf(i18n.T("创建解压文件 %s 失败：%w"), dest, err)
 	}
 	defer func() {
 		if closeErr := out.Close(); closeErr != nil && retErr == nil {
-			retErr = fmt.Errorf("写入解压文件 %s 失败：%w", dest, closeErr)
+			retErr = fmt.Errorf(i18n.T("写入解压文件 %s 失败：%w"), dest, closeErr)
 		}
 		if retErr != nil {
 			_ = os.Remove(dest)
@@ -1052,10 +1053,10 @@ func extractZipFile(file *zip.File, dest string, maxBytes int64) (retErr error) 
 	}
 	n, err := io.Copy(out, reader)
 	if err != nil {
-		return fmt.Errorf("解压条目 %s 失败：%w", file.Name, err)
+		return fmt.Errorf(i18n.T("解压条目 %s 失败：%w"), file.Name, err)
 	}
 	if maxBytes > 0 && n > maxBytes {
-		return fmt.Errorf("zip 条目解压后过大：%s", file.Name)
+		return fmt.Errorf(i18n.T("zip 条目解压后过大：%s"), file.Name)
 	}
 	return nil
 }
@@ -1067,29 +1068,29 @@ func replaceDir(src, target string) error {
 	info, err := os.Lstat(target)
 	if err == nil {
 		if !info.IsDir() {
-			return fmt.Errorf("目标路径 %s 已存在且不是目录", target)
+			return fmt.Errorf(i18n.T("目标路径 %s 已存在且不是目录"), target)
 		}
 		backup, err := uniqueBackupPath(target)
 		if err != nil {
-			return fmt.Errorf("准备备份目录失败：%w", err)
+			return fmt.Errorf(i18n.T("准备备份目录失败：%w"), err)
 		}
 		if err := os.Rename(target, backup); err != nil {
-			return fmt.Errorf("备份旧目录 %s 失败：%w", target, err)
+			return fmt.Errorf(i18n.T("备份旧目录 %s 失败：%w"), target, err)
 		}
 		if err := os.Rename(src, target); err != nil {
 			if restoreErr := os.Rename(backup, target); restoreErr != nil {
-				return fmt.Errorf("替换 %s 失败（%v），且恢复旧目录失败（%v），旧目录在 %s", target, err, restoreErr, backup)
+				return fmt.Errorf(i18n.T("替换 %s 失败（%v），且恢复旧目录失败（%v），旧目录在 %s"), target, err, restoreErr, backup)
 			}
-			return fmt.Errorf("替换 %s 失败，已恢复旧目录：%w", target, err)
+			return fmt.Errorf(i18n.T("替换 %s 失败，已恢复旧目录：%w"), target, err)
 		}
 		_ = os.RemoveAll(backup)
 		return nil
 	}
 	if !os.IsNotExist(err) {
-		return fmt.Errorf("检查目标路径 %s 失败：%w", target, err)
+		return fmt.Errorf(i18n.T("检查目标路径 %s 失败：%w"), target, err)
 	}
 	if err := os.Rename(src, target); err != nil {
-		return fmt.Errorf("写入目标目录 %s 失败：%w", target, err)
+		return fmt.Errorf(i18n.T("写入目标目录 %s 失败：%w"), target, err)
 	}
 	return nil
 }

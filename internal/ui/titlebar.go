@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	s "github.com/egoist/mygo/style"
 	mgo "github.com/egoist/mygo/ui"
 )
@@ -22,7 +23,7 @@ var (
 // win.Minimize / win.Maximize / win.Unmaximize / win.Close.
 func (a *App) titleBar() {
 	mgo.Row().
-		Label("标题栏").
+		Label(i18n.T("标题栏")).
 		DragWindow().
 		Style(
 			s.Width(s.Fill),
@@ -46,7 +47,7 @@ func (a *App) titleBar() {
 				).
 				Children(func() {
 					if bm := appIconBitmap(); bm != nil {
-						mgo.Image(bm).Label("darner-dina 图标").Style(
+						mgo.Image(bm).Label(i18n.T("darner-dina 图标")).Style(
 							s.Width(26), s.Height(26), s.NoShrink(true),
 						)
 					} else {
@@ -62,32 +63,35 @@ func (a *App) titleBar() {
 								)
 							})
 					}
-					mgo.Column().Style(s.Gap(1), s.MinWidth(0)).Children(func() {
-						mgo.Text("darner-dina").Style(
-							s.FontSize(14),
-							s.FontWeight(s.Semibold),
-							s.TextColor(colText),
-							s.NoWrap(true),
-						)
-						mgo.Text("第三方游戏外启动器").Style(
-							s.FontSize(11),
-							s.TextColor(colTextFaint),
-							s.NoWrap(true),
-						)
+					mgo.Dynamic(func() {
+						a.langRev.Get()
+						mgo.Column().Style(s.Gap(1), s.MinWidth(0)).Children(func() {
+							mgo.Text("darner-dina").Style(
+								s.FontSize(14),
+								s.FontWeight(s.Semibold),
+								s.TextColor(colText),
+								s.NoWrap(true),
+							)
+							mgo.Text(i18n.T("第三方游戏外启动器")).Style(
+								s.FontSize(11),
+								s.TextColor(colTextFaint),
+								s.NoWrap(true),
+							)
+						})
 					})
 				})
 
 			// Remaining width is the empty drag region.
 			mgo.Box().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
 
-			a.titleBarButton("最小化", func() *mgo.SVG { return iconMinimize }, false, a.minimizeWindow)
-			a.titleBarButton("最大化/还原", func() *mgo.SVG {
+			a.titleBarButton(i18n.T("最小化"), func() *mgo.SVG { return iconMinimize }, false, a.minimizeWindow)
+			a.titleBarButton(i18n.T("最大化/还原"), func() *mgo.SVG {
 				if a.maximizedSig.Get() {
 					return iconRestore
 				}
 				return iconMaximize
 			}, false, a.toggleMaximizeWindow).MaximizeButton()
-			a.titleBarButton("关闭", func() *mgo.SVG { return iconClose }, true, a.closeWindow)
+			a.titleBarButton(i18n.T("关闭"), func() *mgo.SVG { return iconClose }, true, a.closeWindow)
 		})
 }
 

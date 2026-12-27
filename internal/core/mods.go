@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"io"
 	"os"
 	"sort"
@@ -24,8 +25,13 @@ type ModInfo struct {
 	Dir  string
 	Size int64
 
-	Enabled      bool
-	Shadowed     bool
+	Enabled  bool
+	Shadowed bool
+	// Duplicate marks an enabled mod whose file name also exists enabled
+	// in another searched folder; Effective marks the copy Darner loads
+	// (the first in search order, i.e. enabled and not shadowed).
+	Duplicate    bool
+	Effective    bool
 	IsHost       bool
 	IsWinmmProxy bool
 }
@@ -47,18 +53,15 @@ func exeDirOf(paths Paths) string {
 	return ""
 }
 
-// modDirs returns the mods folders in the order Darner reads them:
-// DARNER_MODS_DIR, the `mods` folder above darner.exe's folder, the `mods`
-// folder beside darner.exe, %LOCALAPPDATA%\darner\mods, and (for a program
-// running from a `native` folder) its own `mods` folder. This mirrors
-// native/crates/darner-pc/src/mods.rs dirs_of.
-func modDirs(paths Paths) []string {
-	// A user-selected mods folder replaces Darner's automatic search order
-	// for the launcher's own list/import/management. The selected folder is
-	// injected as DARNER_MODS_DIR at launch so Darner reads it first.
-	if selected := strings.TrimSpace(paths.ModsDirOverride); selected != "" {
-		return []string{selected}
-	}
+// darnerModDirs returns every mods folder Darner itself reads, in load
+// order: the folder injected as DARNER_MODS_DIR (the launcher-selected
+// folder when set, else the environment value), the `mods` folder above
+// darner.exe's folder, the `mods` folder beside darner.exe,
+// %LOCALAPPDATA%\darner\mods, and `native\mods` beside the generated
+// program. This mirrors native/crates/darner-pc/src/mods.rs dirs_of;
+// duplicates are listed once. Note the LOCALAPPDATA folder is read even
+// when the launcher home was moved elsewhere.
+func darnerModDirs(paths Paths) []string {
 	env := modsEnv(paths)
 	var out []string
 	seen := map[string]bool{}
@@ -73,7 +76,9 @@ func modDirs(paths Paths) []string {
 		seen[key] = true
 		out = append(out, dir)
 	}
-	if named := envPathValue(env, ModsDirVar); named != "" {
+	if selected := strings.TrimSpace(paths.ModsDirOverride); selected != "" {
+		add(selected)
+	} else if named := envPathValue(env, ModsDirVar); named != "" {
 		add(named)
 	}
 	exeDir := exeDirOf(paths)
@@ -87,23 +92,71 @@ func modDirs(paths Paths) []string {
 		}
 		add(joinPath(root, "mods"))
 	}
-	home := paths.Home
-	if home == "" {
-		local := envPathValue(env, "LOCALAPPDATA")
-		if local == "" {
-			local = paths.LocalAppData
-		}
-		if local != "" {
-			home = joinPath(local, "darner")
-		}
+	local := envPathValue(env, "LOCALAPPDATA")
+	if local == "" {
+		local = paths.LocalAppData
 	}
-	if home != "" {
-		add(joinPath(home, "mods"))
+	if local != "" {
+		add(joinPath(local, "darner", "mods"))
+	} else if paths.Home != "" {
+		add(joinPath(paths.Home, "mods"))
 	}
-	if exeDir != "" && root != "" && !samePath(exeDir, root) {
-		add(joinPath(exeDir, "mods"))
+	if root != "" {
+		add(joinPath(root, "native", "mods"))
 	}
 	return out
+}
+
+// modDirs returns the folders the launcher manages: a user-selected folder
+// alone (it is injected as DARNER_MODS_DIR at launch), otherwise every
+// folder Darner reads.
+func modDirs(paths Paths) []string {
+	if selected := strings.TrimSpace(paths.ModsDirOverride); selected != "" {
+		return []string{selected}
+	}
+	return darnerModDirs(paths)
+}
+
+// ModDirInfo is one searched mods folder and how many mod files it holds.
+type ModDirInfo struct {
+	Dir   string
+	Count int // .dll/.asi files, including .disabled ones
+	// Selected marks the launcher-selected custom folder, when set.
+	Selected bool
+}
+
+// ModDirSummary scans every folder Darner will read (including folders
+// outside a launcher-selected custom folder, which the game still loads)
+// and reports the mod-file count per folder, in Darner load order.
+// Missing folders report zero. Nothing is moved or created.
+func ModDirSummary(paths Paths) ([]ModDirInfo, error) {
+	selected := strings.TrimSpace(paths.ModsDirOverride)
+	var out []ModDirInfo
+	for _, dir := range darnerModDirs(paths) {
+		info := ModDirInfo{Dir: dir, Selected: selected != "" && samePath(dir, selected)}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if os.IsNotExist(err) {
+				out = append(out, info)
+				continue
+			}
+			if st, statErr := os.Stat(dir); statErr == nil && !st.IsDir() {
+				out = append(out, info)
+				continue
+			}
+			return nil, fmt.Errorf(i18n.T("读取 mods 目录 %s 失败：%w"), dir, err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			if _, _, ok := classifyModFile(entry.Name()); ok {
+				info.Count++
+			}
+		}
+		out = append(out, info)
+	}
+	return out, nil
 }
 
 // ModsDir returns the preferred effective mods directory and creates it when
@@ -253,7 +306,7 @@ func ListMods(paths Paths) ([]ModInfo, error) {
 			if st, statErr := os.Stat(dir); statErr == nil && !st.IsDir() {
 				continue
 			}
-			return nil, fmt.Errorf("读取 mods 目录 %s 失败：%w", dir, err)
+			return nil, fmt.Errorf(i18n.T("读取 mods 目录 %s 失败：%w"), dir, err)
 		}
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 		for _, entry := range entries {
@@ -268,7 +321,7 @@ func ListMods(paths Paths) ([]ModInfo, error) {
 				if os.IsNotExist(err) {
 					continue
 				}
-				return nil, fmt.Errorf("读取 mod 文件 %s 失败：%w", full, err)
+				return nil, fmt.Errorf(i18n.T("读取 mod 文件 %s 失败：%w"), full, err)
 			}
 			if st.IsDir() {
 				continue
@@ -296,6 +349,23 @@ func ListMods(paths Paths) ([]ModInfo, error) {
 		}
 	}
 
+	// Mark same-name enabled copies across folders: the first in search
+	// order is the one Darner loads.
+	enabledCount := map[string]int{}
+	for _, m := range out {
+		if m.Enabled {
+			logical, _, _ := classifyModFile(m.Name)
+			enabledCount[strings.ToLower(logical)]++
+		}
+	}
+	for i := range out {
+		if !out[i].Enabled {
+			continue
+		}
+		logical, _, _ := classifyModFile(out[i].Name)
+		out[i].Duplicate = enabledCount[strings.ToLower(logical)] > 1
+		out[i].Effective = !out[i].Shadowed
+	}
 	for _, p := range proxyPaths {
 		key := normPathKey(p)
 		if !proxyKeys[key] || seenPaths[key] {
@@ -323,7 +393,7 @@ func ListMods(paths Paths) ([]ModInfo, error) {
 func SetModEnabled(path string, enabled bool) error {
 	p := strings.TrimSpace(path)
 	if p == "" {
-		return errors.New("mod 路径为空")
+		return errors.New(i18n.T("mod 路径为空"))
 	}
 	current := p
 	st, err := os.Stat(current)
@@ -337,24 +407,24 @@ func SetModEnabled(path string, enabled bool) error {
 			}
 		}
 		if err != nil {
-			return fmt.Errorf("mod 文件不存在：%s", path)
+			return fmt.Errorf(i18n.T("mod 文件不存在：%s"), path)
 		}
 	}
 	if st.IsDir() {
-		return fmt.Errorf("%s 是目录，不是 mod 文件", current)
+		return fmt.Errorf(i18n.T("%s 是目录，不是 mod 文件"), current)
 	}
 	_, currentlyEnabled, ok := classifyModFile(basePath(current))
 	if !ok {
-		return fmt.Errorf("%s 不是 .dll/.asi mod 文件", current)
+		return fmt.Errorf(i18n.T("%s 不是 .dll/.asi mod 文件"), current)
 	}
 	if currentlyEnabled == enabled {
 		return nil
 	}
 	target := current
-	action := "禁用"
+	action := i18n.T("禁用")
 	if enabled {
 		target = current[:len(current)-len(".disabled")]
-		action = "启用"
+		action = i18n.T("启用")
 	} else {
 		target = current + ".disabled"
 	}
@@ -362,12 +432,12 @@ func SetModEnabled(path string, enabled bool) error {
 		return nil
 	}
 	if _, err := os.Stat(target); err == nil {
-		return fmt.Errorf("无法%s %s：目标文件已存在（%s）", action, current, target)
+		return fmt.Errorf(i18n.T("无法%s %s：目标文件已存在（%s）"), action, current, target)
 	} else if !os.IsNotExist(err) {
-		return fmt.Errorf("检查目标文件 %s 失败：%w", target, err)
+		return fmt.Errorf(i18n.T("检查目标文件 %s 失败：%w"), target, err)
 	}
 	if err := os.Rename(current, target); err != nil {
-		return fmt.Errorf("%s %s 失败：%w", action, current, err)
+		return fmt.Errorf(i18n.T("%s %s 失败：%w"), action, current, err)
 	}
 	return nil
 }
@@ -379,10 +449,10 @@ func SetModEnabled(path string, enabled bool) error {
 func ImportMods(paths Paths, files []string) (imported []string, err error) {
 	dir := ModsDir(paths)
 	if dir == "" {
-		return nil, errors.New("无法确定 mods 目录")
+		return nil, errors.New(i18n.T("无法确定 mods 目录"))
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("创建 mods 目录 %s 失败：%w", dir, err)
+		return nil, fmt.Errorf(i18n.T("创建 mods 目录 %s 失败：%w"), dir, err)
 	}
 	if len(files) == 0 {
 		return nil, nil
@@ -393,34 +463,34 @@ func ImportMods(paths Paths, files []string) (imported []string, err error) {
 			existing[strings.ToLower(e.Name())] = true
 		}
 	} else if !os.IsNotExist(rerr) {
-		return nil, fmt.Errorf("读取 mods 目录 %s 失败：%w", dir, rerr)
+		return nil, fmt.Errorf(i18n.T("读取 mods 目录 %s 失败：%w"), dir, rerr)
 	}
 
 	var errs []error
 	for _, srcPath := range files {
 		src := strings.TrimSpace(srcPath)
 		if src == "" {
-			errs = append(errs, errors.New("导入项为空路径"))
+			errs = append(errs, errors.New(i18n.T("导入项为空路径")))
 			continue
 		}
 		name := basePath(src)
 		if _, _, ok := classifyModFile(name); !ok {
-			errs = append(errs, fmt.Errorf("%s：不是 .dll/.asi mod 文件", name))
+			errs = append(errs, fmt.Errorf(i18n.T("%s：不是 .dll/.asi mod 文件"), name))
 			continue
 		}
 		st, serr := os.Stat(src)
 		if serr != nil {
-			errs = append(errs, fmt.Errorf("%s：无法读取源文件（%v）", name, serr))
+			errs = append(errs, fmt.Errorf(i18n.T("%s：无法读取源文件（%v）"), name, serr))
 			continue
 		}
 		if st.IsDir() {
-			errs = append(errs, fmt.Errorf("%s：源路径是目录", name))
+			errs = append(errs, fmt.Errorf(i18n.T("%s：源路径是目录"), name))
 			continue
 		}
 		key := strings.ToLower(name)
 		dest := joinPath(dir, name)
 		if existing[key] {
-			errs = append(errs, fmt.Errorf("%s：mods 目录中已存在同名文件，未覆盖（%s）", name, dest))
+			errs = append(errs, fmt.Errorf(i18n.T("%s：mods 目录中已存在同名文件，未覆盖（%s）"), name, dest))
 			continue
 		}
 		if cerr := copyModFile(src, dest); cerr != nil {
@@ -439,25 +509,25 @@ func ImportMods(paths Paths, files []string) (imported []string, err error) {
 func copyModFile(src, dest string) error {
 	in, err := os.Open(src)
 	if err != nil {
-		return fmt.Errorf("打开源文件失败：%w", err)
+		return fmt.Errorf(i18n.T("打开源文件失败：%w"), err)
 	}
 	defer in.Close()
 	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		if os.IsExist(err) {
-			return fmt.Errorf("目标已存在，未覆盖（%s）", dest)
+			return fmt.Errorf(i18n.T("目标已存在，未覆盖（%s）"), dest)
 		}
-		return fmt.Errorf("创建目标文件失败：%w", err)
+		return fmt.Errorf(i18n.T("创建目标文件失败：%w"), err)
 	}
 	_, copyErr := io.Copy(out, in)
 	closeErr := out.Close()
 	if copyErr != nil {
 		_ = os.Remove(dest)
-		return fmt.Errorf("复制失败：%w", copyErr)
+		return fmt.Errorf(i18n.T("复制失败：%w"), copyErr)
 	}
 	if closeErr != nil {
 		_ = os.Remove(dest)
-		return fmt.Errorf("写入目标文件失败：%w", closeErr)
+		return fmt.Errorf(i18n.T("写入目标文件失败：%w"), closeErr)
 	}
 	return nil
 }

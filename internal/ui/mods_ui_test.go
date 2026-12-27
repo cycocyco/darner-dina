@@ -45,7 +45,8 @@ func TestModsPageLayoutAndLabels(t *testing.T) {
 	for _, text := range []string{
 		"模组管理", "全部禁用模组", "mods 目录", "导入模组…", "打开 mods 目录",
 		"已安装模组", "alpha.dll", "vicehook.dll", "ViceHook 宿主", "winmm 代理",
-		"被遮蔽（先到者生效）", "common.dll", "trainer.asi.disabled", "已禁用",
+		"被遮蔽（先到者生效）", "实际生效", "common.dll",
+		"检测到多个 mods 目录同时生效，游戏会全部加载（同名文件先到者生效）：", "trainer.asi.disabled", "已禁用",
 		parentMods, "2.5 KB",
 	} {
 		if !f.tt.HasText(text) {

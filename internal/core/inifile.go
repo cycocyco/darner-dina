@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 	"strings"
 	"time"
@@ -417,7 +418,7 @@ func WriteFileChecked(path string, data []byte, expected Stamp, backup bool) (St
 			return Stamp{}, err
 		}
 		if err := atomicReplace(path+".bak", raw); err != nil {
-			return Stamp{}, fmt.Errorf("写前备份失败：%w", err)
+			return Stamp{}, fmt.Errorf(i18n.T("写前备份失败：%w"), err)
 		}
 	}
 	if err := atomicReplace(path, data); err != nil {

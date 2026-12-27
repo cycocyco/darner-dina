@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"strings"
 
 	"github.com/cycocyco/darner-dina/internal/core"
@@ -187,10 +188,10 @@ func takeRemainingGroups(pages []string, seen map[string]bool, order []string, f
 		if !ok || title == "" {
 			title = fallbackTitle
 			if title == "" {
-				title = "其他"
+				title = i18n.T("其他")
 			}
-			if g != "" && title == "其他" {
-				title = "其他（" + g + "）"
+			if g != "" && title == i18n.T("其他") {
+				title = i18n.T("其他（") + g + "）"
 			}
 		}
 		groups = append(groups, settingsGroup{
@@ -249,8 +250,10 @@ func settingMatches(st core.Setting, terms []string) bool {
 	}
 	haystack := strings.ToLower(strings.Join([]string{
 		st.Label,
+		st.LabelText(),
 		settingDescription(st),
 		st.About,
+		st.AboutText(),
 		st.Key,
 	}, "\n"))
 	for _, term := range terms {
@@ -312,7 +315,7 @@ func (a *App) filteredSettingCards(query *mgo.Signal[string], groups []settingsG
 			matchedAny = true
 			hint := g.Hint
 			if trimmed != "" {
-				countHint := fmt.Sprintf("匹配 %d / %d 项", len(items), len(g.Items))
+				countHint := fmt.Sprintf(i18n.T("匹配 %d / %d 项"), len(items), len(g.Items))
 				if hint != "" {
 					hint = countHint + " · " + hint
 				} else {
@@ -328,9 +331,9 @@ func (a *App) filteredSettingCards(query *mgo.Signal[string], groups []settingsG
 		if !matchedAny && trimmed != "" {
 			card("", "", func() {
 				mgo.Column().Style(s.Padding(14, 20), s.Gap(4)).Children(func() {
-					mgo.Text("没有匹配「"+trimmed+"」的设置项。").
+					mgo.Text(i18n.T("没有匹配「")+trimmed+i18n.T("」的设置项。")).
 						Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colText))
-					mgo.Text("可按标签、说明或键名搜索；清空搜索框可查看全部设置。").
+					mgo.Text(i18n.T("可按标签、说明或键名搜索；清空搜索框可查看全部设置。")).
 						Style(s.FontSize(12), s.TextColor(colTextFaint), s.LineHeight(1.5))
 				})
 			})
@@ -354,12 +357,12 @@ func (a *App) collapsibleSettingCard(g settingsGroup, items []core.Setting, hint
 	mgo.Dynamic(func() {
 		open := sig.Get()
 		expanded := open || (searching && len(items) > 0)
-		toggle := "展开"
+		toggle := i18n.T("展开")
 		if expanded {
-			toggle = "收起"
+			toggle = i18n.T("收起")
 		}
 		if searching && len(items) > 0 {
-			toggle = "已自动展开"
+			toggle = i18n.T("已自动展开")
 		}
 		mgo.Column().
 			Style(
@@ -405,7 +408,7 @@ func (a *App) collapsibleSettingCard(g settingsGroup, items []core.Setting, hint
 							s.LetterSpacing(0.2),
 							s.NoShrink(true),
 						)
-						mgo.Text(fmt.Sprintf("%d 项", len(g.Items))).Style(
+						mgo.Text(fmt.Sprintf(i18n.T("%d 项"), len(g.Items))).Style(
 							s.FontSize(12),
 							s.TextColor(colTextFaint),
 							s.NoShrink(true),

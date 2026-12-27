@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 	"path/filepath"
 )
@@ -60,65 +61,65 @@ func EnvCheck(p Paths, env Env) EnvCheckResult {
 	// 1. darner.exe
 	darnerOK := fileExists(p.DarnerExe)
 	if darnerOK {
-		add(CheckItem{Key: "darner", Title: "Darner 本体", Detail: p.DarnerExe, Status: CheckOK, StatusText: "已找到"})
+		add(CheckItem{Key: "darner", Title: i18n.T("Darner 本体"), Detail: p.DarnerExe, Status: CheckOK, StatusText: i18n.T("已找到")})
 	} else {
-		add(CheckItem{Key: "darner", Title: "Darner 本体", Detail: "未定位 darner.exe", Status: CheckBad, StatusText: "未定位"})
+		add(CheckItem{Key: "darner", Title: i18n.T("Darner 本体"), Detail: i18n.T("未定位 darner.exe"), Status: CheckBad, StatusText: i18n.T("未定位")})
 	}
 
 	// 2. game executable
 	gameOK := fileExists(p.GameExe)
 	if gameOK {
-		add(CheckItem{Key: "game", Title: "游戏目录", Detail: p.GameExe, Status: CheckOK, StatusText: "已找到"})
+		add(CheckItem{Key: "game", Title: i18n.T("游戏目录"), Detail: p.GameExe, Status: CheckOK, StatusText: i18n.T("已找到")})
 	} else {
-		detail := "未找到 game_scarlett_master.exe"
+		detail := i18n.T("未找到 game_scarlett_master.exe")
 		if p.GameDir != "" {
-			detail = joinPath(p.GameDir, GameExeName) + "（未找到）"
+			detail = joinPath(p.GameDir, GameExeName) + i18n.T("（未找到）")
 		}
-		add(CheckItem{Key: "game", Title: "游戏目录", Detail: detail, Status: CheckBad, StatusText: "未找到"})
+		add(CheckItem{Key: "game", Title: i18n.T("游戏目录"), Detail: detail, Status: CheckBad, StatusText: i18n.T("未找到")})
 	}
 
 	// 3. settings.ini
 	settingsPath := p.SettingsFile
 	if settingsPath == "" {
-		add(CheckItem{Key: "settings", Title: "设置文件", Detail: "未定位数据目录", Status: CheckBad, StatusText: "未定位"})
+		add(CheckItem{Key: "settings", Title: i18n.T("设置文件"), Detail: i18n.T("未定位数据目录"), Status: CheckBad, StatusText: i18n.T("未定位")})
 	} else if fileExists(settingsPath) {
 		if writableFile(settingsPath) {
-			add(CheckItem{Key: "settings", Title: "设置文件", Detail: settingsPath, Status: CheckOK, StatusText: "可读写"})
+			add(CheckItem{Key: "settings", Title: i18n.T("设置文件"), Detail: settingsPath, Status: CheckOK, StatusText: i18n.T("可读写")})
 		} else {
-			add(CheckItem{Key: "settings", Title: "设置文件", Detail: settingsPath, Status: CheckBad, StatusText: "不可写"})
+			add(CheckItem{Key: "settings", Title: i18n.T("设置文件"), Detail: settingsPath, Status: CheckBad, StatusText: i18n.T("不可写")})
 		}
 	} else {
 		detail := settingsPath
 		if p.Title.Fallback {
-			detail += "（TitleID 回退 7952987A）"
+			detail += i18n.T("（TitleID 回退 7952987A）")
 		}
-		add(CheckItem{Key: "settings", Title: "设置文件", Detail: detail, Status: CheckWarn, StatusText: "未生成"})
+		add(CheckItem{Key: "settings", Title: i18n.T("设置文件"), Detail: detail, Status: CheckWarn, StatusText: i18n.T("未生成")})
 	}
 
 	// 4. nvngx_dlssnr.dll beside darner.exe or in dlss5-compat\} (276,162,560
 	// bytes exactly).
 	dlssDir := p.DarnerDir
 	dlss5Status := CheckWarn
-	dlss5Text := "未找到"
-	dlss5Detail := "nvngx_dlssnr.dll 未找到（需放在 darner.exe 同目录或 dlss5-compat\\，276,162,560 字节）"
+	dlss5Text := i18n.T("未找到")
+	dlss5Detail := i18n.T("nvngx_dlssnr.dll 未找到（需放在 darner.exe 同目录或 dlss5-compat\\，276,162,560 字节）")
 	if dlssDir != "" {
 		for _, rel := range []string{DLSS5RuntimeName, joinPath("dlss5-compat", DLSS5RuntimeName)} {
 			candidate := joinPath(dlssDir, rel)
 			if size, ok := fileSize(candidate); ok {
 				if size == DLSS5RuntimeSize {
 					dlss5Status = CheckOK
-					dlss5Text = "已找到"
-					dlss5Detail = fmt.Sprintf("%s（%d 字节）", candidate, size)
+					dlss5Text = i18n.T("已找到")
+					dlss5Detail = fmt.Sprintf(i18n.T("%s（%d 字节）"), candidate, size)
 				} else {
 					dlss5Status = CheckBad
-					dlss5Text = "大小不符"
-					dlss5Detail = fmt.Sprintf("%s（实际 %d 字节，应为 %d）", candidate, size, DLSS5RuntimeSize)
+					dlss5Text = i18n.T("大小不符")
+					dlss5Detail = fmt.Sprintf(i18n.T("%s（实际 %d 字节，应为 %d）"), candidate, size, DLSS5RuntimeSize)
 				}
 				break
 			}
 		}
 	}
-	add(CheckItem{Key: "dlss5nr", Title: "DLSS 5 神经渲染文件", Detail: dlss5Detail, Status: dlss5Status, StatusText: dlss5Text})
+	add(CheckItem{Key: "dlss5nr", Title: i18n.T("DLSS 5 神经渲染文件"), Detail: dlss5Detail, Status: dlss5Status, StatusText: dlss5Text})
 
 	// 5. D3D12\D3D12Core.dll (Agility SDK runtime beside darner.exe).
 	d3dOK := false
@@ -128,13 +129,13 @@ func EnvCheck(p Paths, env Env) EnvCheckResult {
 		d3dOK = fileExists(d3dPath)
 	}
 	if d3dOK {
-		add(CheckItem{Key: "d3d12", Title: "D3D12 运行时", Detail: d3dPath, Status: CheckOK, StatusText: "已找到"})
+		add(CheckItem{Key: "d3d12", Title: i18n.T("D3D12 运行时"), Detail: d3dPath, Status: CheckOK, StatusText: i18n.T("已找到")})
 	} else {
-		detail := "D3D12\\D3D12Core.dll 未找到（使用系统 D3D12，DLSS 5 需要）"
+		detail := i18n.T("D3D12\\D3D12Core.dll 未找到（使用系统 D3D12，DLSS 5 需要）")
 		if d3dPath != "" {
-			detail = d3dPath + "（未找到）"
+			detail = d3dPath + i18n.T("（未找到）")
 		}
-		add(CheckItem{Key: "d3d12", Title: "D3D12 运行时", Detail: detail, Status: CheckWarn, StatusText: "未找到"})
+		add(CheckItem{Key: "d3d12", Title: i18n.T("D3D12 运行时"), Detail: detail, Status: CheckWarn, StatusText: i18n.T("未找到")})
 	}
 
 	// 6. DLSS and FSR directories: DARNER_DLSS_PATH/DARNER_FSR_PATH, else
@@ -145,18 +146,18 @@ func EnvCheck(p Paths, env Env) EnvCheckResult {
 		if found {
 			return label + "：" + where
 		}
-		return label + "：未找到"
+		return label + i18n.T("：未找到")
 	}
 	detail := dlssDetail(dlssFound, dlssWhere, "DLSS") + "；" + dlssDetail(fsrFound, fsrWhere, "FSR")
 	status := CheckWarn
-	text := "未找到"
+	text := i18n.T("未找到")
 	switch {
 	case dlssFound && fsrFound:
-		status, text = CheckOK, "已找到"
+		status, text = CheckOK, i18n.T("已找到")
 	case dlssFound || fsrFound:
-		status, text = CheckWarn, "部分找到"
+		status, text = CheckWarn, i18n.T("部分找到")
 	}
-	add(CheckItem{Key: "dlssfsr", Title: "DLSS 与 FSR 目录", Detail: detail, Status: status, StatusText: text})
+	add(CheckItem{Key: "dlssfsr", Title: i18n.T("DLSS 与 FSR 目录"), Detail: detail, Status: status, StatusText: text})
 
 	return res
 }

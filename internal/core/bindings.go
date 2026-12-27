@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"sort"
 	"strconv"
 	"strings"
@@ -451,18 +452,18 @@ func (w *Workspace) ApplyControlBindings(profileName string, binds map[string]st
 	for _, k := range keys {
 		key := strings.ToLower(strings.TrimSpace(k))
 		if !IsControlBindKey(key) {
-			skipped = append(skipped, k+"：不是按键绑定行")
+			skipped = append(skipped, k+i18n.T("：不是按键绑定行"))
 			continue
 		}
 		v, ok := CleanControlBinding(binds[k])
 		if !ok {
-			skipped = append(skipped, fmt.Sprintf("%s：值 %q 不是有效按键", key, binds[k]))
+			skipped = append(skipped, fmt.Sprintf(i18n.T("%s：值 %q 不是有效按键"), key, binds[k]))
 			continue
 		}
 		clean[key] = v
 	}
 	if w.controlsFile == nil || w.controlsFile.Path == "" {
-		return 0, skipped, errors.New("未定位 controls.ini，无法写入按键绑定")
+		return 0, skipped, errors.New(i18n.T("未定位 controls.ini，无法写入按键绑定"))
 	}
 	if profileName != "" {
 		w.controlsFile.SetControls("profile", profileName, nil)

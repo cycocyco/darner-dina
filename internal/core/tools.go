@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"io"
 	"os"
 	"os/exec"
@@ -59,9 +60,9 @@ func toolCommandArgs(paths Paths, tool string) ([]string, error) {
 		// <home>\intel-xess with upstream SHA-256 verification.
 		return []string{ToolGetXess}, nil
 	case "config":
-		return nil, errors.New("拒绝执行 darner config：它会触发目录迁移和着色器缓存移动，不是只读命令")
+		return nil, errors.New(i18n.T("拒绝执行 darner config：它会触发目录迁移和着色器缓存移动，不是只读命令"))
 	default:
-		return nil, fmt.Errorf("未知工具 %q（支持：preload、clear-shaders、zip-logs、nv-profile、get-xess）", tool)
+		return nil, fmt.Errorf(i18n.T("未知工具 %q（支持：preload、clear-shaders、zip-logs、nv-profile、get-xess）"), tool)
 	}
 }
 
@@ -95,27 +96,27 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 	}
 	exe := strings.TrimSpace(paths.DarnerExe)
 	if exe == "" {
-		return errors.New("未定位 darner.exe")
+		return errors.New(i18n.T("未定位 darner.exe"))
 	}
 	st, err := os.Stat(exe)
 	if err != nil {
-		return fmt.Errorf("无法读取 %s：%w", exe, err)
+		return fmt.Errorf(i18n.T("无法读取 %s：%w"), exe, err)
 	}
 	if st.IsDir() {
-		return fmt.Errorf("%s 是目录，不是 darner.exe", exe)
+		return fmt.Errorf(i18n.T("%s 是目录，不是 darner.exe"), exe)
 	}
 	cwd := dirPath(exe)
 	if cwd == "" {
 		cwd = paths.DarnerDir
 	}
 	if cwd == "" {
-		return fmt.Errorf("无法确定 %s 所在目录", exe)
+		return fmt.Errorf(i18n.T("无法确定 %s 所在目录"), exe)
 	}
 
 	if strings.TrimSpace(tool) == ToolPreload && !fileExists(strings.TrimSpace(paths.GameExe)) {
 		// Bare preload compiles for the default pipeline folder, not the
 		// game's; refuse like LaunchPreload does.
-		return errors.New("未定位游戏程序，无法预编译：请先选择包含 " + GameExeName + " 的游戏目录")
+		return errors.New(i18n.T("未定位游戏程序，无法预编译：请先选择包含 ") + GameExeName + i18n.T(" 的游戏目录"))
 	}
 
 	// One OS pipe for both streams: cmd.Stdout and cmd.Stderr are the same
@@ -123,7 +124,7 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 	// stdout/stderr stay merged in the order the process wrote them.
 	pr, pw, err := os.Pipe()
 	if err != nil {
-		return fmt.Errorf("创建输出管道失败：%w", err)
+		return fmt.Errorf(i18n.T("创建输出管道失败：%w"), err)
 	}
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Dir = cwd
@@ -159,7 +160,7 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 	if err := cmd.Start(); err != nil {
 		_ = pr.Close()
 		_ = pw.Close()
-		return fmt.Errorf("启动 %s %s 失败：%w", basePath(exe), strings.Join(args, " "), err)
+		return fmt.Errorf(i18n.T("启动 %s %s 失败：%w"), basePath(exe), strings.Join(args, " "), err)
 	}
 	// The process scanner sees any darner.exe child. Preload is the only tool
 	// that means the game/precompiler is active; read-only tools (zip-logs,
@@ -210,7 +211,7 @@ func RunDarnerToolContext(ctx context.Context, paths Paths, tool string, onLine 
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
-		return fmt.Errorf("%s %s 执行失败：%w", basePath(exe), strings.Join(args, " "), waitErr)
+		return fmt.Errorf(i18n.T("%s %s 执行失败：%w"), basePath(exe), strings.Join(args, " "), waitErr)
 	}
 	return nil
 }
@@ -229,7 +230,7 @@ func nvProfileHint(output string) string {
 	if !mismatch {
 		return ""
 	}
-	return "提示：nv-profile 检测到着色器堆未设置或配置失配；请以管理员身份运行 darner.exe nv-profile --mb 2048 重新设置（需要管理员权限，启动器不会自动提权）。"
+	return i18n.T("提示：nv-profile 检测到着色器堆未设置或配置失配；请以管理员身份运行 darner.exe nv-profile --mb 2048 重新设置（需要管理员权限，启动器不会自动提权）。")
 }
 
 // scanToolLines reads r line by line on '\n', stripping a trailing '\r'. The
@@ -278,25 +279,25 @@ func killProcessTree(p *os.Process) error {
 func OpenFolder(path string) error {
 	p := strings.TrimSpace(path)
 	if p == "" {
-		return errors.New("待打开的目录路径为空")
+		return errors.New(i18n.T("待打开的目录路径为空"))
 	}
 	abs, err := filepath.Abs(p)
 	if err != nil {
-		return fmt.Errorf("无法解析路径 %s：%w", p, err)
+		return fmt.Errorf(i18n.T("无法解析路径 %s：%w"), p, err)
 	}
 	st, err := os.Stat(abs)
 	if err != nil {
-		return fmt.Errorf("目录不存在或无法访问：%s", abs)
+		return fmt.Errorf(i18n.T("目录不存在或无法访问：%s"), abs)
 	}
 	if !st.IsDir() {
-		return fmt.Errorf("%s 不是目录", abs)
+		return fmt.Errorf(i18n.T("%s 不是目录"), abs)
 	}
 	if runtime.GOOS != "windows" {
-		return fmt.Errorf("打开文件夹仅支持 Windows（当前平台 %s 不支持 explorer）：%s", runtime.GOOS, abs)
+		return fmt.Errorf(i18n.T("打开文件夹仅支持 Windows（当前平台 %s 不支持 explorer）：%s"), runtime.GOOS, abs)
 	}
 	cmd := exec.Command("explorer.exe", abs)
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("无法启动 Explorer 打开 %s：%w", abs, err)
+		return fmt.Errorf(i18n.T("无法启动 Explorer 打开 %s：%w"), abs, err)
 	}
 	// explorer.exe often exits immediately (reusing an open window) and its
 	// exit code is not a reliable success signal. Release our handle without

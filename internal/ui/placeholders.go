@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	s "github.com/egoist/mygo/style"
 	mgo "github.com/egoist/mygo/ui"
 )
@@ -11,23 +12,23 @@ func (a *App) placeholderPage(page int) {
 	var title, lede, desc string
 	switch page {
 	case pageControls:
-		title = "控制"
-		lede = "控制模式、提示图标、灵敏度与键位入口。"
-		desc = "控制页即将推出：v1 仅处理常用项，完整键位绑定留待后续版本。"
+		title = i18n.T("控制")
+		lede = i18n.T("控制模式、提示图标、灵敏度与键位入口。")
+		desc = i18n.T("控制页即将推出：v1 仅处理常用项，完整键位绑定留待后续版本。")
 	case pageAbout:
-		title = "关于"
-		lede = "版本、仓库链接、许可证与免责声明。"
-		desc = "关于页即将推出：darner-dina 为第三方非官方启动器，许可证 GPL-3.0-or-later。"
+		title = i18n.T("关于")
+		lede = i18n.T("版本、仓库链接、许可证与免责声明。")
+		desc = i18n.T("关于页即将推出：darner-dina 为第三方非官方启动器，许可证 GPL-3.0-or-later。")
 	default:
 		title = "darner-dina"
 		lede = ""
-		desc = "即将推出。"
+		desc = i18n.T("即将推出。")
 	}
 	a.frameContentPadding(func() {
 		a.pageHeader(title, lede)
 		card("", "", func() {
 			mgo.Column().Style(s.Padding(24, 24)).Children(func() {
-				mgo.Text("即将推出").Style(
+				mgo.Text(i18n.T("即将推出")).Style(
 					s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText),
 				)
 				mgo.Text(desc).Style(

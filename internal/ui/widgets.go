@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"math"
 
 	s "github.com/egoist/mygo/style"
@@ -155,7 +156,7 @@ func smallButtonDanger(label string, onClick func()) mgo.Element {
 			s.Pressed(s.Background(colBorderStrong)),
 		).
 		Children(func() {
-			mgo.Text(label).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colRed))
+			mgo.Text(label).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colRed), s.NoWrap(true), s.SingleLine(true))
 		}).
 		OnClick(onClick)
 }
@@ -369,7 +370,7 @@ func stepperControl(value *mgo.Signal[int], lo, hi int, label string, disabled b
 			s.NoShrink(true),
 		).
 		Children(func() {
-			minus := mgo.Box().Label(label + " 减少").Style(btnStyle()).OnClick(func() { set(value.Peek() - 1) })
+			minus := mgo.Box().Label(label + i18n.T(" 减少")).Style(btnStyle()).OnClick(func() { set(value.Peek() - 1) })
 			minus.Children(func() { mgo.Text("−").Style(s.FontSize(15), s.FontWeight(s.Medium)) })
 			if disabled {
 				minus = minus.Disabled(true)
@@ -383,7 +384,7 @@ func stepperControl(value *mgo.Signal[int], lo, hi int, label string, disabled b
 				s.Width(36), s.FontSize(13), s.FontWeight(s.Semibold),
 				s.TextColor(colText), s.TextAlign(s.Center), s.NoShrink(true),
 			)
-			plus := mgo.Box().Label(label + " 增加").Style(btnStyle()).OnClick(func() { set(value.Peek() + 1) })
+			plus := mgo.Box().Label(label + i18n.T(" 增加")).Style(btnStyle()).OnClick(func() { set(value.Peek() + 1) })
 			plus.Children(func() { mgo.Text("+").Style(s.FontSize(14), s.FontWeight(s.Medium)) })
 			if disabled {
 				plus = plus.Disabled(true)
@@ -415,7 +416,7 @@ func card(title, hint string, body func()) mgo.Element {
 							s.LetterSpacing(0.2),
 						)
 						if hint != "" {
-							mgo.Text(hint).Style(s.FontSize(12), s.TextColor(colTextFaint))
+							mgo.Text(hint).Style(s.FontSize(12), s.TextColor(colTextFaint), s.Grow(1), s.MinWidth(0), s.LineHeight(1.4))
 						}
 					})
 			}
@@ -466,11 +467,12 @@ func rowSized(title, desc, badge string, last bool, minHeight, titleSize, descSi
 					)
 				}
 			})
+			// Description wraps: translated copy is often longer than
+			// the Chinese source, and the row grows past MinHeight.
 			mgo.Text(desc).Style(
 				s.FontSize(descSize),
 				s.TextColor(colTextFaint),
 				s.LineHeight(1.4),
-				s.SingleLine(true),
 			)
 		})
 		if control != nil {

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"strings"
 
 	"github.com/cycocyco/darner-dina/internal/core"
@@ -24,38 +25,39 @@ func statusColor(st core.CheckStatus) s.Color {
 // overview header notice below is built from it.
 const adaptedDarnerVersion = "v2026.12.26.01"
 
-const adaptedDarnerNotice = "当前启动器版本仅适配 Darner " + adaptedDarnerVersion +
-	"，如上游有重大更新，启动器会推送适配更新"
+const adaptedDarnerNotice = "当前启动器仅支持 Darner " + adaptedDarnerVersion +
+	" 版，除非上游重大更新，否则不进行适配"
 
 func (a *App) overviewPage() {
 	a.frameContentPadding(func() {
-		lede := "选择运行模式，确认环境，然后开始游戏。"
+		lede := i18n.T("选择运行模式，确认环境，然后开始游戏。")
 		if a.guide {
-			lede = "首次使用：先定位 darner.exe与游戏目录，再确认路径。"
+			lede = i18n.T("首次使用：先定位 darner.exe与游戏目录，再确认路径。")
 		}
 		mgo.Row().
 			Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Direction(s.Horizontal)).
 			Children(func() {
 				mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(4, 0, 0, 0), s.Gap(4)).Children(func() {
-					mgo.Text("概览").Style(s.FontSize(21), s.FontWeight(s.Semibold), s.TextColor(colText), s.LetterSpacing(0.2))
+					mgo.Text(i18n.T("概览")).Style(s.FontSize(21), s.FontWeight(s.Semibold), s.TextColor(colText), s.LetterSpacing(0.2))
 					// Lede and the adapted-version notice share one row,
 					// baseline-aligned, notice right after the lede.
 					mgo.Row().Style(s.Align(s.Center), s.Gap(12), s.Direction(s.Horizontal)).Children(func() {
-						mgo.Text(lede).Style(s.FontSize(13), s.TextColor(colTextFaint), s.NoShrink(true))
-						mgo.Text(adaptedDarnerNotice).
-							Label("适配版本注明").
+						mgo.Text(lede).Style(s.FontSize(13), s.TextColor(colTextFaint), s.MinWidth(0), s.LineHeight(1.4))
+						mgo.Text(i18n.T("当前启动器仅支持 Darner ")+adaptedDarnerVersion+i18n.T(" 版，除非上游重大更新，否则不进行适配")).
+							Label(i18n.T("适配版本注明")).
 							Style(
-								s.Grow(1),
-								s.MinWidth(0),
+								s.Width(340),
+								s.NoShrink(true),
 								s.FontSize(12.5),
 								s.FontWeight(s.Semibold),
 								s.TextColor(colBlue),
-								s.SingleLine(true),
+								s.LineHeight(1.4),
 							)
 					})
 				})
+				a.languageDropdown()
 				if !a.guide {
-					entry := smallButtonNamed("打开方案库", "配置分享", func() {
+					entry := smallButtonNamed(i18n.T("打开方案库"), i18n.T("配置分享"), func() {
 						a.profilesOpen = true
 						a.bump()
 					})
@@ -82,6 +84,34 @@ func (a *App) overviewPage() {
 	})
 }
 
+// languageDropdown is the UI language picker, in the overview header
+// left of the profile-sharing button so it is visible at first sight
+// (also in guide mode). Switching is instant: every string is looked
+// up at render time and bump() rebuilds the page and sidebar.
+func (a *App) languageDropdown() {
+	options := make([]string, len(i18n.Languages))
+	names := make(map[string]string, len(i18n.Languages))
+	for i, l := range i18n.Languages {
+		options[i] = string(l.Tag)
+		names[string(l.Tag)] = l.Name
+	}
+	sig := mgo.NewSignal(string(i18n.Current()))
+	sel := selectControl(sig, options, func(tag string) string {
+		return names[tag]
+	}, i18n.T("界面语言"), false, func() {
+		lang := i18n.Lang(sig.Peek())
+		if lang == i18n.Current() {
+			return
+		}
+		i18n.Set(lang)
+		a.cfg.Language = string(lang)
+		a.saveConfig()
+		a.langRev.Set(a.langRev.Peek() + 1)
+		a.bump()
+	})
+	sel.Style(s.Width(148), s.NoShrink(true))
+}
+
 // overviewStatusCard shows the actual mode of the previous launch (from
 // Darner's log) and version-specific notes such as raw-ray-reconstruction
 // guidance.
@@ -90,28 +120,28 @@ func (a *App) overviewStatusCard() {
 	label, why := launchModeDisplay(mode, reason)
 	notes := a.versionNoteList()
 	hasNotes := len(notes) > 0
-	card("启动状态与版本提示", "上次启动实际模式与版本说明", func() {
+	card(i18n.T("启动状态与版本提示"), i18n.T("上次启动实际模式与版本说明"), func() {
 		cardRows(func() {
 			if ok && label != "" {
-				desc := "从 Darner 日志读取到的上次启动模式"
+				desc := i18n.T("从 Darner 日志读取到的上次启动模式")
 				if r := strings.TrimSpace(why); r != "" {
-					desc = "原因：" + r
+					desc = i18n.T("原因：") + r
 				}
 				dot := colGreen
 				if strings.Contains(label, "Classic") {
 					dot = colAmber
 				}
-				row("上次启动", desc, "", !hasNotes, func() {
+				row(i18n.T("上次启动"), desc, "", !hasNotes, func() {
 					statusPill(label, dot)
 				})
 			} else {
-				row("上次启动", "尚无启动日志（首次启动游戏后显示实际启动模式）", "", !hasNotes, func() {
-					statusPill("尚无记录", colTextFaint)
+				row(i18n.T("上次启动"), i18n.T("尚无启动日志（首次启动游戏后显示实际启动模式）"), "", !hasNotes, func() {
+					statusPill(i18n.T("尚无记录"), colTextFaint)
 				})
 			}
 			if hasNotes {
-				row("版本提示", strings.Join(notes, "；"), "", true, func() {
-					statusPill("提示", colAmber)
+				row(i18n.T("版本提示"), strings.Join(notes, "；"), "", true, func() {
+					statusPill(i18n.T("提示"), colAmber)
 				})
 			}
 		})
@@ -129,7 +159,7 @@ const cacheNotice = "Darner 的编译缓存不要手动复制或剪切移动；�
 // not a warning color.
 func (a *App) firstUseNoticeCard() {
 	mgo.Column().
-		Label("首次使用提示").
+		Label(i18n.T("首次使用提示")).
 		Style(
 			s.Width(s.Fill),
 			s.Margin(14, 0, 0, 0),
@@ -141,13 +171,13 @@ func (a *App) firstUseNoticeCard() {
 			s.Gap(6),
 		).
 		Children(func() {
-			mgo.Text("首次使用提示").Style(
+			mgo.Text(i18n.T("首次使用提示")).Style(
 				s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(colBlue),
 			)
-			mgo.Text(firstUseNotice).Style(
+			mgo.Text(i18n.T(firstUseNotice)).Style(
 				s.FontSize(12.5), s.TextColor(colTextDim), s.LineHeight(1.55),
 			)
-			mgo.Text(cacheNotice).Style(
+			mgo.Text(i18n.T(cacheNotice)).Style(
 				s.FontSize(12.5), s.TextColor(colTextDim), s.LineHeight(1.55),
 			)
 		})
@@ -158,44 +188,44 @@ func (a *App) guideCard() {
 	exeOK := items[0].Located
 	gameOK := items[1].Located
 	mgo.Column().Style(s.Width(s.Fill), s.Margin(14, 0, 0, 0)).Children(func() {
-		card("首次运行引导", "选择 darner.exe后自动发现游戏目录与 data / cache / settings 路径", func() {
+		card(i18n.T("首次运行引导"), i18n.T("选择 darner.exe后自动发现游戏目录与 data / cache / settings 路径"), func() {
 			mgo.Column().Style(s.Padding(6, 20, 14)).Children(func() {
 				row(items[0].Title, items[0].Desc, "", false, func() {
 					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 						pathStatusPill(items[0].Located)
-						smallButton("选择 darner.exe…", a.chooseDarnerExe)
+						smallButton(i18n.T("选择 darner.exe…"), a.chooseDarnerExe)
 					})
 				})
 				row(items[1].Title, items[1].Desc, "", false, func() {
 					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 						pathStatusPill(items[1].Located)
-						smallButton("选择游戏目录…", a.chooseGameDir)
+						smallButton(i18n.T("选择游戏目录…"), a.chooseGameDir)
 					})
 				})
 				row(items[2].Title, items[2].Desc, "", false, func() {
 					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 						pathStatusPill(items[2].Located)
-						smallButton("选择 data 目录…", a.chooseDataDir)
+						smallButton(i18n.T("选择 data 目录…"), a.chooseDataDir)
 					})
 				})
 				row(items[3].Title, items[3].Desc, "", false, func() {
 					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 						pathStatusPill(items[3].Located)
-						smallButton("选择 cache 目录…", a.chooseCacheDir)
+						smallButton(i18n.T("选择 cache 目录…"), a.chooseCacheDir)
 					})
 				})
 				row(items[4].Title, items[4].Desc, "", true, func() {
 					mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 						pathStatusPill(items[4].Located)
 						if a.paths.Title.Fallback {
-							statusPill("TitleID 回退 7952987A", colAmber)
+							statusPill(i18n.T("TitleID 回退 7952987A"), colAmber)
 						} else {
 							statusPill("TitleID "+a.paths.Title.ID, colGreen)
 						}
 					})
 				})
 				if a.paths.Title.Fallback {
-					mgo.Text("未从 MicrosoftGame.config 读到 TitleId，按 Darner 规则回退为 7952987A。").
+					mgo.Text(i18n.T("未从 MicrosoftGame.config 读到 TitleId，按 Darner 规则回退为 7952987A。")).
 						Style(s.FontSize(12), s.TextColor(colAmber), s.Padding(8, 0, 0, 0))
 				}
 				for _, n := range a.paths.Notes {
@@ -204,11 +234,11 @@ func (a *App) guideCard() {
 				}
 				mgo.Row().Style(s.Width(s.Fill), s.Margin(14, 0, 0, 0), s.Align(s.Center), s.Gap(12)).Children(func() {
 					if exeOK && gameOK {
-						smallButton("进入主界面", a.enterMain)
-						mgo.Text("路径已全部定位，可进入概览开始游戏。").
+						smallButton(i18n.T("进入主界面"), a.enterMain)
+						mgo.Text(i18n.T("路径已全部定位，可进入概览开始游戏。")).
 							Style(s.FontSize(12.5), s.TextColor(colTextFaint))
 					} else {
-						mgo.Text("请先选择有效的 darner.exe与包含 game_scarlett_master.exe 的游戏目录。").
+						mgo.Text(i18n.T("请先选择有效的 darner.exe与包含 game_scarlett_master.exe 的游戏目录。")).
 							Style(s.FontSize(12.5), s.TextColor(colTextFaint))
 					}
 				})
@@ -236,56 +266,56 @@ func (a *App) pathStatusItems() []pathStatusItem {
 	gameOK := fileExists(a.paths.GameExe)
 	exeDesc := a.paths.DarnerExe
 	if strings.TrimSpace(exeDesc) == "" {
-		exeDesc = "尚未定位 darner.exe，点击右侧按钮选择"
+		exeDesc = i18n.T("尚未定位 darner.exe，点击右侧按钮选择")
 	} else if !exeOK {
 		if err := validateDarnerExeUI(a.paths.DarnerExe); err != nil {
 			exeDesc += "（" + err.Error() + "）"
 		} else {
-			exeDesc += "（无效）"
+			exeDesc += i18n.T("（无效）")
 		}
 	}
 	gameDesc := a.paths.GameExe
 	if !gameOK {
 		if strings.TrimSpace(gameDesc) == "" {
-			gameDesc = "未定位游戏目录，请手动选择"
+			gameDesc = i18n.T("未定位游戏目录，请手动选择")
 		} else {
-			gameDesc += "（未找到 game_scarlett_master.exe）"
+			gameDesc += i18n.T("（未找到 game_scarlett_master.exe）")
 		}
 	}
 	dataDesc := a.paths.DataDir
 	if dataDesc == "" {
-		dataDesc = "未定位 data 目录"
+		dataDesc = i18n.T("未定位 data 目录")
 	}
 	cacheDesc := a.paths.CacheDir
 	if cacheDesc == "" {
-		cacheDesc = "未定位缓存目录"
+		cacheDesc = i18n.T("未定位缓存目录")
 	}
 	settingsDesc := a.paths.SettingsFile
 	if settingsDesc == "" {
-		settingsDesc = "未定位（取决于 data 目录与 TitleID）"
+		settingsDesc = i18n.T("未定位（取决于 data 目录与 TitleID）")
 	}
 	return []pathStatusItem{
-		{Title: "Darner 本体", Desc: exeDesc, Located: exeOK},
-		{Title: "游戏目录", Desc: gameDesc, Located: gameOK},
-		{Title: "数据目录", Desc: dataDesc, Located: a.paths.DataDir != ""},
-		{Title: "缓存目录", Desc: cacheDesc, Located: a.paths.CacheDir != ""},
-		{Title: "设置文件", Desc: settingsDesc, Located: a.paths.SettingsFile != ""},
+		{Title: i18n.T("Darner 本体"), Desc: exeDesc, Located: exeOK},
+		{Title: i18n.T("游戏目录"), Desc: gameDesc, Located: gameOK},
+		{Title: i18n.T("数据目录"), Desc: dataDesc, Located: a.paths.DataDir != ""},
+		{Title: i18n.T("缓存目录"), Desc: cacheDesc, Located: a.paths.CacheDir != ""},
+		{Title: i18n.T("设置文件"), Desc: settingsDesc, Located: a.paths.SettingsFile != ""},
 	}
 }
 
 func pathStatusPill(located bool) mgo.Element {
-	label, color := "未定位", colRed
+	label, color := i18n.T("未定位"), colRed
 	if located {
-		label, color = "已定位", colGreen
+		label, color = i18n.T("已定位"), colGreen
 	}
 	return statusPill(label, color)
 }
 
 func (a *App) heroCard() {
 	consoleEv, _ := a.ws.Effective("console")
-	consoleLabel := "主机"
+	consoleLabel := i18n.T("主机")
 	if st, ok := core.SchemaSetting("console"); ok && st.Label != "" {
-		consoleLabel = st.Label
+		consoleLabel = st.LabelText()
 	}
 	consoleIdx := 1
 	if strings.EqualFold(consoleEv.Raw, "series-s") {
@@ -302,9 +332,9 @@ func (a *App) heroCard() {
 					mgo.Text("GTA VI · Darner").Style(
 						s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText),
 					)
-					mgo.Text("Darner 会从游戏副本生成原生 Windows 程序；显卡需支持网格着色器，").
+					mgo.Text(i18n.T("Darner 会从游戏副本生成原生 Windows 程序；显卡需支持网格着色器，")).
 						Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.35))
-					mgo.Text("开启 Resizable BAR 速度更快。").
+					mgo.Text(i18n.T("开启 Resizable BAR 速度更快。")).
 						Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.35))
 					mgo.Row().
 						Style(s.Margin(8, 0, 0, 0), s.Gap(12), s.Align(s.Center)).
@@ -326,11 +356,11 @@ func (a *App) heroCard() {
 				mgo.Column().
 					Style(s.Width(196), s.NoShrink(true), s.Gap(10)).
 					Children(func() {
-						start := primaryButton("开始游戏", a.onStartGame)
+						start := primaryButton(i18n.T("开始游戏"), a.onStartGame)
 						if a.running || !fileExists(a.paths.GameExe) {
 							start = start.Disabled(true)
 						}
-						pre := ghostButton("预编译着色器", a.onPreload)
+						pre := ghostButton(i18n.T("预编译着色器"), a.onPreload)
 						if a.running {
 							pre = pre.Disabled(true)
 						}
@@ -345,7 +375,7 @@ func (a *App) heroCard() {
 func overviewExtraSettingGroups() []settingsGroup {
 	seen := map[string]bool{"engine": true, "console": true}
 	return takeRemainingGroups([]string{core.PageOverview}, seen,
-		[]string{"start", "general"}, "其他")
+		[]string{"start", "general"}, i18n.T("其他"))
 }
 
 func (a *App) envCheckCard() {
@@ -372,14 +402,14 @@ func (a *App) envCheckCard() {
 		"dlssfsr": a.chooseSDKDirs,
 	}
 	reselect := func(title string, choose func()) {
-		btn := smallButtonNamed("重新选择"+title, "重新选择", choose)
+		btn := smallButtonNamed(i18n.T("重新选择")+title, i18n.T("重新选择"), choose)
 		if a.running {
 			btn = btn.Disabled(true)
 		}
 		_ = btn
 	}
-	card("环境检查", "路径定位与启动前自动检测", func() {
-		mgo.Text("请选择外层的 darner.exe，不要选择 native 文件夹内的同名文件（那是生成的游戏程序）。").
+	card(i18n.T("环境检查"), i18n.T("路径定位与启动前自动检测"), func() {
+		mgo.Text(i18n.T("请选择外层的 darner.exe，不要选择 native 文件夹内的同名文件（那是生成的游戏程序）。")).
 			Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(colAmber), s.LineHeight(1.5), s.Padding(8, 20, 4, 20))
 		cardRows(func() {
 			for i, item := range pathItems {
@@ -409,7 +439,7 @@ func (a *App) envCheckCard() {
 }
 
 func (a *App) presetsCard() {
-	card("推荐预设", "启动器建议（非 Darner 官方预设）· 按显存档位一键套用", func() {
+	card(i18n.T("推荐预设"), i18n.T("启动器建议（非 Darner 官方预设）· 按显存档位一键套用"), func() {
 		mgo.Dynamic(func() {
 			selected := a.presetSig.Get()
 			mgo.Row().
@@ -430,7 +460,7 @@ func (a *App) presetsCard() {
 							descCol = s.Hex("#525252")
 						}
 						mgo.Column().
-							Label(preset.Name).
+							Label(i18n.T(preset.Name)).
 							Style(
 								s.Grow(1),
 								s.MinWidth(0),
@@ -450,13 +480,13 @@ func (a *App) presetsCard() {
 								a.onApplyPreset(preset.ID)
 							}).
 							Children(func() {
-								mgo.Text(preset.Name).Style(
+								mgo.Text(i18n.T(preset.Name)).Style(
 									s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(titleCol),
 								)
-								mgo.Text(preset.Desc1).Style(
+								mgo.Text(i18n.T(preset.Desc1)).Style(
 									s.FontSize(11.5), s.TextColor(descCol), s.LineHeight(1.5),
 								)
-								mgo.Text(preset.Desc2).Style(
+								mgo.Text(i18n.T(preset.Desc2)).Style(
 									s.FontSize(11.5), s.TextColor(descCol), s.LineHeight(1.5),
 								)
 							})

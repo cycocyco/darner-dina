@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"sort"
 )
 
@@ -99,7 +100,7 @@ func PresetByID(id string) (Preset, bool) {
 func ApplyPreset(paths Paths, env Env, id string) (applied, skipped []string, err error) {
 	p, ok := PresetByID(id)
 	if !ok {
-		return nil, nil, fmt.Errorf("未知预设：%s", id)
+		return nil, nil, fmt.Errorf(i18n.T("未知预设：%s"), id)
 	}
 	ws, err := LoadWorkspace(paths, env)
 	if err != nil {

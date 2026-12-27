@@ -1,6 +1,7 @@
 package core
 
 import (
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"io"
 	"os"
 	"strings"
@@ -230,22 +231,22 @@ func localizeFallbackReason(raw string) string {
 	case strings.Contains(low, "the settings say classic"):
 		return "设置选择了 Classic"
 	case strings.Contains(low, "started with options that only the classic way has"):
-		return "启动参数只能走 Classic（含仅 Classic 支持的选项）"
+		return i18n.T("启动参数只能走 Classic（含仅 Classic 支持的选项）")
 	case strings.Contains(low, "another version of the game than the native program is for") ||
 		strings.Contains(low, "blake3"):
-		return "游戏文件校验失败（与 Native 程序版本不匹配）"
+		return i18n.T("游戏文件校验失败（与 Native 程序版本不匹配）")
 	case strings.Contains(low, "resizable bar") || strings.Contains(low, "rebar"):
-		return "显卡不支持 Resizable BAR 或未在 BIOS 开启"
+		return i18n.T("显卡不支持 Resizable BAR 或未在 BIOS 开启")
 	case strings.Contains(low, "lacks "):
-		return "显卡不满足 Native 要求：" + s
+		return i18n.T("显卡不满足 Native 要求：") + s
 	case strings.Contains(low, "the files were not made to the end"):
-		return "Native 准备文件尚未生成完成，下次启动继续"
+		return i18n.T("Native 准备文件尚未生成完成，下次启动继续")
 	case strings.Contains(low, "the game ended while starting"):
-		return "Native 启动中途退出：" + s
+		return i18n.T("Native 启动中途退出：") + s
 	case strings.Contains(low, "the game's windows program was not made"):
-		return "生成游戏 Windows 程序失败：" + s
+		return i18n.T("生成游戏 Windows 程序失败：") + s
 	case strings.Contains(low, "the game is running already"):
-		return "游戏已在运行"
+		return i18n.T("游戏已在运行")
 	case s == "":
 		return ""
 	default:

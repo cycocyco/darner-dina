@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 	"path/filepath"
 	"sort"
@@ -41,7 +42,7 @@ func (e profileEntry) DisplayName() string {
 	if e.ID != "" {
 		return e.ID
 	}
-	return "未命名方案"
+	return i18n.T("未命名方案")
 }
 
 type profileChange struct {
@@ -63,11 +64,11 @@ type profileDiff struct {
 
 func (d profileDiff) Summary() string {
 	if len(d.Changes) == 0 {
-		return "与当前配置一致，没有需要修改的项"
+		return i18n.T("与当前配置一致，没有需要修改的项")
 	}
-	s := fmt.Sprintf("将修改 %d 项设置", len(d.Changes))
+	s := fmt.Sprintf(i18n.T("将修改 %d 项设置"), len(d.Changes))
 	if d.Same > 0 {
-		s += fmt.Sprintf("（%d 项已一致）", d.Same)
+		s += fmt.Sprintf(i18n.T("（%d 项已一致）"), d.Same)
 	}
 	return s
 }
@@ -91,7 +92,7 @@ func loadProfileLibrary(env core.Env, base string) ([]profileEntry, error) {
 	for i, p := range profile.BuiltinProfiles() {
 		builtins = append(builtins, profileEntry{
 			ID:      fmt.Sprintf("builtin-%d", i),
-			Source:  "内置",
+			Source:  i18n.T("内置"),
 			Profile: p,
 			Builtin: true,
 		})
@@ -128,9 +129,9 @@ func loadProfileLibrary(env core.Env, base string) ([]profileEntry, error) {
 			continue
 		}
 		id := strings.TrimSuffix(de.Name(), filepath.Ext(de.Name()))
-		src := "本地"
+		src := i18n.T("本地")
 		if strings.HasPrefix(id, "imported-") {
-			src = "导入"
+			src = i18n.T("导入")
 		}
 		user = append(user, profileEntry{ID: id, Source: src, FilePath: path, Profile: p})
 	}
@@ -147,7 +148,7 @@ func loadProfileLibrary(env core.Env, base string) ([]profileEntry, error) {
 func (a *App) libraryEntries() []profileEntry {
 	entries, err := loadProfileLibrary(a.env, a.base)
 	if err != nil {
-		a.setMessage("读取方案库失败：" + err.Error())
+		a.setMessage(i18n.T("读取方案库失败：") + err.Error())
 	}
 	return entries
 }
@@ -180,10 +181,10 @@ func sanitizeProfileMeta(p *profile.Profile) {
 // name); otherwise a new ID is generated.
 func saveProfileToLibrary(env core.Env, base string, p *profile.Profile, imported bool, existingID string) (profileEntry, error) {
 	if p == nil {
-		return profileEntry{}, errors.New("方案为空")
+		return profileEntry{}, errors.New(i18n.T("方案为空"))
 	}
 	if existingID != "" && (strings.HasPrefix(existingID, "builtin-") || strings.ContainsAny(existingID, `/\`)) {
-		return profileEntry{}, errors.New("不能覆盖内置方案")
+		return profileEntry{}, errors.New(i18n.T("不能覆盖内置方案"))
 	}
 	now := time.Now()
 	if strings.TrimSpace(p.Meta.CreatedAt) == "" {
@@ -218,16 +219,16 @@ func saveProfileToLibrary(env core.Env, base string, p *profile.Profile, importe
 	if err := writeFileAtomic(path, data, 0o644); err != nil {
 		return profileEntry{}, err
 	}
-	src := "本地"
+	src := i18n.T("本地")
 	if imported || strings.HasPrefix(id, "imported-") {
-		src = "导入"
+		src = i18n.T("导入")
 	}
 	return profileEntry{ID: id, Source: src, FilePath: path, Profile: p}, nil
 }
 
 func deleteProfileEntry(env core.Env, base string, entry profileEntry) error {
 	if entry.Builtin {
-		return errors.New("内置方案不能删除")
+		return errors.New(i18n.T("内置方案不能删除"))
 	}
 	dir, err := profilesDirFor(env, base)
 	if err != nil {
@@ -246,7 +247,7 @@ func deleteProfileEntry(env core.Env, base string, entry profileEntry) error {
 		return err
 	}
 	if absPath != absDir && !strings.HasPrefix(absPath, absDir+string(os.PathSeparator)) {
-		return errors.New("拒绝删除方案库目录以外的文件")
+		return errors.New(i18n.T("拒绝删除方案库目录以外的文件"))
 	}
 	if err := os.Remove(absPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -258,7 +259,7 @@ func deleteProfileEntry(env core.Env, base string, entry profileEntry) error {
 // keeps only the newest profileBackupKeep files.
 func backupBeforeApply(env core.Env, base string, p *profile.Profile) error {
 	if p == nil {
-		return errors.New("备份方案为空")
+		return errors.New(i18n.T("备份方案为空"))
 	}
 	sanitizeProfileMeta(p)
 	data, err := p.Serialize()
@@ -455,16 +456,16 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 		}
 		matched[sec+"\x00"+s.Key] = true
 		if excludedProfileKey(s.Key) {
-			d.Skipped = append(d.Skipped, s.Key+"：机器相关项，不导入")
+			d.Skipped = append(d.Skipped, s.Key+i18n.T("：机器相关项，不导入"))
 			continue
 		}
 		if looksLikePathValue(val) {
-			d.Skipped = append(d.Skipped, s.Key+"：值是路径，不导入")
+			d.Skipped = append(d.Skipped, s.Key+i18n.T("：值是路径，不导入"))
 			continue
 		}
 		target, ok := normalizeTargetValue(s, val)
 		if !ok {
-			d.Skipped = append(d.Skipped, fmt.Sprintf("%s：值 %q 不在可选范围", s.Key, val))
+			d.Skipped = append(d.Skipped, fmt.Sprintf(i18n.T("%s：值 %q 不在可选范围"), s.Key, val))
 			continue
 		}
 		ev, err := ws.Effective(s.Key)
@@ -473,7 +474,7 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 			continue
 		}
 		if ev.Locked {
-			d.Skipped = append(d.Skipped, fmt.Sprintf("%s：由 %s 固定，跳过", s.Key, ev.LockedBy))
+			d.Skipped = append(d.Skipped, fmt.Sprintf(i18n.T("%s：由 %s 固定，跳过"), s.Key, ev.LockedBy))
 			continue
 		}
 		if strings.EqualFold(strings.TrimSpace(ev.Raw), target) {
@@ -481,7 +482,7 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 			continue
 		}
 		d.Changes = append(d.Changes, profileChange{
-			Kind: "schema", Section: sec, Key: s.Key, Label: s.Label,
+			Kind: "schema", Section: sec, Key: s.Key, Label: s.LabelText(),
 			Current: ev.Raw, Target: target,
 		})
 	}
@@ -500,7 +501,7 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 		matched["controls\x00"+k] = true
 		target, ok := core.CleanControlBinding(norm["controls"][k])
 		if !ok {
-			d.Skipped = append(d.Skipped, fmt.Sprintf("controls.%s：值 %q 不是有效按键，跳过", k, norm["controls"][k]))
+			d.Skipped = append(d.Skipped, fmt.Sprintf(i18n.T("controls.%s：值 %q 不是有效按键，跳过"), k, norm["controls"][k]))
 			continue
 		}
 		cur := currentBinds[k]
@@ -512,7 +513,7 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 			continue
 		}
 		d.Changes = append(d.Changes, profileChange{
-			Kind: "binding", Section: "controls", Key: k, Label: "按键绑定 · " + k,
+			Kind: "binding", Section: "controls", Key: k, Label: i18n.T("按键绑定 · ") + k,
 			Current: cur, Target: target,
 		})
 	}
@@ -555,12 +556,12 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 				continue
 			}
 			if looksLikePathValue(val) {
-				d.Skipped = append(d.Skipped, key+"：值是路径，不导入")
+				d.Skipped = append(d.Skipped, key+i18n.T("：值是路径，不导入"))
 				continue
 			}
 			target, ok := normalizeTargetValue(s, val)
 			if !ok {
-				d.Skipped = append(d.Skipped, fmt.Sprintf("%s：值 %q 不在可选范围", key, val))
+				d.Skipped = append(d.Skipped, fmt.Sprintf(i18n.T("%s：值 %q 不在可选范围"), key, val))
 				continue
 			}
 			ev, err := ws.Effective(key)
@@ -569,7 +570,7 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 				continue
 			}
 			if ev.Locked {
-				d.Skipped = append(d.Skipped, fmt.Sprintf("%s：由 %s 固定，跳过", key, ev.LockedBy))
+				d.Skipped = append(d.Skipped, fmt.Sprintf(i18n.T("%s：由 %s 固定，跳过"), key, ev.LockedBy))
 				continue
 			}
 			if strings.EqualFold(strings.TrimSpace(ev.Raw), target) {
@@ -577,7 +578,7 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 				continue
 			}
 			d.Changes = append(d.Changes, profileChange{
-				Kind: "schema", Section: "dlss5", Key: key, Label: s.Label,
+				Kind: "schema", Section: "dlss5", Key: key, Label: s.LabelText(),
 				Current: ev.Raw, Target: target,
 			})
 		}
@@ -600,7 +601,7 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 		for _, k := range keys {
 			v := strings.TrimSpace(ctrl[k])
 			if excludedProfileKey(k) || looksLikePathValue(v) || !validControllerKey(k) || !validControllerValue(v) {
-				d.Skipped = append(d.Skipped, "controller."+k+"：不支持或机器相关的条目")
+				d.Skipped = append(d.Skipped, "controller."+k+i18n.T("：不支持或机器相关的条目"))
 				continue
 			}
 			cur := current[k]
@@ -609,7 +610,7 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 				continue
 			}
 			d.Changes = append(d.Changes, profileChange{
-				Kind: "controller", Section: "controller", Key: k, Label: "控制器 · " + k,
+				Kind: "controller", Section: "controller", Key: k, Label: i18n.T("控制器 · ") + k,
 				Current: cur, Target: v,
 			})
 		}
@@ -621,7 +622,7 @@ func diffProfile(ws *core.Workspace, paths core.Paths, p *profile.Profile) profi
 // workspace writer, controller bindings through settings.ini's [controller]).
 func applyProfileDiff(ws *core.Workspace, paths core.Paths, d profileDiff) (int, error) {
 	if ws == nil {
-		return 0, errors.New("当前配置尚未加载")
+		return 0, errors.New(i18n.T("当前配置尚未加载"))
 	}
 	vals := map[string]string{}
 	type ctrlKV struct{ k, v string }
@@ -657,12 +658,12 @@ func applyProfileDiff(ws *core.Workspace, paths core.Paths, d profileDiff) (int,
 			return applied, err
 		}
 		if len(skipped) > 0 {
-			return applied, fmt.Errorf("部分按键绑定未应用：%s", strings.Join(skipped, "；"))
+			return applied, fmt.Errorf(i18n.T("部分按键绑定未应用：%s"), strings.Join(skipped, "；"))
 		}
 	}
 	if len(ctrls) > 0 {
 		if paths.SettingsFile == "" {
-			return applied, errors.New("未定位 settings.ini，无法写入控制器绑定")
+			return applied, errors.New(i18n.T("未定位 settings.ini，无法写入控制器绑定"))
 		}
 		f, err := core.LoadINIFile(paths.SettingsFile, core.KindSettings)
 		if err != nil {
@@ -683,7 +684,7 @@ func applyProfileDiff(ws *core.Workspace, paths core.Paths, d profileDiff) (int,
 // DLSS 5's nine values and controller bindings as a profile.
 func snapshotCurrentProfile(ws *core.Workspace, meta profile.Metadata) (*profile.Profile, error) {
 	if ws == nil {
-		return nil, errors.New("当前配置尚未加载")
+		return nil, errors.New(i18n.T("当前配置尚未加载"))
 	}
 	if strings.TrimSpace(meta.CreatedAt) == "" {
 		meta.CreatedAt = time.Now().Format(time.RFC3339)
@@ -763,15 +764,15 @@ func prepareImportedProfile(data []byte) (*profile.Profile, error) {
 func profileErrorText(err error) string {
 	switch {
 	case errors.Is(err, profile.ErrTooLarge):
-		return "文件超过 1 MiB 的导入上限"
+		return i18n.T("文件超过 1 MiB 的导入上限")
 	case errors.Is(err, profile.ErrBadHeader):
-		return "缺少 [darner-settings] 头，不是 Darner 导出的配置文件"
+		return i18n.T("缺少 [darner-settings] 头，不是 Darner 导出的配置文件")
 	case errors.Is(err, profile.ErrBadFormat):
-		return "format 不是 darner-settings"
+		return i18n.T("format 不是 darner-settings")
 	case errors.Is(err, profile.ErrBadVersion):
-		return "不支持的方案版本（仅支持 version = 1）"
+		return i18n.T("不支持的方案版本（仅支持 version = 1）")
 	case errors.Is(err, profile.ErrBadMetadata):
-		return "方案元数据包含非法字符（; # [ ] 或换行）"
+		return i18n.T("方案元数据包含非法字符（; # [ ] 或换行）")
 	default:
 		return err.Error()
 	}
@@ -780,13 +781,13 @@ func profileErrorText(err error) string {
 func validateProfileName(name string) error {
 	n := strings.TrimSpace(name)
 	if n == "" {
-		return errors.New("方案名称不能为空")
+		return errors.New(i18n.T("方案名称不能为空"))
 	}
 	if len([]rune(n)) > 60 {
-		return errors.New("方案名称不能超过 60 个字符")
+		return errors.New(i18n.T("方案名称不能超过 60 个字符"))
 	}
 	if strings.ContainsAny(n, ";\n\r[]#") {
-		return errors.New("方案名称不能包含 ; # [ ] 或换行")
+		return errors.New(i18n.T("方案名称不能包含 ; # [ ] 或换行"))
 	}
 	return nil
 }

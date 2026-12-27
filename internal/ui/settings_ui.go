@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"math"
 	"strings"
 
@@ -63,9 +64,9 @@ var shortDescriptions = map[string]string{
 
 func settingDescription(st core.Setting) string {
 	if d, ok := shortDescriptions[st.Key]; ok {
-		return d
+		return i18n.T(d)
 	}
-	return st.About
+	return st.AboutText()
 }
 
 // settingRowHook is a test-only observer for rendered setting rows. Tests use
@@ -78,7 +79,7 @@ func (a *App) settingRow(st core.Setting, last bool) mgo.Element {
 		settingRowHook(st.Key)
 	}
 	if a.ws == nil {
-		return row(st.Label, settingDescription(st), "", last, nil)
+		return row(st.LabelText(), settingDescription(st), "", last, nil)
 	}
 	ev, err := a.ws.Effective(st.Key)
 	if err != nil {
@@ -87,22 +88,22 @@ func (a *App) settingRow(st core.Setting, last bool) mgo.Element {
 	disabled := a.running || ev.Locked
 	badge := ""
 	if ev.Locked {
-		badge = "由环境变量固定 · " + ev.LockedBy
+		badge = i18n.T("由环境变量固定 · ") + ev.LockedBy
 		if ev.LockedIn == "menu_style.ini" {
 			badge += "（menu_style.ini）"
 		}
 	}
 	desc := settingDescription(st)
 	if !ev.Locked && ev.Raw != "" && !strings.EqualFold(ev.Raw, "default") && !st.ValidRaw(ev.Raw) && st.Kind != core.KindText {
-		desc += " · 当前值：自定义（" + ev.Raw + "）"
+		desc += i18n.T(" · 当前值：自定义（") + ev.Raw + "）"
 	}
-	return row(st.Label, desc, badge, last, func() {
+	return row(st.LabelText(), desc, badge, last, func() {
 		a.settingControl(st, ev, disabled)
 	})
 }
 
 func (a *App) settingCard(title, hint string, settings []core.Setting) mgo.Element {
-	return card(title, hint, func() {
+	return card(i18n.T(title), i18n.T(hint), func() {
 		cardRows(func() {
 			for i, s := range settings {
 				a.settingRow(s, i == len(settings)-1)
@@ -123,7 +124,7 @@ func (a *App) settingControl(st core.Setting, ev core.EffectiveValue, disabled b
 		onRaw, offRaw := switchTokens(st)
 		on := strings.EqualFold(ev.Raw, onRaw)
 		sig := mgo.NewSignal(on)
-		sw := switchControl(sig, st.Label)
+		sw := switchControl(sig, st.LabelText())
 		if disabled {
 			sw = sw.Disabled(true)
 		}
@@ -141,7 +142,7 @@ func (a *App) settingControl(st core.Setting, ev core.EffectiveValue, disabled b
 		sel := -1
 		for i, c := range st.Choices {
 			raws = append(raws, c.Raw)
-			labels = append(labels, c.Label)
+			labels = append(labels, i18n.T(c.Label))
 			if strings.EqualFold(c.Raw, ev.Raw) {
 				sel = i
 			}
@@ -186,14 +187,14 @@ func (a *App) settingControl(st core.Setting, ev core.EffectiveValue, disabled b
 		sig := mgo.NewSignal(ev.Raw)
 		name := func(raw string) string {
 			if strings.EqualFold(raw, "default") && !st.ValidRaw("default") {
-				return "默认"
+				return i18n.T("默认")
 			}
 			if raw == "" && st.ValidRaw("") {
 				return st.ChoiceLabel("")
 			}
 			return st.ChoiceLabel(raw)
 		}
-		selectControl(sig, options, name, st.Label, disabled, func() {
+		selectControl(sig, options, name, st.LabelText(), disabled, func() {
 			raw := sig.Peek()
 			if raw == ev.Raw {
 				return
@@ -212,7 +213,7 @@ func (a *App) settingControl(st core.Setting, ev core.EffectiveValue, disabled b
 			lo, hi, step = 0, 100, 5
 		}
 		mgo.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-			sliderControl(sig, lo, hi, step, st.Label+" 滑杆", disabled, func() {
+			sliderControl(sig, lo, hi, step, st.LabelText()+i18n.T(" 滑杆"), disabled, func() {
 				if disabled {
 					return
 				}
@@ -247,7 +248,7 @@ func (a *App) settingControl(st core.Setting, ev core.EffectiveValue, disabled b
 			}
 		}
 		sig := mgo.NewSignal(cur)
-		stepperControl(sig, 0, len(st.Choices)-1, st.Label, disabled, func() {
+		stepperControl(sig, 0, len(st.Choices)-1, st.LabelText(), disabled, func() {
 			idx := sig.Peek()
 			if idx >= 0 && idx < len(st.Choices) {
 				commit(st.Choices[idx].Raw)
@@ -296,7 +297,7 @@ func (a *App) pageFooter(extra func()) mgo.Element {
 			s.Gap(10),
 		).
 		Children(func() {
-			mgo.Textf("已修改 %d 项，自动保存", a.dirtySig).Style(
+			mgo.Textf(i18n.T("已修改 %d 项，自动保存"), a.dirtySig).Style(
 				s.FontSize(12.5), s.TextColor(colTextFaint), s.NoShrink(true),
 			)
 			mgo.Text(a.messageSig).Style(
@@ -313,14 +314,14 @@ func (a *App) pageFooter(extra func()) mgo.Element {
 
 func (a *App) pageNotice() {
 	if a.running {
-		mgo.Text("游戏运行中：已锁定全部编辑，避免与 F1 菜单互相覆盖（退出游戏后自动解锁）。").
+		mgo.Text(i18n.T("游戏运行中：已锁定全部编辑，避免与 F1 菜单互相覆盖（退出游戏后自动解锁）。")).
 			Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 	}
 }
 
 func (a *App) settingsAbsentNotice() {
 	if a.ws != nil && !a.ws.SettingsFileExists() {
-		mgo.Text("尚未进入过游戏：当前显示默认值，首次修改后才会创建 settings.ini。").
+		mgo.Text(i18n.T("尚未进入过游戏：当前显示默认值，首次修改后才会创建 settings.ini。")).
 			Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 	}
 }
@@ -331,7 +332,7 @@ func (a *App) frameContentPadding(children func()) {
 
 func (a *App) disabledMessage() string {
 	if a.running {
-		return "游戏运行中，编辑已锁定。"
+		return i18n.T("游戏运行中，编辑已锁定。")
 	}
 	return ""
 }

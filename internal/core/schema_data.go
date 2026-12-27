@@ -219,7 +219,7 @@ func buildSchema() {
 		"158", "158 FPS（165 Hz VRR）", "165", "165 FPS",
 		"224", "224 FPS（240 Hz VRR）", "240", "240 FPS", "unlimited", "无限制",
 	)
-	upscalerChoices := choicePairs("off", "关闭", "dlss", "DLSS", "fsr", "FSR") // DittoSR 已随 Classic 移除；XeSS 超分 v2026.12.26.01 上游已移除（仅帧生成）
+	upscalerChoices := choicePairs("off", "关闭（选项）", "dlss", "DLSS", "fsr", "FSR") // DittoSR 已随 Classic 移除；XeSS 超分 v2026.12.26.01 上游已移除（仅帧生成）
 	upscalerModeChoices := choicePairs(
 		"native", "原生 DLAA", "ultra quality", "超高质量", "quality", "质量",
 		"balanced", "平衡", "performance", "性能", "ultra performance", "超级性能",

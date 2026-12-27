@@ -2,7 +2,9 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"strings"
 	"time"
 
@@ -191,7 +193,7 @@ func (a *App) startUpdateDownload() {
 				return err
 			}
 			if up == nil {
-				return fmt.Errorf("未找到可安装的更新")
+				return errors.New(i18n.T("未找到可安装的更新"))
 			}
 			return up.Install(ctx, progress)
 		}
@@ -265,30 +267,30 @@ func (a *App) restartForUpdate() {
 func (a *App) updateSidebarContent() (title, sub string, dot s.Color, action func()) {
 	switch a.updateState {
 	case updateAvailable:
-		title = "检查到更新 " + a.updateVersion
-		sub = "点击下载并更新"
+		title = i18n.T("检查到更新 ") + a.updateVersion
+		sub = i18n.T("点击下载并更新")
 		if a.updateErr != "" {
-			sub = "上次下载失败，点击重试"
+			sub = i18n.T("上次下载失败，点击重试")
 		}
 		dot = colAmber
 		action = a.startUpdateDownload
 	case updateDownloading:
-		title = "检查到更新 " + a.updateVersion
-		sub = "正在下载更新，可继续操作"
+		title = i18n.T("检查到更新 ") + a.updateVersion
+		sub = i18n.T("正在下载更新，可继续操作")
 		dot = colAmber
 		action = func() { a.page.Set(pageAbout) }
 	case updateReady:
-		title = "检查到更新 " + a.updateVersion
+		title = i18n.T("检查到更新 ") + a.updateVersion
 		if a.updateBusy() {
-			sub = "更新已就绪，当前任务结束后自动重启；点击立即重启"
+			sub = i18n.T("更新已就绪，当前任务结束后自动重启；点击立即重启")
 		} else {
-			sub = "更新已就绪，点击重启更新"
+			sub = i18n.T("更新已就绪，点击重启更新")
 		}
 		dot = colGreen
 		action = a.restartForUpdate
 	case updateRestarting:
-		title = "检查到更新 " + a.updateVersion
-		sub = "正在重启更新…"
+		title = i18n.T("检查到更新 ") + a.updateVersion
+		sub = i18n.T("正在重启更新…")
 		dot = colTextMuted
 		action = nil
 	default:
@@ -332,13 +334,13 @@ func (a *App) updateSidebarEntry() {
 			)
 		})
 		if a.updateState == updateDownloading {
-			a.updateProgressRow("更新下载进度", 0)
+			a.updateProgressRow(i18n.T("更新下载进度"), 0)
 		}
 		mgo.Text(sub).Style(
 			s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
 		)
 		if a.updateState == updateAvailable && a.updateErr != "" {
-			mgo.Text("下载失败："+a.updateErr).Style(
+			mgo.Text(i18n.T("下载失败：")+a.updateErr).Style(
 				s.FontSize(10.5), s.TextColor(colRed), s.LineHeight(1.4), s.Wrap(true),
 			)
 		}
@@ -381,74 +383,74 @@ func (a *App) updateProgressRow(label string, padTop float32) mgo.Element {
 func (a *App) updateStatusDesc() string {
 	switch a.updateState {
 	case updateChecking:
-		return "正在检查更新…"
+		return i18n.T("正在检查更新…")
 	case updateAvailable:
 		if a.updateErr != "" {
-			return "发现新版本 " + a.updateVersion + "，上次下载失败，可重试"
+			return i18n.T("发现新版本 ") + a.updateVersion + i18n.T("，上次下载失败，可重试")
 		}
-		return "发现新版本 " + a.updateVersion + "，可下载并更新"
+		return i18n.T("发现新版本 ") + a.updateVersion + i18n.T("，可下载并更新")
 	case updateDownloading:
-		return "正在后台下载更新 " + a.updateVersion + "，不影响前台操作"
+		return i18n.T("正在后台下载更新 ") + a.updateVersion + i18n.T("，不影响前台操作")
 	case updateReady:
 		if a.updateBusy() {
-			return "更新 " + a.updateVersion + " 已就绪，当前任务结束后自动重启，也可点击重启更新"
+			return i18n.T("更新 ") + a.updateVersion + i18n.T(" 已就绪，当前任务结束后自动重启，也可点击重启更新")
 		}
-		return "更新 " + a.updateVersion + " 已就绪，点击重启更新"
+		return i18n.T("更新 ") + a.updateVersion + i18n.T(" 已就绪，点击重启更新")
 	case updateRestarting:
-		return "正在重启以完成更新 " + a.updateVersion
+		return i18n.T("正在重启以完成更新 ") + a.updateVersion
 	default:
-		return "尚未检查更新"
+		return i18n.T("尚未检查更新")
 	}
 }
 
 func (a *App) updateActionControl() {
 	switch a.updateState {
 	case updateChecking:
-		btn := smallButtonNamed("检查更新中", "检查中…", func() {})
+		btn := smallButtonNamed(i18n.T("检查更新中"), i18n.T("检查中…"), func() {})
 		btn = btn.Disabled(true)
 		_ = btn
 	case updateAvailable:
-		label := "下载更新"
+		label := i18n.T("下载更新")
 		if a.updateErr != "" {
-			label = "重试下载"
+			label = i18n.T("重试下载")
 		}
-		btn := smallButtonPrimaryNamed("下载更新", label, a.startUpdateDownload)
+		btn := smallButtonPrimaryNamed(i18n.T("下载更新"), label, a.startUpdateDownload)
 		_ = btn
 	case updateDownloading:
-		btn := smallButtonNamed("正在下载更新", "下载中…", func() {})
+		btn := smallButtonNamed(i18n.T("正在下载更新"), i18n.T("下载中…"), func() {})
 		btn = btn.Disabled(true)
 		_ = btn
 	case updateReady:
-		btn := smallButtonPrimaryNamed("重启更新", "重启更新", a.restartForUpdate)
+		btn := smallButtonPrimaryNamed(i18n.T("重启更新"), i18n.T("重启更新"), a.restartForUpdate)
 		_ = btn
 	case updateRestarting:
-		btn := smallButtonNamed("正在重启更新", "正在重启…", func() {})
+		btn := smallButtonNamed(i18n.T("正在重启更新"), i18n.T("正在重启…"), func() {})
 		btn = btn.Disabled(true)
 		_ = btn
 	default:
-		btn := smallButtonNamed("检查更新", "检查更新", a.onManualUpdateCheck)
+		btn := smallButtonNamed(i18n.T("检查更新"), i18n.T("检查更新"), a.onManualUpdateCheck)
 		_ = btn
 	}
 }
 
 func (a *App) aboutUpdateCard() {
-	card("软件更新", "启动时静默自检；发现新版本后在左侧边栏提示", func() {
+	card(i18n.T("软件更新"), i18n.T("启动时静默自检；发现新版本后在左侧边栏提示"), func() {
 		mgo.Dynamic(func() {
 			a.updateRev.Get()
 			cardRows(func() {
-				row("当前版本", "当前运行的 darner-dina 版本", "", false, func() {
+				row(i18n.T("当前版本"), i18n.T("当前运行的 darner-dina 版本"), "", false, func() {
 					statusPill(normalizeUpdateVersion(launcherCurrentVersion()), colTextMuted)
 				})
-				row("更新状态", a.updateStatusDesc(), "", true, func() {
+				row(i18n.T("更新状态"), a.updateStatusDesc(), "", true, func() {
 					a.updateActionControl()
 				})
 				if a.updateState == updateDownloading {
 					mgo.Column().Style(s.Padding(4, 0, 8, 0)).Children(func() {
-						a.updateProgressRow("更新下载进度", 0)
+						a.updateProgressRow(i18n.T("更新下载进度"), 0)
 					})
 				}
 				if a.updateState == updateAvailable && a.updateErr != "" {
-					mgo.Text("下载失败："+a.updateErr).Style(
+					mgo.Text(i18n.T("下载失败：")+a.updateErr).Style(
 						s.FontSize(12), s.TextColor(colRed), s.LineHeight(1.5), s.Padding(4, 0, 8, 0),
 					)
 				}
@@ -461,9 +463,9 @@ func (a *App) aboutUpdateCard() {
 // in the sidebar's empty space above the repository buttons.
 func (a *App) updateSidebarFooter() {
 	mgo.Column().Style(s.Gap(6), s.Margin(0, 0, 10, 0)).Children(func() {
-		label := "检查更新"
+		label := i18n.T("检查更新")
 		if a.updateState == updateChecking {
-			label = "正在检查更新…"
+			label = i18n.T("正在检查更新…")
 		}
 		// Compact button: not stretched to the sidebar width.
 		mgo.Row().Style(s.Direction(s.Horizontal)).Children(func() {
@@ -484,7 +486,7 @@ func (a *App) updateSidebarFooter() {
 				).
 				OnClick(a.onManualUpdateCheck)
 		})
-		mgo.Text("内置更新模块需要开启 VPN，软件会自动寻找可用的代理端口。").Style(
+		mgo.Text(i18n.T("内置更新模块需要开启 VPN，软件会自动寻找可用的代理端口。")).Style(
 			s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
 		)
 	})

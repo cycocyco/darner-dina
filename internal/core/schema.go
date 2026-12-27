@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"math"
 	"strconv"
 	"strings"
@@ -35,15 +36,15 @@ const (
 func (e EffectTiming) Text() string {
 	switch e {
 	case EffectNow:
-		return "立即生效"
+		return i18n.T("立即生效")
 	case EffectReset:
-		return "立即生效（帧重置）"
+		return i18n.T("立即生效（帧重置）")
 	case EffectStart:
-		return "下次启动生效"
+		return i18n.T("下次启动生效")
 	case EffectNextStart:
-		return "下次启动生效"
+		return i18n.T("下次启动生效")
 	default:
-		return "下次启动生效"
+		return i18n.T("下次启动生效")
 	}
 }
 
@@ -122,12 +123,12 @@ func (s Setting) Choice(raw string) (Choice, bool) {
 // as "自定义（value）" so the UI never overwrites them silently.
 func (s Setting) ChoiceLabel(raw string) string {
 	if c, ok := s.Choice(raw); ok {
-		return c.Label
+		return i18n.T(c.Label)
 	}
 	if raw == "" || strings.EqualFold(raw, "default") {
-		return "默认"
+		return i18n.T("默认")
 	}
-	return fmt.Sprintf("自定义（%s）", raw)
+	return fmt.Sprintf(i18n.T("自定义（%s）"), raw)
 }
 
 // ValidRaw reports whether raw is one of the item's choices.
@@ -213,10 +214,10 @@ func (s Setting) SliderPercent() bool {
 // SliderDisplay formats a slider value's display text.
 func (s Setting) SliderDisplay(raw string) string {
 	if raw == "" || strings.EqualFold(raw, "default") {
-		return "默认"
+		return i18n.T("默认")
 	}
 	if !s.ValidRaw(raw) {
-		return fmt.Sprintf("自定义（%s）", raw)
+		return fmt.Sprintf(i18n.T("自定义（%s）"), raw)
 	}
 	if s.SliderPercent() {
 		v, _ := s.numericValue(raw)
@@ -276,3 +277,22 @@ func equalFoldASCII(a, b string) bool {
 	}
 	return true
 }
+
+// LabelText is the localized setting label. The schema table keeps the
+// Chinese source; localization happens at render time.
+func (s Setting) LabelText() string { return i18n.T(s.Label) }
+
+// AboutText is the localized setting description, including the expert
+// (untested) note appended in the active language.
+func (s Setting) AboutText() string {
+	about := s.About
+	note := ""
+	if strings.HasSuffix(about, untestedSettingNote) {
+		about = strings.TrimSuffix(about, untestedSettingNote)
+		note = i18n.T(untestedSettingNote)
+	}
+	return i18n.T(about) + note
+}
+
+// EffectTextLocalized is the localized effect-timing note.
+func (s Setting) EffectTextLocalized() string { return i18n.T(s.EffectText) }

@@ -3,6 +3,7 @@ package ui
 import (
 	"encoding/json"
 	"errors"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 	"path/filepath"
 
@@ -51,7 +52,7 @@ func (a *App) loadDisableAllMods() bool {
 func (a *App) mergeDisableAllModsIntoConfig() {
 	path, err := core.ConfigPath(a.env, a.base)
 	if err != nil {
-		a.setMessage("无法确定启动器配置目录。")
+		a.setMessage(i18n.T("无法确定启动器配置目录。"))
 		return
 	}
 	m := map[string]json.RawMessage{}
@@ -60,7 +61,7 @@ func (a *App) mergeDisableAllModsIntoConfig() {
 			m = map[string]json.RawMessage{}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		a.setMessage("读取启动器配置失败：" + err.Error())
+		a.setMessage(i18n.T("读取启动器配置失败：") + err.Error())
 		return
 	}
 	if a.disableAllMods {
@@ -70,12 +71,12 @@ func (a *App) mergeDisableAllModsIntoConfig() {
 	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
-		a.setMessage("保存启动器配置失败：" + err.Error())
+		a.setMessage(i18n.T("保存启动器配置失败：") + err.Error())
 		return
 	}
 	data = append(data, '\n')
 	if err := writeFileAtomic(path, data, 0o644); err != nil {
-		a.setMessage("保存启动器配置失败：" + err.Error())
+		a.setMessage(i18n.T("保存启动器配置失败：") + err.Error())
 	}
 }
 

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,7 +96,7 @@ func parseSaveProfiles(text string) []saveProfile {
 			return out
 		}
 	}
-	out = append([]saveProfile{{ID: saveMainProfileID, Name: "主档案", IsMain: true}}, out...)
+	out = append([]saveProfile{{ID: saveMainProfileID, Name: i18n.T("主档案"), IsMain: true}}, out...)
 	if len(out) > saveMaxProfiles {
 		out = out[:saveMaxProfiles]
 	}
@@ -108,7 +109,7 @@ func loadSaveProfiles(titleDir string) []saveProfile {
 			return parseSaveProfiles(string(data))
 		}
 	}
-	return []saveProfile{{ID: saveMainProfileID, Name: "主档案", IsMain: true}}
+	return []saveProfile{{ID: saveMainProfileID, Name: i18n.T("主档案"), IsMain: true}}
 }
 
 // saveTitleDataDir derives <data>/<TitleID> from SettingsFile; core.Paths
@@ -128,7 +129,7 @@ func (a *App) saveTitleDataDir() string {
 
 func (a *App) currentSaveProfile(profiles []saveProfile) saveProfile {
 	if len(profiles) == 0 {
-		return saveProfile{ID: saveMainProfileID, Name: "主档案", IsMain: true}
+		return saveProfile{ID: saveMainProfileID, Name: i18n.T("主档案"), IsMain: true}
 	}
 	want := strings.TrimSpace(a.saveProfileID)
 	if want != "" {
@@ -175,10 +176,10 @@ func (a *App) currentSaveDirs() (savesDir, storageDir string) {
 
 func saveProfileLabel(p saveProfile) string {
 	if p.IsMain {
-		if p.Name == "" || p.Name == "主档案" {
-			return "主档案"
+		if p.Name == "" || p.Name == i18n.T("主档案") {
+			return i18n.T("主档案")
 		}
-		return "主档案 · " + p.Name
+		return i18n.T("主档案 · ") + p.Name
 	}
 	if p.Name == "" {
 		return p.ID
@@ -188,13 +189,13 @@ func saveProfileLabel(p saveProfile) string {
 
 func saveInfoSummary(info saves.SaveInfo) string {
 	if !info.Exists {
-		return "文件数：0 · 大小：0 B · 最新修改：目录不存在"
+		return i18n.T("文件数：0 · 大小：0 B · 最新修改：目录不存在")
 	}
-	latest := "无文件"
+	latest := i18n.T("无文件")
 	if !info.LatestMod.IsZero() {
 		latest = info.LatestMod.Format("2006-01-02 15:04:05")
 	}
-	return fmt.Sprintf("文件数：%d · 大小：%s · 最新修改：%s",
+	return fmt.Sprintf(i18n.T("文件数：%d · 大小：%s · 最新修改：%s"),
 		info.Files, formatModSize(info.Bytes), latest)
 }
 
@@ -210,16 +211,16 @@ func (a *App) saveManagementCard() {
 	info := a.opts.SavesInfo(savesDir)
 	profileDesc := saveProfileLabel(selected)
 	if selected.IsMain && len(profiles) > 1 {
-		profileDesc = "主档案"
-		if selected.Name != "" && selected.Name != "主档案" {
-			profileDesc = "主档案 · " + selected.Name
+		profileDesc = i18n.T("主档案")
+		if selected.Name != "" && selected.Name != i18n.T("主档案") {
+			profileDesc = i18n.T("主档案 · ") + selected.Name
 		}
 	}
 	_ = storageDir
 
-	card("存档管理", "查看当前档案存档、导出 zip 与导入（导入前自动备份现有存档）", func() {
+	card(i18n.T("存档管理"), i18n.T("查看当前档案存档、导出 zip 与导入（导入前自动备份现有存档）"), func() {
 		mgo.Column().Style(s.Padding(6, 20, 16), s.Gap(2)).Children(func() {
-			row("当前档案", profileDesc, "", false, func() {
+			row(i18n.T("当前档案"), profileDesc, "", false, func() {
 				if len(profiles) <= 1 {
 					return
 				}
@@ -235,7 +236,7 @@ func (a *App) saveManagementCard() {
 						return name
 					}
 					return id
-				}, "当前档案", a.saveBusy != "", func() {
+				}, i18n.T("当前档案"), a.saveBusy != "", func() {
 					id := sig.Peek()
 					if id == a.saveProfileID {
 						return
@@ -245,18 +246,18 @@ func (a *App) saveManagementCard() {
 				})
 				_ = sel
 			})
-			row("存档路径", nonEmptyOr(savesDir, "未定位当前档案的存档目录"), "", false, nil)
-			row("存档统计", saveInfoSummary(info), "", false, nil)
-			row("导出存档 zip", "原生保存对话框，默认文件名 darner-saves-<日期>.zip；默认只导出 saves，不包含 storage。", "", false, func() {
-				btn := smallButtonNamed("导出存档为 zip", "导出 zip…", a.onExportSavesClick)
+			row(i18n.T("存档路径"), nonEmptyOr(savesDir, i18n.T("未定位当前档案的存档目录")), "", false, nil)
+			row(i18n.T("存档统计"), saveInfoSummary(info), "", false, nil)
+			row(i18n.T("导出存档 zip"), i18n.T("原生保存对话框，默认文件名 darner-saves-<日期>.zip；默认只导出 saves，不包含 storage。"), "", false, func() {
+				btn := smallButtonNamed(i18n.T("导出存档为 zip"), i18n.T("导出 zip…"), a.onExportSavesClick)
 				if a.saveBusy != "" {
 					btn = btn.Disabled(true)
 				}
 				_ = btn
 			})
-			row("导出包含 storage", "默认关闭（只导出 saves）；勾选后导出 zip 时一并包含 storage（账号等数据）。", "", false, func() {
+			row(i18n.T("导出包含 storage"), i18n.T("默认关闭（只导出 saves）；勾选后导出 zip 时一并包含 storage（账号等数据）。"), "", false, func() {
 				sig := mgo.NewSignal(a.saveIncludeStorage)
-				sw := switchControl(sig, "包含 storage")
+				sw := switchControl(sig, i18n.T("包含 storage"))
 				sw = sw.OnChange(func() {
 					a.saveIncludeStorage = sig.Peek()
 				})
@@ -265,9 +266,9 @@ func (a *App) saveManagementCard() {
 				}
 				_ = sw
 			})
-			row("导入存档", "支持 zip 文件（需含 saves/ 目录）或 saves 文件夹（或含 saves/ 的上级文件夹）；导入前自动备份现有存档。", "", false, func() {
-				zipBtn := smallButtonNamed("导入存档 zip", "导入 zip…", func() { a.onImportSavesClick(true) })
-				dirBtn := smallButtonNamed("导入存档文件夹", "导入文件夹…", func() { a.onImportSavesClick(false) })
+			row(i18n.T("导入存档"), i18n.T("支持 zip 文件（需含 saves/ 目录）或 saves 文件夹（或含 saves/ 的上级文件夹）；导入前自动备份现有存档。"), "", false, func() {
+				zipBtn := smallButtonNamed(i18n.T("导入存档 zip"), i18n.T("导入 zip…"), func() { a.onImportSavesClick(true) })
+				dirBtn := smallButtonNamed(i18n.T("导入存档文件夹"), i18n.T("导入文件夹…"), func() { a.onImportSavesClick(false) })
 				if a.running || a.saveBusy != "" {
 					zipBtn = zipBtn.Disabled(true)
 					dirBtn = dirBtn.Disabled(true)
@@ -289,42 +290,42 @@ func (a *App) saveManagementCard() {
 
 func (a *App) onExportSavesClick() {
 	if a.saveBusy != "" {
-		a.setMessage("已有存档操作正在进行，请稍候。")
+		a.setMessage(i18n.T("已有存档操作正在进行，请稍候。"))
 		a.bump()
 		return
 	}
 	savesDir, storageDir := a.currentSaveDirs()
 	if savesDir == "" {
-		a.setMessage("未定位当前档案的存档目录，无法导出。")
+		a.setMessage(i18n.T("未定位当前档案的存档目录，无法导出。"))
 		a.bump()
 		return
 	}
 	if info := a.opts.SavesInfo(savesDir); !info.Exists {
-		a.setMessage("当前存档目录不存在，无法导出：" + savesDir)
+		a.setMessage(i18n.T("当前存档目录不存在，无法导出：") + savesDir)
 		a.bump()
 		return
 	}
 	includeStorage := a.saveIncludeStorage
 	defaultName := "darner-saves-" + time.Now().Format("20060102") + ".zip"
 	filters := []mygo.FileFilter{
-		{Name: "Zip 存档包（.zip）", Extensions: []string{"zip"}},
-		{Name: "所有文件", Extensions: []string{"*"}},
+		{Name: i18n.T("Zip 存档包（.zip）"), Extensions: []string{"zip"}},
+		{Name: i18n.T("所有文件"), Extensions: []string{"*"}},
 	}
-	a.afterDialog(a.pickSave("导出存档为 zip", defaultName, filters), func(path string) {
+	a.afterDialog(a.pickSave(i18n.T("导出存档为 zip"), defaultName, filters), func(path string) {
 		a.startSaveExport(savesDir, storageDir, path, includeStorage)
 	})
 }
 
 func (a *App) startSaveExport(savesDir, storageDir, zipPath string, includeStorage bool) {
 	if a.saveBusy != "" {
-		a.setMessage("已有存档操作正在进行，请稍候。")
+		a.setMessage(i18n.T("已有存档操作正在进行，请稍候。"))
 		a.bump()
 		return
 	}
 	a.saveBusy = "export"
 	a.saveMgmtResult = ""
 	a.saveMgmtResultErr = false
-	a.setMessage("正在导出存档 zip…")
+	a.setMessage(i18n.T("正在导出存档 zip…"))
 	a.bump()
 	post := func(fn func()) {
 		if a.win != nil {
@@ -339,13 +340,13 @@ func (a *App) startSaveExport(savesDir, storageDir, zipPath string, includeStora
 			a.saveBusy = ""
 			if err != nil {
 				a.saveMgmtResultErr = true
-				a.saveMgmtResult = "导出失败：" + err.Error()
-				a.setMessage("存档导出失败：" + err.Error())
+				a.saveMgmtResult = i18n.T("导出失败：") + err.Error()
+				a.setMessage(i18n.T("存档导出失败：") + err.Error())
 				a.bump()
 				return
 			}
 			a.saveMgmtResult = formatSaveExportResult(zipPath, res)
-			a.setMessage("已导出存档 zip：" + zipPath)
+			a.setMessage(i18n.T("已导出存档 zip：") + zipPath)
 			a.bump()
 		})
 	}
@@ -373,32 +374,32 @@ func saveResultByteCount(res saves.Result) int64 {
 func formatSaveExportResult(zipPath string, res saves.Result) string {
 	files := saveResultFileCount(res)
 	bytes := saveResultByteCount(res)
-	detail := "（仅 saves，不含 storage）"
+	detail := i18n.T("（仅 saves，不含 storage）")
 	if res.IncludedStorage {
-		detail = fmt.Sprintf("（含 storage：saves %d 个 / storage %d 个）", res.SavesFiles, res.StorageFiles)
+		detail = fmt.Sprintf(i18n.T("（含 storage：saves %d 个 / storage %d 个）"), res.SavesFiles, res.StorageFiles)
 	}
-	return fmt.Sprintf("已导出存档 zip：%s（%d 个文件 / %s%s）。",
+	return fmt.Sprintf(i18n.T("已导出存档 zip：%s（%d 个文件 / %s%s）。"),
 		zipPath, files, formatModSize(bytes), detail)
 }
 
 func formatSaveImportResult(res saves.Result) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "导入完成：%d 个文件（%s）",
+	fmt.Fprintf(&b, i18n.T("导入完成：%d 个文件（%s）"),
 		saveResultFileCount(res), formatModSize(saveResultByteCount(res)))
 	if res.IncludedStorage {
-		fmt.Fprintf(&b, "，其中 saves %d 个、storage %d 个", res.SavesFiles, res.StorageFiles)
+		fmt.Fprintf(&b, i18n.T("，其中 saves %d 个、storage %d 个"), res.SavesFiles, res.StorageFiles)
 	}
 	b.WriteString("。")
 	if res.BackupDir != "" {
-		b.WriteString("原 saves 已备份至：" + res.BackupDir)
+		b.WriteString(i18n.T("原 saves 已备份至：") + res.BackupDir)
 	} else {
-		b.WriteString("原 saves 目录不存在，无需备份")
+		b.WriteString(i18n.T("原 saves 目录不存在，无需备份"))
 	}
 	if res.IncludedStorage {
 		if res.StorageBackupDir != "" {
-			b.WriteString("；原 storage 已备份至：" + res.StorageBackupDir)
+			b.WriteString(i18n.T("；原 storage 已备份至：") + res.StorageBackupDir)
 		} else {
-			b.WriteString("；原 storage 目录不存在，无需备份")
+			b.WriteString(i18n.T("；原 storage 目录不存在，无需备份"))
 		}
 	}
 	b.WriteString("。")
@@ -407,24 +408,24 @@ func formatSaveImportResult(res saves.Result) string {
 
 func (a *App) onImportSavesClick(chooseZip bool) {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定导入：请先退出游戏再导入存档。")
+		a.setMessage(i18n.T("游戏运行中，已锁定导入：请先退出游戏再导入存档。"))
 		a.bump()
 		return
 	}
 	if a.saveBusy != "" {
-		a.setMessage("已有存档操作正在进行，请稍候。")
+		a.setMessage(i18n.T("已有存档操作正在进行，请稍候。"))
 		a.bump()
 		return
 	}
 	var get func() (string, bool)
 	if chooseZip {
 		filters := []mygo.FileFilter{
-			{Name: "Zip 存档包（.zip）", Extensions: []string{"zip"}},
-			{Name: "所有文件", Extensions: []string{"*"}},
+			{Name: i18n.T("Zip 存档包（.zip）"), Extensions: []string{"zip"}},
+			{Name: i18n.T("所有文件"), Extensions: []string{"*"}},
 		}
-		get = a.pickFile("选择要导入的存档 zip", filters)
+		get = a.pickFile(i18n.T("选择要导入的存档 zip"), filters)
 	} else {
-		get = a.pickDir("选择要导入的存档文件夹（saves 或其上级）")
+		get = a.pickDir(i18n.T("选择要导入的存档文件夹（saves 或其上级）"))
 	}
 	a.afterDialog(get, func(path string) {
 		a.askSaveImport(path)
@@ -433,12 +434,12 @@ func (a *App) onImportSavesClick(chooseZip bool) {
 
 func (a *App) askSaveImport(src string) {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定导入：请先退出游戏再导入存档。")
+		a.setMessage(i18n.T("游戏运行中，已锁定导入：请先退出游戏再导入存档。"))
 		a.bump()
 		return
 	}
 	if a.saveBusy != "" {
-		a.setMessage("已有存档操作正在进行，请稍候。")
+		a.setMessage(i18n.T("已有存档操作正在进行，请稍候。"))
 		a.bump()
 		return
 	}
@@ -448,7 +449,7 @@ func (a *App) askSaveImport(src string) {
 	}
 	savesDir, storageDir := a.currentSaveDirs()
 	if savesDir == "" {
-		a.setMessage("未定位当前档案的存档目录，无法导入。")
+		a.setMessage(i18n.T("未定位当前档案的存档目录，无法导入。"))
 		a.bump()
 		return
 	}
@@ -460,12 +461,12 @@ func (a *App) askSaveImport(src string) {
 
 func (a *App) confirmSaveImport() {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定导入：请先退出游戏再导入存档。")
+		a.setMessage(i18n.T("游戏运行中，已锁定导入：请先退出游戏再导入存档。"))
 		a.bump()
 		return
 	}
 	if a.saveBusy != "" {
-		a.setMessage("已有存档操作正在进行，请稍候。")
+		a.setMessage(i18n.T("已有存档操作正在进行，请稍候。"))
 		a.bump()
 		return
 	}
@@ -483,19 +484,19 @@ func (a *App) confirmSaveImport() {
 
 func (a *App) startSaveImport(src, savesDir, storageDir string) {
 	if a.moveBusy || a.moveScanning || a.toolRunning != "" || a.saving {
-		a.setMessage("已有其他任务进行中，请等待完成后再导入存档。")
+		a.setMessage(i18n.T("已有其他任务进行中，请等待完成后再导入存档。"))
 		a.bump()
 		return
 	}
 	if a.running {
-		a.setMessage("游戏运行中，已锁定导入：请先退出游戏再导入存档。")
+		a.setMessage(i18n.T("游戏运行中，已锁定导入：请先退出游戏再导入存档。"))
 		a.bump()
 		return
 	}
 	a.saveBusy = "import"
 	a.saveMgmtResult = ""
 	a.saveMgmtResultErr = false
-	a.setMessage("正在导入存档…")
+	a.setMessage(i18n.T("正在导入存档…"))
 	a.bump()
 	post := func(fn func()) {
 		if a.win != nil {
@@ -510,13 +511,13 @@ func (a *App) startSaveImport(src, savesDir, storageDir string) {
 			a.saveBusy = ""
 			if err != nil {
 				a.saveMgmtResultErr = true
-				a.saveMgmtResult = "导入失败：" + err.Error()
-				a.setMessage("存档导入失败：" + err.Error())
+				a.saveMgmtResult = i18n.T("导入失败：") + err.Error()
+				a.setMessage(i18n.T("存档导入失败：") + err.Error())
 				a.bump()
 				return
 			}
 			a.saveMgmtResult = formatSaveImportResult(res)
-			a.setMessage(fmt.Sprintf("存档导入完成：%d 个文件。", saveResultFileCount(res)))
+			a.setMessage(fmt.Sprintf(i18n.T("存档导入完成：%d 个文件。"), saveResultFileCount(res)))
 			a.bump()
 		})
 	}
@@ -528,16 +529,16 @@ func (a *App) startSaveImport(src, savesDir, storageDir string) {
 }
 
 func (a *App) saveImportConfirmDialog() {
-	mgo.AlertDialog(a.saveImportConfirmOpen, "导入存档？", func() string {
+	mgo.AlertDialog(a.saveImportConfirmOpen, i18n.T("导入存档？"), func() string {
 		src := a.pendingSaveImport
 		if src == "" {
-			src = "（未选择来源）"
+			src = i18n.T("（未选择来源）")
 		}
 		return fmt.Sprintf(
-			"确认从 %s 导入存档？导入会替换当前档案的现有存档：导入前将备份现有存档（现有 saves 文件夹改名为 saves.bak-<时间戳>，若源包含 storage，现有 storage 同样备份为 storage.bak-<时间戳>），再写入导入内容。请确认游戏已退出。",
+			i18n.T("确认从 %s 导入存档？导入会替换当前档案的现有存档：导入前将备份现有存档（现有 saves 文件夹改名为 saves.bak-<时间戳>，若源包含 storage，现有 storage 同样备份为 storage.bak-<时间戳>），再写入导入内容。请确认游戏已退出。"),
 			src)
 	},
-		mgo.AlertButton{Label: "取消"},
-		mgo.AlertButton{Label: "确认导入", Destructive: true, OnClick: a.confirmSaveImport},
+		mgo.AlertButton{Label: i18n.T("取消")},
+		mgo.AlertButton{Label: i18n.T("确认导入"), Destructive: true, OnClick: a.confirmSaveImport},
 	)
 }

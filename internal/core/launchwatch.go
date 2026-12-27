@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 	"strings"
 	"sync"
@@ -72,19 +73,19 @@ func PreflightLaunch(p Paths, env Env) []CheckItem {
 	// (or is killed by antivirus) with nothing on screen. Darner is ~38 MB
 	// and the game executable is far larger; only flag absurd sizes.
 	if p.DarnerExe != "" && IsNativeGeneratedExe(p.DarnerExe) {
-		add("darner-native", "选错了 darner.exe",
-			"当前选中的是 native 文件夹内生成的游戏程序，不是 Darner 本体；请选择外层的 darner.exe",
-			CheckBad, "选错文件")
+		add("darner-native", i18n.T("选错了 darner.exe"),
+			i18n.T("当前选中的是 native 文件夹内生成的游戏程序，不是 Darner 本体；请选择外层的 darner.exe"),
+			CheckBad, i18n.T("选错文件"))
 	}
 	if size, ok := fileSize(p.DarnerExe); ok && size < 1<<20 {
-		add("darner-size", "Darner 本体大小异常",
-			fmt.Sprintf("%s 只有 %d 字节，疑似下载不完整，请重新下载 darner.exe", p.DarnerExe, size),
-			CheckBad, "疑似损坏")
+		add("darner-size", i18n.T("Darner 本体大小异常"),
+			fmt.Sprintf(i18n.T("%s 只有 %d 字节，疑似下载不完整，请重新下载 darner.exe"), p.DarnerExe, size),
+			CheckBad, i18n.T("疑似损坏"))
 	}
 	if size, ok := fileSize(p.GameExe); ok && size < 1<<20 {
-		add("game-size", "游戏程序大小异常",
-			fmt.Sprintf("%s 只有 %d 字节，疑似游戏文件不完整", p.GameExe, size),
-			CheckBad, "疑似损坏")
+		add("game-size", i18n.T("游戏程序大小异常"),
+			fmt.Sprintf(i18n.T("%s 只有 %d 字节，疑似游戏文件不完整"), p.GameExe, size),
+			CheckBad, i18n.T("疑似损坏"))
 	}
 
 	// Darner writes native\ (the generated program), logs and SDK folders
@@ -92,14 +93,14 @@ func PreflightLaunch(p Paths, env Env) []CheckItem {
 	// location (Program Files, a protected drive root) makes it fail or
 	// retry preparation on every start.
 	if p.DarnerDir != "" && dirExists(p.DarnerDir) && !dirWritable(p.DarnerDir) {
-		add("darner-writable", "Darner 目录不可写",
-			p.DarnerDir+" 不可写：Darner 需要在此生成 native 游戏程序与日志，请把 darner.exe 移到可写目录（不要放在 Program Files）",
-			CheckBad, "不可写")
+		add("darner-writable", i18n.T("Darner 目录不可写"),
+			p.DarnerDir+i18n.T(" 不可写：Darner 需要在此生成 native 游戏程序与日志，请把 darner.exe 移到可写目录（不要放在 Program Files）"),
+			CheckBad, i18n.T("不可写"))
 	}
 	for _, d := range []struct{ key, title, dir string }{
-		{"home-writable", "Darner 数据主目录", p.Home},
-		{"data-writable", "数据目录", p.DataDir},
-		{"cache-writable", "缓存目录", p.CacheDir},
+		{"home-writable", i18n.T("Darner 数据主目录"), p.Home},
+		{"data-writable", i18n.T("数据目录"), p.DataDir},
+		{"cache-writable", i18n.T("缓存目录"), p.CacheDir},
 	} {
 		if d.dir == "" {
 			continue
@@ -107,9 +108,9 @@ func PreflightLaunch(p Paths, env Env) []CheckItem {
 		// The folder may not exist yet; Darner creates it, so what matters
 		// is the nearest existing ancestor being writable.
 		if anc := nearestExistingDir(d.dir); anc != "" && !dirWritable(anc) {
-			add(d.key, d.title+"不可写",
-				fmt.Sprintf("%s 的上级目录 %s 不可写，Darner 无法创建/写入存档与缓存", d.dir, anc),
-				CheckBad, "不可写")
+			add(d.key, d.title+i18n.T("不可写"),
+				fmt.Sprintf(i18n.T("%s 的上级目录 %s 不可写，Darner 无法创建/写入存档与缓存"), d.dir, anc),
+				CheckBad, i18n.T("不可写"))
 		}
 	}
 
@@ -117,24 +118,24 @@ func PreflightLaunch(p Paths, env Env) []CheckItem {
 	// next start copies/migrates or falls back, which looks like a hang and
 	// can put saves somewhere unexpected.
 	if p.PickedHome != "" && !dirExists(p.PickedHome) {
-		add("picked-home", "folders.txt 指向已删除目录",
-			"Darner 文件夹记录为 "+p.PickedHome+"，但该目录不存在；启动时会重建为空目录，存档可能不在预期位置",
-			CheckWarn, "目录不存在")
+		add("picked-home", i18n.T("folders.txt 指向已删除目录"),
+			i18n.T("Darner 文件夹记录为 ")+p.PickedHome+i18n.T("，但该目录不存在；启动时会重建为空目录，存档可能不在预期位置"),
+			CheckWarn, i18n.T("目录不存在"))
 	}
 	if p.PickedCache != "" && !dirExists(p.PickedCache) {
-		add("picked-cache", "folders.txt 缓存指向已删除目录",
-			"着色器缓存记录为 "+p.PickedCache+"，但该目录不存在；启动时会重新准备着色器，耗时较长",
-			CheckWarn, "目录不存在")
+		add("picked-cache", i18n.T("folders.txt 缓存指向已删除目录"),
+			i18n.T("着色器缓存记录为 ")+p.PickedCache+i18n.T("，但该目录不存在；启动时会重新准备着色器，耗时较长"),
+			CheckWarn, i18n.T("目录不存在"))
 	}
 	if p.MigrationPending {
-		add("migration", "Darner 目录迁移待执行",
-			fmt.Sprintf("下次启动会把 %s 的设置与存档复制到 %s，复制期间游戏不会打开，请勿重复点击启动", p.MoveHomeFrom, p.Home),
-			CheckWarn, "迁移中将耗时")
+		add("migration", i18n.T("Darner 目录迁移待执行"),
+			fmt.Sprintf(i18n.T("下次启动会把 %s 的设置与存档复制到 %s，复制期间游戏不会打开，请勿重复点击启动"), p.MoveHomeFrom, p.Home),
+			CheckWarn, i18n.T("迁移中将耗时"))
 	}
 	if p.CacheMovePending {
-		add("cache-migration", "着色器缓存迁移待执行",
-			fmt.Sprintf("下次启动会迁移着色器缓存 %s → %s，期间游戏打开较慢", p.MoveCacheFrom, p.CacheDir),
-			CheckWarn, "迁移中将耗时")
+		add("cache-migration", i18n.T("着色器缓存迁移待执行"),
+			fmt.Sprintf(i18n.T("下次启动会迁移着色器缓存 %s → %s，期间游戏打开较慢"), p.MoveCacheFrom, p.CacheDir),
+			CheckWarn, i18n.T("迁移中将耗时"))
 	}
 
 	// System-level DARNER_* leftovers pointing at deleted folders override
@@ -146,21 +147,21 @@ func PreflightLaunch(p Paths, env Env) []CheckItem {
 			if p.IndependentDir != "" && v != GameDirVar {
 				continue
 			}
-			add("env-"+strings.ToLower(v), "系统环境变量 "+v+" 指向已删除目录",
-				v+"="+val+" 不存在，会覆盖启动器的路径判断；请删除该系统环境变量或修正路径",
-				CheckWarn, "目录不存在")
+			add("env-"+strings.ToLower(v), i18n.T("系统环境变量 ")+v+i18n.T(" 指向已删除目录"),
+				v+"="+val+i18n.T(" 不存在，会覆盖启动器的路径判断；请删除该系统环境变量或修正路径"),
+				CheckWarn, i18n.T("目录不存在"))
 		}
 	}
 
 	// Paths with spaces are fine for Darner itself, but non-ASCII (Chinese)
 	// paths still break some shader/toolchain steps in the wild; warn only.
 	for _, d := range []struct{ title, dir string }{
-		{"Darner 目录", p.DarnerDir}, {"游戏目录", p.GameDir},
+		{i18n.T("Darner 目录"), p.DarnerDir}, {i18n.T("游戏目录"), p.GameDir},
 	} {
 		if d.dir != "" && hasNonASCII(d.dir) {
-			add("nonascii-"+d.title, d.title+"含非英文字符",
-				d.dir+" 含中文等非英文字符，个别着色器准备步骤可能失败或异常缓慢；如启动卡住，建议移到纯英文路径",
-				CheckWarn, "含中文路径")
+			add("nonascii-"+d.title, d.title+i18n.T("含非英文字符"),
+				d.dir+i18n.T(" 含中文等非英文字符，个别着色器准备步骤可能失败或异常缓慢；如启动卡住，建议移到纯英文路径"),
+				CheckWarn, i18n.T("含中文路径"))
 		}
 	}
 	return out
@@ -270,33 +271,33 @@ func DiagnoseLaunch(p Paths, since time.Time) LaunchDiagnosis {
 	switch {
 	case begun && running:
 		d.State = LaunchBegun
-		d.Message = "游戏已开始运行。"
+		d.Message = i18n.T("游戏已开始运行。")
 	case exited && !running:
 		d.State = LaunchExitedEarly
 		d.ExitErr = exit.Err
 		if exit.Err != nil {
-			d.Message = fmt.Sprintf("darner.exe 已退出（%v），游戏没有启动成功。", exit.Err)
+			d.Message = fmt.Sprintf(i18n.T("darner.exe 已退出（%v），游戏没有启动成功。"), exit.Err)
 		} else {
-			d.Message = "darner.exe 已退出，游戏没有启动成功（可能已在运行，或在准备阶段被取消）。"
+			d.Message = i18n.T("darner.exe 已退出，游戏没有启动成功（可能已在运行，或在准备阶段被取消）。")
 		}
 		if lastLine != "" {
-			d.Message += "日志最后一行：" + lastLine
+			d.Message += i18n.T("日志最后一行：") + lastLine
 		}
 	case running && logPath != "" && age > staleLogAfter && !begun:
 		d.State = LaunchStaleLog
-		d.Message = fmt.Sprintf("darner.exe 仍在运行，但启动日志已 %s 没有更新，可能卡在等待或被杀毒软件拦截；可查看日志或结束进程后重试。", age.Round(time.Second))
+		d.Message = fmt.Sprintf(i18n.T("darner.exe 仍在运行，但启动日志已 %s 没有更新，可能卡在等待或被杀毒软件拦截；可查看日志或结束进程后重试。"), age.Round(time.Second))
 		if lastLine != "" {
-			d.Message += "日志最后一行：" + lastLine
+			d.Message += i18n.T("日志最后一行：") + lastLine
 		}
 	case running:
 		d.State = LaunchPreparing
-		d.Message = "正在准备（生成游戏程序/准备着色器），首次启动或更新后可能需要几分钟，请勿重复点击。"
+		d.Message = i18n.T("正在准备（生成游戏程序/准备着色器），首次启动或更新后可能需要几分钟，请勿重复点击。")
 		if lastLine != "" {
-			d.Message += "日志最后一行：" + lastLine
+			d.Message += i18n.T("日志最后一行：") + lastLine
 		}
 	default:
 		d.State = LaunchUnknown
-		d.Message = "尚未检测到游戏进程或启动日志；如长时间无反应，可能是杀毒软件拦截了 darner.exe，请检查拦截记录后重试。"
+		d.Message = i18n.T("尚未检测到游戏进程或启动日志；如长时间无反应，可能是杀毒软件拦截了 darner.exe，请检查拦截记录后重试。")
 	}
 	return d
 }

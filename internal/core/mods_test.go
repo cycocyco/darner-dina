@@ -29,6 +29,7 @@ func TestModDirsSearchOrderAndEnvPriority(t *testing.T) {
 		filepath.Join(tmp, "mods"),
 		filepath.Join(gameDir, "mods"),
 		filepath.Join(local, "darner", "mods"),
+		filepath.Join(gameDir, "native", "mods"),
 	}
 	if got := modDirs(paths); !reflect.DeepEqual(got, want) {
 		t.Errorf("modDirs = %#v, want %#v", got, want)
@@ -48,6 +49,7 @@ func TestModDirsSearchOrderAndEnvPriority(t *testing.T) {
 		filepath.Join(tmp, "Darner", "mods"),
 		filepath.Join(binDir, "mods"),
 		filepath.Join(local, "darner", "mods"),
+		filepath.Join(binDir, "native", "mods"),
 	}
 	if got := modDirs(binPaths); !reflect.DeepEqual(got, wantBin) {
 		t.Errorf("modDirs bin layout = %#v, want %#v", got, wantBin)
@@ -55,8 +57,8 @@ func TestModDirsSearchOrderAndEnvPriority(t *testing.T) {
 
 	// Duplicate entries (DARNER_MODS_DIR equal to a standard folder) are listed once.
 	env[ModsDirVar] = filepath.Join(gameDir, "mods")
-	if got := modDirs(paths); len(got) != 3 {
-		t.Errorf("modDirs dedup = %#v, want 3 entries", got)
+	if got := modDirs(paths); len(got) != 4 {
+		t.Errorf("modDirs dedup = %#v, want 4 entries", got)
 	}
 }
 
@@ -172,16 +174,16 @@ func TestListModsShadowDisabledHostAndProxy(t *testing.T) {
 			t.Errorf("entry %s = %+v, want %+v", path, got, want)
 		}
 	}
-	check(parentAlpha, ModInfo{Name: "alpha.dll", Path: parentAlpha, Dir: parentMods, Size: 10, Enabled: true})
-	check(parentCommon, ModInfo{Name: "Common.dll", Path: parentCommon, Dir: parentMods, Size: 11, Enabled: true})
-	check(parentVice, ModInfo{Name: "vicehook.dll", Path: parentVice, Dir: parentMods, Size: 11, Enabled: true, IsHost: true})
+	check(parentAlpha, ModInfo{Name: "alpha.dll", Path: parentAlpha, Dir: parentMods, Size: 10, Enabled: true, Duplicate: true, Effective: true})
+	check(parentCommon, ModInfo{Name: "Common.dll", Path: parentCommon, Dir: parentMods, Size: 11, Enabled: true, Duplicate: true, Effective: true})
+	check(parentVice, ModInfo{Name: "vicehook.dll", Path: parentVice, Dir: parentMods, Size: 11, Enabled: true, Effective: true, IsHost: true})
 	check(parentTrainerDisabled, ModInfo{Name: "trainer.asi.disabled", Path: parentTrainerDisabled, Dir: parentMods, Size: 16, Enabled: false})
-	check(exeCommon, ModInfo{Name: "common.DLL", Path: exeCommon, Dir: exeMods, Size: 15, Enabled: true, Shadowed: true})
-	check(exeBeta, ModInfo{Name: "beta.asi", Path: exeBeta, Dir: exeMods, Size: 8, Enabled: true})
+	check(exeCommon, ModInfo{Name: "common.DLL", Path: exeCommon, Dir: exeMods, Size: 15, Enabled: true, Shadowed: true, Duplicate: true})
+	check(exeBeta, ModInfo{Name: "beta.asi", Path: exeBeta, Dir: exeMods, Size: 8, Enabled: true, Effective: true})
 	// Disabled trainer in the earlier folder does not shadow an enabled one later.
-	check(exeTrainer, ModInfo{Name: "trainer.asi", Path: exeTrainer, Dir: exeMods, Size: 15, Enabled: true})
+	check(exeTrainer, ModInfo{Name: "trainer.asi", Path: exeTrainer, Dir: exeMods, Size: 15, Enabled: true, Effective: true})
 	check(localGamma, ModInfo{Name: "gamma.dll.disabled", Path: localGamma, Dir: localMods, Size: 14, Enabled: false})
-	check(localAlpha, ModInfo{Name: "alpha.dll", Path: localAlpha, Dir: localMods, Size: 14, Enabled: true, Shadowed: true})
+	check(localAlpha, ModInfo{Name: "alpha.dll", Path: localAlpha, Dir: localMods, Size: 14, Enabled: true, Shadowed: true, Duplicate: true})
 	check(proxy, ModInfo{Name: "winmm.dll", Path: proxy, Dir: tmp, Size: 11, Enabled: true, IsWinmmProxy: true})
 
 	if _, ok := byPath[filepath.Join(parentMods, "notes.txt")]; ok {
@@ -474,5 +476,57 @@ func TestModsDirOverrideRestrictsListImportAndCreates(t *testing.T) {
 	}
 	if _, err := os.Stat(custom + ".disabled"); err != nil {
 		t.Errorf("selected mod not disabled: %v", err)
+	}
+}
+
+func TestModDirSummaryCoversAllSearchedFolders(t *testing.T) {
+	tmp := t.TempDir()
+	gameDir := filepath.Join(tmp, "Game")
+	local := filepath.Join(tmp, "Local")
+	paths := modTestPaths(gameDir, Env{"LOCALAPPDATA": local})
+	writeFile(t, filepath.Join(gameDir, "mods", "a.dll"), "a")
+	writeFile(t, filepath.Join(local, "darner", "mods", "old.dll"), "old")
+	writeFile(t, filepath.Join(local, "darner", "mods", "old2.asi.disabled"), "old2")
+	writeFile(t, filepath.Join(gameDir, "native", "mods", "n.dll"), "n")
+	writeFile(t, filepath.Join(gameDir, "native", "mods", "notes.txt"), "x")
+
+	summary, err := ModDirSummary(paths)
+	if err != nil {
+		t.Fatalf("ModDirSummary: %v", err)
+	}
+	counts := map[string]int{}
+	for _, d := range summary {
+		counts[d.Dir] = d.Count
+	}
+	if counts[filepath.Join(gameDir, "mods")] != 1 ||
+		counts[filepath.Join(local, "darner", "mods")] != 2 ||
+		counts[filepath.Join(gameDir, "native", "mods")] != 1 ||
+		counts[filepath.Join(tmp, "mods")] != 0 {
+		t.Errorf("summary counts = %#v", summary)
+	}
+
+	// With a custom folder selected, outside folders are still reported
+	// (the game loads them) and the custom folder is marked Selected.
+	selected := filepath.Join(tmp, "SelectedMods")
+	writeFile(t, filepath.Join(selected, "custom.dll"), "c")
+	paths.ModsDirOverride = selected
+	summary, err = ModDirSummary(paths)
+	if err != nil {
+		t.Fatalf("ModDirSummary override: %v", err)
+	}
+	if len(summary) == 0 || summary[0].Dir != selected || !summary[0].Selected || summary[0].Count != 1 {
+		t.Errorf("summary override head = %#v", summary)
+	}
+	outside := 0
+	for _, d := range summary[1:] {
+		outside += d.Count
+	}
+	if outside != 4 {
+		t.Errorf("outside count = %d, want 4 (%#v)", outside, summary)
+	}
+	// Management list stays restricted to the custom folder.
+	mods, err := ListMods(paths)
+	if err != nil || len(mods) != 1 || mods[0].Dir != selected {
+		t.Errorf("ListMods override = %#v err=%v", mods, err)
 	}
 }

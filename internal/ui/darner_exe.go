@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"strings"
 
 	"github.com/cycocyco/darner-dina/internal/core"
@@ -12,7 +13,7 @@ import (
 // renamed first (core.ValidateDarnerExe gives the wording).
 func validateDarnerExeUI(path string) error {
 	if strings.TrimSpace(path) == "" {
-		return errors.New("未选择 darner.exe")
+		return errors.New(i18n.T("未选择 darner.exe"))
 	}
 	return core.ValidateDarnerExe(path)
 }

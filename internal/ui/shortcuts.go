@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	s "github.com/egoist/mygo/style"
 	mgo "github.com/egoist/mygo/ui"
 )
@@ -30,9 +31,9 @@ var shortcutNotes = []string{
 // shortcutsCard renders the quick-reference card shared by the tools page and
 // linked from the controls page.
 func (a *App) shortcutsCard() {
-	card("快捷键速查", "Darner 游戏内常用快捷键与说明", func() {
+	card(i18n.T("快捷键速查"), i18n.T("Darner 游戏内常用快捷键与说明"), func() {
 		mgo.Column().Style(s.Padding(6, 20, 14), s.Gap(0)).Children(func() {
-			mgo.Text("游戏内").
+			mgo.Text(i18n.T("游戏内")).
 				Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colTextDim), s.Padding(6, 0, 8, 0))
 			for i, item := range shortcutItems {
 				it := item
@@ -67,7 +68,7 @@ func (a *App) shortcutsCard() {
 								s.NoWrap(true),
 							)
 						})
-					mgo.Text(it.Desc).Style(
+					mgo.Text(i18n.T(it.Desc)).Style(
 						s.FontSize(12.5),
 						s.TextColor(colTextDim),
 						s.LineHeight(1.5),
@@ -75,10 +76,10 @@ func (a *App) shortcutsCard() {
 					)
 				})
 			}
-			mgo.Text("说明").
+			mgo.Text(i18n.T("说明")).
 				Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colTextDim), s.Padding(14, 0, 4, 0))
 			for _, note := range shortcutNotes {
-				mgo.Text("· "+note).Style(
+				mgo.Text("· "+i18n.T(note)).Style(
 					s.FontSize(12),
 					s.TextColor(colTextFaint),
 					s.LineHeight(1.55),

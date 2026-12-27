@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"path"
 	"strings"
 
@@ -63,17 +64,17 @@ func moveLocationStatus(p core.Paths) moveDirStatus {
 	if ind := strings.TrimSpace(p.IndependentDir); ind != "" {
 		return moveDirStatus{
 			Independent: true,
-			Label:       "已在独立目录",
+			Label:       i18n.T("已在独立目录"),
 			Color:       colGreen,
-			Detail:      "当前独立目录：" + ind,
+			Detail:      i18n.T("当前独立目录：") + ind,
 		}
 	}
 	if strings.TrimSpace(p.DarnerDir) == "" && strings.TrimSpace(p.Home) == "" &&
 		strings.TrimSpace(p.DataDir) == "" && strings.TrimSpace(p.CacheDir) == "" {
 		return moveDirStatus{
-			Label:  "未定位",
+			Label:  i18n.T("未定位"),
 			Color:  colRed,
-			Detail: "尚未定位 Darner 本体、data 与 cache 路径",
+			Detail: i18n.T("尚未定位 Darner 本体、data 与 cache 路径"),
 		}
 	}
 	var inGame, onC []string
@@ -88,76 +89,76 @@ func moveLocationStatus(p core.Paths) moveDirStatus {
 			onC = append(onC, name)
 		}
 	}
-	check("Darner 本体", p.DarnerDir)
-	check("Darner 主目录", p.Home)
+	check(i18n.T("Darner 本体"), p.DarnerDir)
+	check(i18n.T("Darner 主目录"), p.Home)
 	check("data", p.DataDir)
 	check("cache", p.CacheDir)
 	var issues []string
 	if len(inGame) > 0 {
-		issues = append(issues, strings.Join(inGame, "、")+"位于游戏目录内")
+		issues = append(issues, strings.Join(inGame, "、")+i18n.T("位于游戏目录内"))
 	}
 	if len(onC) > 0 {
-		issues = append(issues, strings.Join(onC, "、")+"位于 C 盘")
+		issues = append(issues, strings.Join(onC, "、")+i18n.T("位于 C 盘"))
 	}
 	if len(issues) > 0 {
 		return moveDirStatus{
-			Label:  "需要整理",
+			Label:  i18n.T("需要整理"),
 			Color:  colAmber,
 			Detail: strings.Join(issues, "；"),
 		}
 	}
 	if strings.TrimSpace(p.DarnerDir) == "" {
 		return moveDirStatus{
-			Label:  "未定位",
+			Label:  i18n.T("未定位"),
 			Color:  colRed,
-			Detail: "未定位 Darner 本体目录",
+			Detail: i18n.T("未定位 Darner 本体目录"),
 		}
 	}
 	return moveDirStatus{
 		Independent: true,
-		Label:       "已在独立目录",
+		Label:       i18n.T("已在独立目录"),
 		Color:       colGreen,
-		Detail:      "Darner 本体、data 与 cache 均不在游戏目录与 C 盘",
+		Detail:      i18n.T("Darner 本体、data 与 cache 均不在游戏目录与 C 盘"),
 	}
 }
 
 func moveCurrentPathsLine(p core.Paths) string {
 	or := func(v string) string {
 		if strings.TrimSpace(v) == "" {
-			return "未定位"
+			return i18n.T("未定位")
 		}
 		return v
 	}
-	return "Darner 本体：" + or(p.DarnerDir) + " · data：" + or(p.DataDir) + " · cache：" + or(p.CacheDir)
+	return i18n.T("Darner 本体：") + or(p.DarnerDir) + " · data：" + or(p.DataDir) + " · cache：" + or(p.CacheDir)
 }
 
 func moveKindLabel(kind string) string {
 	k := strings.ToLower(strings.TrimSpace(kind))
 	switch k {
 	case "":
-		return "文件"
+		return i18n.T("文件")
 	case "darner", "exe", "binary", "app":
-		return "Darner 本体"
+		return i18n.T("Darner 本体")
 	case "dir", "directory", "folder":
-		return "目录"
+		return i18n.T("目录")
 	case "file":
-		return "文件"
+		return i18n.T("文件")
 	case "home", "darner_home":
-		return "Darner 主目录"
+		return i18n.T("Darner 主目录")
 	case "data", "data_dir":
-		return "数据目录"
+		return i18n.T("数据目录")
 	case "cache", "cache-next", "cache_dir":
-		return "着色器缓存"
+		return i18n.T("着色器缓存")
 	case "settings", "config":
-		return "配置文件"
+		return i18n.T("配置文件")
 	case "controls":
-		return "控制配置"
+		return i18n.T("控制配置")
 	case "mods", "mod":
-		return "模组"
+		return i18n.T("模组")
 	case "logs", "log":
-		return "日志"
+		return i18n.T("日志")
 	case "saves", "save":
-		return "存档"
+		return i18n.T("存档")
 	default:
 		return kind
 	}
@@ -180,32 +181,32 @@ func (a *App) independentDirCard() {
 	target := strings.TrimSpace(a.moveTargetDir)
 	targetDesc := target
 	if targetDesc == "" {
-		targetDesc = "未选择（请选择独立目录，例如 D:\\Darner）"
+		targetDesc = i18n.T("未选择（请选择独立目录，例如 D:\\Darner）")
 	}
-	card("独立目录整理", "把 Darner 文件从游戏目录与 C 盘归整到独立目录，之后启动自动指向该目录", func() {
+	card(i18n.T("独立目录整理"), i18n.T("把 Darner 文件从游戏目录与 C 盘归整到独立目录，之后启动自动指向该目录"), func() {
 		mgo.Column().Style(s.Padding(6, 20, 16), s.Gap(2)).Children(func() {
-			mgo.Text("启动器会把 Darner 本体、data 与 cache 归整到你选择的独立目录，并更新路径让之后启动自动指向该目录。移动前先扫描清单，确认后才执行；移动过程会写入回退日志，可按日志手动回退。").
+			mgo.Text(i18n.T("启动器会把 Darner 本体、data 与 cache 归整到你选择的独立目录，并更新路径让之后启动自动指向该目录。移动前先扫描清单，确认后才执行；移动过程会写入回退日志，可按日志手动回退。")).
 				Style(s.FontSize(12), s.TextColor(colTextFaint), s.LineHeight(1.55), s.Padding(6, 0, 8, 0))
-			mgo.Text("整理完成后如仍有文件夹未搬迁，是 Darner 本体不允许直接移动；启动器已传入参数，下次启动游戏时 Darner 会自行搬迁。").
+			mgo.Text(i18n.T("整理完成后如仍有文件夹未搬迁，是 Darner 本体不允许直接移动；启动器已传入参数，下次启动游戏时 Darner 会自行搬迁。")).
 				Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(colAmber), s.LineHeight(1.55), s.Padding(0, 0, 8, 0))
 			if a.running {
-				mgo.Text("游戏运行中：独立目录整理已锁定，请退出游戏后再操作。").
+				mgo.Text(i18n.T("游戏运行中：独立目录整理已锁定，请退出游戏后再操作。")).
 					Style(s.FontSize(12), s.TextColor(colAmber), s.Padding(0, 0, 6, 0))
 			}
-			row("当前状态", status.Detail, "", false, func() {
+			row(i18n.T("当前状态"), status.Detail, "", false, func() {
 				statusPill(status.Label, status.Color)
 			})
 			mgo.Text(moveCurrentPathsLine(a.paths)).
 				Style(s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.5), s.Padding(2, 0, 4, 0))
-			row("目标目录", targetDesc, "", false, func() {
-				btn := smallButtonNamed("选择独立目录", "选择目标目录…", a.chooseMoveTarget)
+			row(i18n.T("目标目录"), targetDesc, "", false, func() {
+				btn := smallButtonNamed(i18n.T("选择独立目录"), i18n.T("选择目标目录…"), a.chooseMoveTarget)
 				if lock {
 					btn = btn.Disabled(true)
 				}
 				_ = btn
 			})
 			if a.moveScanning {
-				mgo.Text("正在扫描需要移动的文件…").
+				mgo.Text(i18n.T("正在扫描需要移动的文件…")).
 					Style(s.FontSize(12), s.TextColor(colTextMuted), s.Padding(6, 0, 0, 0))
 			}
 			if a.moveScanErr != "" {
@@ -218,13 +219,13 @@ func (a *App) independentDirCard() {
 			if a.movePlan != nil || a.moveScanErr != "" {
 				mgo.Row().Style(s.Width(s.Fill), s.Padding(10, 0, 0, 0), s.Gap(8), s.Align(s.Center)).Children(func() {
 					if a.movePlan != nil && len(a.movePlan.Items) > 0 {
-						confirm := smallButtonPrimaryNamed("确认移动到独立目录", "确认移动…", a.askMoveConfirm)
+						confirm := smallButtonPrimaryNamed(i18n.T("确认移动到独立目录"), i18n.T("确认移动…"), a.askMoveConfirm)
 						if lock {
 							confirm = confirm.Disabled(true)
 						}
 						_ = confirm
 					}
-					rescan := smallButtonNamed("重新扫描独立目录清单", "重新扫描", a.startMoveScan)
+					rescan := smallButtonNamed(i18n.T("重新扫描独立目录清单"), i18n.T("重新扫描"), a.startMoveScan)
 					if lock || target == "" {
 						rescan = rescan.Disabled(true)
 					}
@@ -260,18 +261,18 @@ func (a *App) movePlanArea(plan core.MovePlan) {
 		).
 		Children(func() {
 			mgo.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-				mgo.Text("扫描清单").Style(
+				mgo.Text(i18n.T("扫描清单")).Style(
 					s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(colText),
 				)
-				mgo.Text(fmt.Sprintf("%d 项 · 总大小：%s", len(plan.Items), formatModSize(plan.TotalBytes))).
+				mgo.Text(fmt.Sprintf(i18n.T("%d 项 · 总大小：%s"), len(plan.Items), formatModSize(plan.TotalBytes))).
 					Style(s.FontSize(12), s.TextColor(colTextMuted))
 				if strings.TrimSpace(plan.TargetDir) != "" {
-					mgo.Text("目标："+plan.TargetDir).
+					mgo.Text(i18n.T("目标：")+plan.TargetDir).
 						Style(s.FontSize(11.5), s.TextColor(colTextFaint), s.SingleLine(true))
 				}
 			})
 			if len(plan.Items) == 0 {
-				mgo.Text("没有需要移动的项目：当前已在独立目录，或目标目录已是整理后的位置。").
+				mgo.Text(i18n.T("没有需要移动的项目：当前已在独立目录，或目标目录已是整理后的位置。")).
 					Style(s.FontSize(12), s.TextColor(colTextFaint), s.LineHeight(1.5))
 			}
 			for i, item := range plan.Items {
@@ -282,7 +283,7 @@ func (a *App) movePlanArea(plan core.MovePlan) {
 				if w == "" {
 					continue
 				}
-				mgo.Text("警告："+w).
+				mgo.Text(i18n.T("警告：")+w).
 					Style(s.FontSize(12), s.TextColor(colRed), s.LineHeight(1.5), s.Padding(2, 0, 0, 0))
 			}
 		})
@@ -298,7 +299,7 @@ func (a *App) moveItemRow(item core.MoveItem, last bool) mgo.Element {
 			mgo.Text(moveKindLabel(item.Kind)).Style(
 				s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colText),
 			)
-			mgo.Text(fmt.Sprintf("%d 个文件 · %s", item.Files, formatModSize(item.Bytes))).
+			mgo.Text(fmt.Sprintf(i18n.T("%d 个文件 · %s"), item.Files, formatModSize(item.Bytes))).
 				Style(s.FontSize(11.5), s.TextColor(colTextFaint))
 		})
 		mgo.Text(item.Src+" → "+item.Dst).
@@ -312,9 +313,9 @@ func (a *App) moveProgressArea() {
 		mgo.Text(func() string {
 			cur := strings.TrimSpace(a.moveCurrentSig.Get())
 			if cur == "" {
-				return "当前文件：准备中…"
+				return i18n.T("当前文件：准备中…")
 			}
-			return "当前文件：" + cur
+			return i18n.T("当前文件：") + cur
 		}).Style(s.FontSize(11.5), s.TextColor(colTextMuted), s.SingleLine(true))
 		mgo.Text(a.moveProgressSig).Style(
 			s.FontSize(11.5), s.TextColor(colTextFaint), s.SingleLine(true),
@@ -327,7 +328,7 @@ func (a *App) moveProgressRow() mgo.Element {
 		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(2, 0, 2, 0)).
 		Children(func() {
 			bar := mgo.Box().
-				Label("移动进度").
+				Label(i18n.T("移动进度")).
 				Style(s.Grow(1), s.Height(6), s.MinWidth(0), s.NoShrink(false))
 			bar.Draw(func(p *mgo.Painter, r mgo.Rect) {
 				p.Fill(r, colBorderStrong, r.H/2)
@@ -354,16 +355,16 @@ func (a *App) moveProgressRow() mgo.Element {
 
 func (a *App) chooseMoveTarget() {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定独立目录整理。")
+		a.setMessage(i18n.T("游戏运行中，已锁定独立目录整理。"))
 		a.bump()
 		return
 	}
 	if a.moveBusy || a.moveScanning {
-		a.setMessage("已有目录整理任务进行中，请稍候。")
+		a.setMessage(i18n.T("已有目录整理任务进行中，请稍候。"))
 		a.bump()
 		return
 	}
-	a.afterDialog(a.pickDir("选择独立目录（存放 Darner 本体、data 与 cache）"), func(path string) {
+	a.afterDialog(a.pickDir(i18n.T("选择独立目录（存放 Darner 本体、data 与 cache）")), func(path string) {
 		path = strings.TrimSpace(path)
 		if path == "" {
 			return
@@ -375,23 +376,23 @@ func (a *App) chooseMoveTarget() {
 
 func (a *App) startMoveScan() {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定独立目录整理。")
+		a.setMessage(i18n.T("游戏运行中，已锁定独立目录整理。"))
 		a.bump()
 		return
 	}
 	if a.moveBusy || a.moveScanning {
-		a.setMessage("已有目录整理任务进行中，请稍候。")
+		a.setMessage(i18n.T("已有目录整理任务进行中，请稍候。"))
 		a.bump()
 		return
 	}
 	if a.toolRunning != "" || a.saveBusy != "" || a.saving || a.downloadingID != "" || a.reusingID != "" {
-		a.setMessage("已有其他任务进行中，请等待完成后再整理目录。")
+		a.setMessage(i18n.T("已有其他任务进行中，请等待完成后再整理目录。"))
 		a.bump()
 		return
 	}
 	target := strings.TrimSpace(a.moveTargetDir)
 	if target == "" {
-		a.setMessage("请先选择独立目录。")
+		a.setMessage(i18n.T("请先选择独立目录。"))
 		a.bump()
 		return
 	}
@@ -406,7 +407,7 @@ func (a *App) startMoveScan() {
 	a.movePct.Set(0)
 	a.moveCurrentSig.Set("")
 	a.moveProgressSig.Set("")
-	a.setMessage("正在扫描需要移动的文件…")
+	a.setMessage(i18n.T("正在扫描需要移动的文件…"))
 	a.bump()
 	post := func(fn func()) {
 		if a.win != nil {
@@ -436,8 +437,8 @@ func (a *App) finishMoveScan(target string, plan core.MovePlan, err error) {
 	a.moveScanning = false
 	if err != nil {
 		a.movePlan = nil
-		a.moveScanErr = "扫描失败：" + err.Error()
-		a.setMessage("扫描独立目录清单失败：" + err.Error())
+		a.moveScanErr = i18n.T("扫描失败：") + err.Error()
+		a.setMessage(i18n.T("扫描独立目录清单失败：") + err.Error())
 		a.bump()
 		return
 	}
@@ -465,26 +466,26 @@ func (a *App) finishMoveScan(target string, plan core.MovePlan, err error) {
 	a.moveCurrentSig.Set("")
 	a.moveProgressSig.Set("")
 	if len(plan.Items) == 0 {
-		a.setMessage("扫描完成：没有需要移动的项目，当前已在独立目录或目标目录无需整理。")
+		a.setMessage(i18n.T("扫描完成：没有需要移动的项目，当前已在独立目录或目标目录无需整理。"))
 	} else {
-		a.setMessage(fmt.Sprintf("扫描完成：%d 项，共 %s。", len(plan.Items), formatModSize(plan.TotalBytes)))
+		a.setMessage(fmt.Sprintf(i18n.T("扫描完成：%d 项，共 %s。"), len(plan.Items), formatModSize(plan.TotalBytes)))
 	}
 	a.bump()
 }
 
 func (a *App) askMoveConfirm() {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定独立目录整理。")
+		a.setMessage(i18n.T("游戏运行中，已锁定独立目录整理。"))
 		a.bump()
 		return
 	}
 	if a.moveBusy || a.moveScanning {
-		a.setMessage("已有目录整理任务进行中，请稍候。")
+		a.setMessage(i18n.T("已有目录整理任务进行中，请稍候。"))
 		a.bump()
 		return
 	}
 	if a.movePlan == nil || len(a.movePlan.Items) == 0 {
-		a.setMessage("没有可移动的项目，请先选择目标目录并扫描。")
+		a.setMessage(i18n.T("没有可移动的项目，请先选择目标目录并扫描。"))
 		a.bump()
 		return
 	}
@@ -493,7 +494,7 @@ func (a *App) askMoveConfirm() {
 
 func (a *App) confirmMove() {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定独立目录整理。")
+		a.setMessage(i18n.T("游戏运行中，已锁定独立目录整理。"))
 		a.bump()
 		return
 	}
@@ -508,45 +509,45 @@ func (a *App) confirmMove() {
 }
 
 func (a *App) moveConfirmDialog() {
-	mgo.AlertDialog(a.moveConfirmOpen, "确认移动到独立目录？", func() string {
+	mgo.AlertDialog(a.moveConfirmOpen, i18n.T("确认移动到独立目录？"), func() string {
 		plan := a.movePlan
 		if plan == nil {
-			return "没有可移动的项目。"
+			return i18n.T("没有可移动的项目。")
 		}
 		target := strings.TrimSpace(plan.TargetDir)
 		if target == "" {
 			target = strings.TrimSpace(a.moveTargetDir)
 		}
 		if target == "" {
-			target = "所选独立目录"
+			target = i18n.T("所选独立目录")
 		}
 		return fmt.Sprintf(
-			"将把 %d 项（共 %s）归整到 %s。移动过程会写入回退日志（darner-dina-move.log，记录每项来源与目标，可用于手动回退）；移动期间请勿启动游戏或关闭启动器。",
+			i18n.T("将把 %d 项（共 %s）归整到 %s。移动过程会写入回退日志（darner-dina-move.log，记录每项来源与目标，可用于手动回退）；移动期间请勿启动游戏或关闭启动器。"),
 			len(plan.Items), formatModSize(plan.TotalBytes), target)
 	},
-		mgo.AlertButton{Label: "取消"},
-		mgo.AlertButton{Label: "确认移动", Destructive: true, OnClick: a.confirmMove},
+		mgo.AlertButton{Label: i18n.T("取消")},
+		mgo.AlertButton{Label: i18n.T("确认移动"), Destructive: true, OnClick: a.confirmMove},
 	)
 }
 
 func (a *App) startMove(plan core.MovePlan) {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定独立目录整理。")
+		a.setMessage(i18n.T("游戏运行中，已锁定独立目录整理。"))
 		a.bump()
 		return
 	}
 	if a.moveBusy || a.moveScanning {
-		a.setMessage("已有目录整理任务进行中，请稍候。")
+		a.setMessage(i18n.T("已有目录整理任务进行中，请稍候。"))
 		a.bump()
 		return
 	}
 	if len(plan.Items) == 0 {
-		a.setMessage("没有需要移动的项目。")
+		a.setMessage(i18n.T("没有需要移动的项目。"))
 		a.bump()
 		return
 	}
 	if a.toolRunning != "" || a.saveBusy != "" || a.saving || a.downloadingID != "" || a.reusingID != "" {
-		a.setMessage("已有其他任务进行中，请等待完成后再整理目录。")
+		a.setMessage(i18n.T("已有其他任务进行中，请等待完成后再整理目录。"))
 		a.bump()
 		return
 	}
@@ -559,7 +560,7 @@ func (a *App) startMove(plan core.MovePlan) {
 	a.movePct.Set(0)
 	a.moveCurrentSig.Set("")
 	a.moveProgressSig.Set("")
-	a.setMessage("正在移动文件到独立目录…")
+	a.setMessage(i18n.T("正在移动文件到独立目录…"))
 	a.bump()
 	post := func(fn func()) {
 		if a.win != nil {
@@ -609,8 +610,8 @@ func (a *App) finishMove(plan core.MovePlan, err error) {
 	a.moveBusy = false
 	if err != nil {
 		a.moveResultErr = true
-		a.moveResult = "移动失败：" + err.Error()
-		a.setMessage("独立目录整理失败：" + err.Error())
+		a.moveResult = i18n.T("移动失败：") + err.Error()
+		a.setMessage(i18n.T("独立目录整理失败：") + err.Error())
 		a.bump()
 		return
 	}
@@ -625,18 +626,18 @@ func (a *App) finishMove(plan core.MovePlan, err error) {
 	a.moveScanErr = ""
 	a.moveResultErr = false
 	a.moveResult = fmt.Sprintf(
-		"移动完成：已整理 %d 项（%s）。回退日志已写入目标目录（darner-dina-move.log）；启动器配置已切换到独立目录，路径状态已刷新。注意：若之前运行过 darner.exe nv-profile，移动后可能需要以管理员身份重新设置 NVIDIA 着色器堆配置。",
+		i18n.T("移动完成：已整理 %d 项（%s）。回退日志已写入目标目录（darner-dina-move.log）；启动器配置已切换到独立目录，路径状态已刷新。注意：若之前运行过 darner.exe nv-profile，移动后可能需要以管理员身份重新设置 NVIDIA 着色器堆配置。"),
 		moved, formatModSize(total))
 	a.cfg.IndependentDir = strings.TrimSpace(plan.TargetDir)
 	if _, err := core.SaveConfig(a.env, a.base, a.cfg); err != nil {
 		a.moveResultErr = true
-		a.moveResult = "文件已移动，但保存启动器配置失败：" + err.Error()
-		a.setMessage("独立目录整理完成，但保存启动器配置失败：" + err.Error())
+		a.moveResult = i18n.T("文件已移动，但保存启动器配置失败：") + err.Error()
+		a.setMessage(i18n.T("独立目录整理完成，但保存启动器配置失败：") + err.Error())
 		a.bump()
 		return
 	}
 	a.mergeDisableAllModsIntoConfig()
 	a.reload()
-	a.setMessage("独立目录整理完成，路径状态已刷新。若使用过 nv-profile，可能需要管理员身份重新设置。")
+	a.setMessage(i18n.T("独立目录整理完成，路径状态已刷新。若使用过 nv-profile，可能需要管理员身份重新设置。"))
 	a.bump()
 }

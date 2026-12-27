@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"io"
 	"os"
 	"os/exec"
@@ -100,12 +101,12 @@ var (
 func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 	target := cleanMovePath(targetDir)
 	if target == "" {
-		return MovePlan{}, errors.New("未选择独立目录")
+		return MovePlan{}, errors.New(i18n.T("未选择独立目录"))
 	}
 	if strings.TrimSpace(paths.IndependentDir) != "" && samePath(target, paths.IndependentDir) {
 		return MovePlan{
 			TargetDir: target,
-			Warnings:  []string{"Darner 已在独立目录中，无需整理。"},
+			Warnings:  []string{i18n.T("Darner 已在独立目录中，无需整理。")},
 		}, nil
 	}
 	var err error
@@ -116,21 +117,21 @@ func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 
 	exe := strings.TrimSpace(paths.DarnerExe)
 	if exe == "" {
-		return MovePlan{}, errors.New("未定位 darner.exe")
+		return MovePlan{}, errors.New(i18n.T("未定位 darner.exe"))
 	}
 	exeInfo, err := os.Lstat(exe)
 	if err != nil {
-		return MovePlan{}, fmt.Errorf("无法读取 Darner 本体 %s：%w", exe, err)
+		return MovePlan{}, fmt.Errorf(i18n.T("无法读取 Darner 本体 %s：%w"), exe, err)
 	}
 	if exeInfo.IsDir() {
-		return MovePlan{}, fmt.Errorf("%s 是目录，不是 Darner 本体", exe)
+		return MovePlan{}, fmt.Errorf(i18n.T("%s 是目录，不是 Darner 本体"), exe)
 	}
 	exeDir := strings.TrimSpace(paths.DarnerDir)
 	if exeDir == "" {
 		exeDir = dirPath(exe)
 	}
 	if exeDir == "" {
-		return MovePlan{}, fmt.Errorf("无法确定 %s 所在目录", exe)
+		return MovePlan{}, fmt.Errorf(i18n.T("无法确定 %s 所在目录"), exe)
 	}
 	home := strings.TrimSpace(paths.Home)
 
@@ -156,7 +157,7 @@ func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 	// that folder is left untouched (it may be the game directory).
 	entries, err := os.ReadDir(exeDir)
 	if err != nil {
-		return MovePlan{}, fmt.Errorf("无法读取 Darner 目录 %s：%w", exeDir, err)
+		return MovePlan{}, fmt.Errorf(i18n.T("无法读取 Darner 目录 %s：%w"), exeDir, err)
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		a, b := strings.ToLower(entries[i].Name()), strings.ToLower(entries[j].Name())
@@ -191,7 +192,7 @@ func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 		homeEntries, err := os.ReadDir(home)
 		if err != nil {
 			if !errors.Is(err, os.ErrNotExist) {
-				return MovePlan{}, fmt.Errorf("无法读取 Darner HOME %s：%w", home, err)
+				return MovePlan{}, fmt.Errorf(i18n.T("无法读取 Darner HOME %s：%w"), home, err)
 			}
 		} else {
 			sort.Slice(homeEntries, func(i, j int) bool {
@@ -226,7 +227,7 @@ func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 	for _, cand := range cands {
 		bytes, files, isDir, err := pathStats(cand.src)
 		if err != nil {
-			return MovePlan{}, fmt.Errorf("无法扫描 %s：%w", cand.src, err)
+			return MovePlan{}, fmt.Errorf(i18n.T("无法扫描 %s：%w"), cand.src, err)
 		}
 		kind := cand.kind
 		if kind == "" {
@@ -260,13 +261,13 @@ func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 	seenDst := map[string]string{}
 	for _, item := range plan.Items {
 		if _, err := os.Lstat(item.Dst); err == nil {
-			addWarn(fmt.Sprintf("目标已存在：%s（来源 %s）", item.Dst, item.Src))
+			addWarn(fmt.Sprintf(i18n.T("目标已存在：%s（来源 %s）"), item.Dst, item.Src))
 		} else if !errors.Is(err, os.ErrNotExist) {
-			addWarn(fmt.Sprintf("无法检查目标 %s：%v", item.Dst, err))
+			addWarn(fmt.Sprintf(i18n.T("无法检查目标 %s：%v"), item.Dst, err))
 		}
 		key := normPathKey(item.Dst)
 		if prev, ok := seenDst[key]; ok {
-			addWarn(fmt.Sprintf("目标冲突：%s 同时来自 %s 与 %s", item.Dst, prev, item.Src))
+			addWarn(fmt.Sprintf(i18n.T("目标冲突：%s 同时来自 %s 与 %s"), item.Dst, prev, item.Src))
 		} else {
 			seenDst[key] = item.Src
 		}
@@ -279,7 +280,7 @@ func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 			if len(procs) > 0 {
 				detail = "：" + strings.Join(procs, "、")
 			}
-			addWarn("游戏或 Darner 正在运行" + detail + "，请先退出后再整理。")
+			addWarn(i18n.T("游戏或 Darner 正在运行") + detail + i18n.T("，请先退出后再整理。"))
 		}
 	}
 
@@ -287,7 +288,7 @@ func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 	// elsewhere).
 	if systemEnvScan != nil {
 		for _, ov := range systemEnvScan() {
-			addWarn(fmt.Sprintf("系统环境变量 %s: %s=%s 已设置；独立目录启动时会注入覆盖值，建议清理系统级设置以免其他启动方式仍指向旧目录。", ov.Scope, ov.Name, ov.Value))
+			addWarn(fmt.Sprintf(i18n.T("系统环境变量 %s: %s=%s 已设置；独立目录启动时会注入覆盖值，建议清理系统级设置以免其他启动方式仍指向旧目录。"), ov.Scope, ov.Name, ov.Value))
 		}
 	}
 
@@ -295,10 +296,10 @@ func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 	// keyed by exe name/path, so report the possible mismatch; never run
 	// --mb or elevate privileges automatically.
 	if !strings.EqualFold(basePath(exe), DarnerExeName) {
-		addWarn(fmt.Sprintf("Darner 本体文件名 %s 将在移动时改为 %s；如已用 nv-profile 设置过着色器堆，改名/移动后可能失配，需要以管理员身份重新运行 darner.exe nv-profile --mb 2048（启动器不会自动提权）。", basePath(exe), DarnerExeName))
+		addWarn(fmt.Sprintf(i18n.T("Darner 本体文件名 %s 将在移动时改为 %s；如已用 nv-profile 设置过着色器堆，改名/移动后可能失配，需要以管理员身份重新运行 darner.exe nv-profile --mb 2048（启动器不会自动提权）。"), basePath(exe), DarnerExeName))
 	}
 	if home != "" && samePath(home, exeDir) {
-		addWarn("Darner HOME 与 Darner 目录相同：只移动已识别的 Darner 文件，其他文件保持原位。")
+		addWarn(i18n.T("Darner HOME 与 Darner 目录相同：只移动已识别的 Darner 文件，其他文件保持原位。"))
 	}
 	return plan, nil
 }
@@ -312,14 +313,14 @@ func ScanMove(paths Paths, targetDir string) (MovePlan, error) {
 // the log. Updating the launcher config to the new paths is the UI's job.
 func ExecuteMove(paths Paths, plan MovePlan, progress func(done, total int64, current string)) error {
 	if len(plan.Items) == 0 {
-		return errors.New("移动清单为空")
+		return errors.New(i18n.T("移动清单为空"))
 	}
 	target := cleanMovePath(plan.TargetDir)
 	if target == "" {
-		return errors.New("未指定独立目录")
+		return errors.New(i18n.T("未指定独立目录"))
 	}
 	if strings.TrimSpace(paths.IndependentDir) != "" && samePath(target, paths.IndependentDir) {
-		return errors.New("Darner 已在独立目录中，无需移动")
+		return errors.New(i18n.T("Darner 已在独立目录中，无需移动"))
 	}
 	var err error
 	target, err = validateMoveTarget(paths, target)
@@ -328,7 +329,7 @@ func ExecuteMove(paths Paths, plan MovePlan, progress func(done, total int64, cu
 	}
 	if gameRunningCheck != nil {
 		if running, procs := gameRunningCheck(paths.DarnerExe); running {
-			return fmt.Errorf("游戏或 Darner 正在运行，无法整理：%s", strings.Join(procs, "、"))
+			return fmt.Errorf(i18n.T("游戏或 Darner 正在运行，无法整理：%s"), strings.Join(procs, "、"))
 		}
 	}
 
@@ -346,41 +347,41 @@ func ExecuteMove(paths Paths, plan MovePlan, progress func(done, total int64, cu
 		src := strings.TrimSpace(item.Src)
 		dst := strings.TrimSpace(item.Dst)
 		if src == "" || dst == "" {
-			return errors.New("移动清单包含空路径")
+			return errors.New(i18n.T("移动清单包含空路径"))
 		}
 		if !samePath(dirPath(dst), target) {
-			return fmt.Errorf("目标路径不在独立目录内：%s", dst)
+			return fmt.Errorf(i18n.T("目标路径不在独立目录内：%s"), dst)
 		}
 		key := normPathKey(dst)
 		if seenDst[key] {
-			return fmt.Errorf("移动清单包含重复目标：%s", dst)
+			return fmt.Errorf(i18n.T("移动清单包含重复目标：%s"), dst)
 		}
 		if err := validateMoveSource(paths, exeDir, home, src, dst); err != nil {
 			return err
 		}
 		if _, err := os.Lstat(src); err != nil {
-			return fmt.Errorf("源不存在或无法访问 %s：%w", src, err)
+			return fmt.Errorf(i18n.T("源不存在或无法访问 %s：%w"), src, err)
 		}
 		if _, err := os.Lstat(dst); err == nil {
-			return fmt.Errorf("目标已存在，拒绝覆盖：%s", dst)
+			return fmt.Errorf(i18n.T("目标已存在，拒绝覆盖：%s"), dst)
 		} else if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("无法检查目标 %s：%w", dst, err)
+			return fmt.Errorf(i18n.T("无法检查目标 %s：%w"), dst, err)
 		}
 		if samePath(dst, src) || isWithin(dst, src) {
-			return fmt.Errorf("目标不能位于源内：%s -> %s", src, dst)
+			return fmt.Errorf(i18n.T("目标不能位于源内：%s -> %s"), src, dst)
 		}
 		bytes, files, isDir, err := pathStats(src)
 		if err != nil {
-			return fmt.Errorf("无法扫描源 %s：%w", src, err)
+			return fmt.Errorf(i18n.T("无法扫描源 %s：%w"), src, err)
 		}
 		switch item.Kind {
 		case MoveKindDir:
 			if !isDir {
-				return fmt.Errorf("清单类型不符（应为目录）：%s", src)
+				return fmt.Errorf(i18n.T("清单类型不符（应为目录）：%s"), src)
 			}
 		case MoveKindFile, MoveKindExe:
 			if isDir {
-				return fmt.Errorf("清单类型不符（应为文件）：%s", src)
+				return fmt.Errorf(i18n.T("清单类型不符（应为文件）：%s"), src)
 			}
 		}
 		jobs = append(jobs, moveJob{
@@ -394,7 +395,7 @@ func ExecuteMove(paths Paths, plan MovePlan, progress func(done, total int64, cu
 	}
 
 	if err := os.MkdirAll(target, 0o755); err != nil {
-		return fmt.Errorf("创建独立目录 %s 失败：%w", target, err)
+		return fmt.Errorf(i18n.T("创建独立目录 %s 失败：%w"), target, err)
 	}
 	logPath := joinPath(target, MoveLogFileName)
 	pr := &moveProgress{total: total, cb: progress}
@@ -412,10 +413,10 @@ func ExecuteMove(paths Paths, plan MovePlan, progress func(done, total int64, cu
 		logErr := appendMoveLog(logPath, target, jobs, moved, cause, rollbackErrs, nil)
 		msg := cause.Error()
 		if len(rollbackErrs) > 0 {
-			msg += "；回滚失败：" + strings.Join(rollbackErrs, "；")
+			msg += i18n.T("；回滚失败：") + strings.Join(rollbackErrs, "；")
 		}
 		if logErr != nil {
-			msg += "；写入移动日志失败：" + logErr.Error()
+			msg += i18n.T("；写入移动日志失败：") + logErr.Error()
 		}
 		return errors.New(msg)
 	}
@@ -423,21 +424,21 @@ func ExecuteMove(paths Paths, plan MovePlan, progress func(done, total int64, cu
 	for _, job := range jobs {
 		if err := copyJobToDst(job.item.Src, job.item.Dst, job.isDir, pr); err != nil {
 			_ = removePath(job.item.Dst)
-			return fail(fmt.Errorf("复制 %s 失败：%w", job.item.Src, err))
+			return fail(fmt.Errorf(i18n.T("复制 %s 失败：%w"), job.item.Src, err))
 		}
 		// Verify the copy before deleting the source.
 		b, f, isDir, err := pathStats(job.item.Dst)
 		if err != nil {
 			_ = removePath(job.item.Dst)
-			return fail(fmt.Errorf("校验 %s 失败：%w", job.item.Dst, err))
+			return fail(fmt.Errorf(i18n.T("校验 %s 失败：%w"), job.item.Dst, err))
 		}
 		if isDir != job.isDir || b != job.bytes || f != job.files {
 			_ = removePath(job.item.Dst)
-			return fail(fmt.Errorf("校验 %s 失败：实际 %d 字节/%d 文件，预期 %d/%d", job.item.Dst, b, f, job.bytes, job.files))
+			return fail(fmt.Errorf(i18n.T("校验 %s 失败：实际 %d 字节/%d 文件，预期 %d/%d"), job.item.Dst, b, f, job.bytes, job.files))
 		}
 		moved = append(moved, job)
 		if err := removePath(job.item.Src); err != nil {
-			return fail(fmt.Errorf("删除源 %s 失败：%w", job.item.Src, err))
+			return fail(fmt.Errorf(i18n.T("删除源 %s 失败：%w"), job.item.Src, err))
 		}
 	}
 
@@ -445,15 +446,15 @@ func ExecuteMove(paths Paths, plan MovePlan, progress func(done, total int64, cu
 	for _, job := range moved {
 		b, f, isDir, err := pathStats(job.item.Dst)
 		if err != nil {
-			return fail(fmt.Errorf("最终校验 %s 失败：%w", job.item.Dst, err))
+			return fail(fmt.Errorf(i18n.T("最终校验 %s 失败：%w"), job.item.Dst, err))
 		}
 		if isDir != job.isDir || b != job.bytes || f != job.files {
-			return fail(fmt.Errorf("最终校验 %s 失败：实际 %d 字节/%d 文件，预期 %d/%d", job.item.Dst, b, f, job.bytes, job.files))
+			return fail(fmt.Errorf(i18n.T("最终校验 %s 失败：实际 %d 字节/%d 文件，预期 %d/%d"), job.item.Dst, b, f, job.bytes, job.files))
 		}
 		if _, err := os.Lstat(job.item.Src); err == nil {
-			return fail(fmt.Errorf("最终校验失败：源仍然存在 %s", job.item.Src))
+			return fail(fmt.Errorf(i18n.T("最终校验失败：源仍然存在 %s"), job.item.Src))
 		} else if !errors.Is(err, os.ErrNotExist) {
-			return fail(fmt.Errorf("最终校验无法检查源 %s：%w", job.item.Src, err))
+			return fail(fmt.Errorf(i18n.T("最终校验无法检查源 %s：%w"), job.item.Src, err))
 		}
 	}
 
@@ -473,12 +474,12 @@ func ExecuteMove(paths Paths, plan MovePlan, progress func(done, total int64, cu
 	// also stores config itself after ExecuteMove returns; doing it here keeps
 	// the app consistent even if the caller only reloads.
 	if cfgErr := updateLauncherConfigAfterMove(paths, target, newPaths.DarnerExe); cfgErr != nil {
-		notes = append(notes, fmt.Sprintf("启动器配置未能自动更新（%v）；请由界面保存 independent_dir=%s。", cfgErr, target))
+		notes = append(notes, fmt.Sprintf(i18n.T("启动器配置未能自动更新（%v）；请由界面保存 independent_dir=%s。"), cfgErr, target))
 	} else if cfgNote := launcherConfigUpdatedNote(paths, target); cfgNote != "" {
 		notes = append(notes, cfgNote)
 	}
 	if err := appendMoveLog(logPath, target, jobs, moved, nil, nil, notes); err != nil {
-		return fmt.Errorf("移动已完成，但写入移动日志失败：%w", err)
+		return fmt.Errorf(i18n.T("移动已完成，但写入移动日志失败：%w"), err)
 	}
 	if progress != nil {
 		progress(total, total, pr.lastCurrent)
@@ -494,44 +495,44 @@ func ExecuteMove(paths Paths, plan MovePlan, progress func(done, total int64, cu
 func VerifyMove(paths Paths, plan MovePlan) ([]string, error) {
 	target := cleanMovePath(plan.TargetDir)
 	if target == "" {
-		return nil, errors.New("未指定独立目录")
+		return nil, errors.New(i18n.T("未指定独立目录"))
 	}
 	var notes []string
 	var problems []string
 	for _, item := range plan.Items {
 		if strings.TrimSpace(item.Dst) == "" {
-			problems = append(problems, "清单项缺少目标路径")
+			problems = append(problems, i18n.T("清单项缺少目标路径"))
 			continue
 		}
 		if _, err := os.Lstat(item.Dst); err != nil {
-			problems = append(problems, fmt.Sprintf("目标缺失：%s（%v）", item.Dst, err))
+			problems = append(problems, fmt.Sprintf(i18n.T("目标缺失：%s（%v）"), item.Dst, err))
 			continue
 		}
 		b, f, isDir, err := pathStats(item.Dst)
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("无法检查目标 %s：%v", item.Dst, err))
+			problems = append(problems, fmt.Sprintf(i18n.T("无法检查目标 %s：%v"), item.Dst, err))
 			continue
 		}
 		switch item.Kind {
 		case MoveKindDir:
 			if !isDir {
-				problems = append(problems, fmt.Sprintf("目标类型不符（应为目录）：%s", item.Dst))
+				problems = append(problems, fmt.Sprintf(i18n.T("目标类型不符（应为目录）：%s"), item.Dst))
 			}
 		case MoveKindFile, MoveKindExe:
 			if isDir {
-				problems = append(problems, fmt.Sprintf("目标类型不符（应为文件）：%s", item.Dst))
+				problems = append(problems, fmt.Sprintf(i18n.T("目标类型不符（应为文件）：%s"), item.Dst))
 			}
 		}
 		if item.Bytes != 0 || item.Files != 0 {
 			if b != item.Bytes || f != item.Files {
-				problems = append(problems, fmt.Sprintf("目标大小/文件数不符：%s（实际 %d 字节/%d 文件，预期 %d/%d）", item.Dst, b, f, item.Bytes, item.Files))
+				problems = append(problems, fmt.Sprintf(i18n.T("目标大小/文件数不符：%s（实际 %d 字节/%d 文件，预期 %d/%d）"), item.Dst, b, f, item.Bytes, item.Files))
 			}
 		}
 		if item.Src != "" {
 			if _, err := os.Lstat(item.Src); err == nil {
-				problems = append(problems, fmt.Sprintf("源仍然存在：%s", item.Src))
+				problems = append(problems, fmt.Sprintf(i18n.T("源仍然存在：%s"), item.Src))
 			} else if !errors.Is(err, os.ErrNotExist) {
-				problems = append(problems, fmt.Sprintf("无法检查源 %s：%v", item.Src, err))
+				problems = append(problems, fmt.Sprintf(i18n.T("无法检查源 %s：%v"), item.Src, err))
 			}
 		}
 	}
@@ -597,7 +598,7 @@ func launcherConfigUpdatedNote(paths Paths, target string) string {
 		return ""
 	}
 	if strings.TrimSpace(cfg.IndependentDir) != "" && samePath(cfg.IndependentDir, target) {
-		return "启动器配置已指向独立目录：" + target
+		return i18n.T("启动器配置已指向独立目录：") + target
 	}
 	return ""
 }
@@ -661,7 +662,7 @@ func cleanMovePath(p string) string {
 func validateMoveTarget(paths Paths, target string) (string, error) {
 	target = cleanMovePath(target)
 	if target == "" {
-		return "", errors.New("未选择独立目录")
+		return "", errors.New(i18n.T("未选择独立目录"))
 	}
 	exeDir := strings.TrimSpace(paths.DarnerDir)
 	if exeDir == "" && strings.TrimSpace(paths.DarnerExe) != "" {
@@ -669,15 +670,15 @@ func validateMoveTarget(paths Paths, target string) (string, error) {
 	}
 	for _, root := range []string{exeDir, strings.TrimSpace(paths.Home), strings.TrimSpace(paths.GameDir)} {
 		if root != "" && isWithin(target, root) {
-			return "", fmt.Errorf("目标目录不能位于源目录内：%s", root)
+			return "", fmt.Errorf(i18n.T("目标目录不能位于源目录内：%s"), root)
 		}
 	}
 	if st, err := os.Stat(target); err == nil {
 		if !st.IsDir() {
-			return "", fmt.Errorf("目标路径不是目录：%s", target)
+			return "", fmt.Errorf(i18n.T("目标路径不是目录：%s"), target)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("无法访问目标目录 %s：%w", target, err)
+		return "", fmt.Errorf(i18n.T("无法访问目标目录 %s：%w"), target, err)
 	}
 	return target, nil
 }
@@ -689,14 +690,14 @@ func validateMoveSource(paths Paths, exeDir, home, src, dst string) error {
 	src = cleanMovePath(src)
 	dst = cleanMovePath(dst)
 	if strings.TrimSpace(paths.GameExe) != "" && samePath(src, paths.GameExe) {
-		return fmt.Errorf("拒绝移动游戏本体文件：%s", src)
+		return fmt.Errorf(i18n.T("拒绝移动游戏本体文件：%s"), src)
 	}
 	if strings.TrimSpace(paths.GameDir) != "" && samePath(src, paths.GameDir) {
-		return fmt.Errorf("拒绝移动游戏目录：%s", src)
+		return fmt.Errorf(i18n.T("拒绝移动游戏目录：%s"), src)
 	}
 	if strings.TrimSpace(paths.DarnerExe) != "" && samePath(src, paths.DarnerExe) {
 		if !strings.EqualFold(basePath(dst), DarnerExeName) {
-			return fmt.Errorf("Darner 本体必须改名为 %s：%s", DarnerExeName, dst)
+			return fmt.Errorf(i18n.T("Darner 本体必须改名为 %s：%s"), DarnerExeName, dst)
 		}
 		return nil
 	}
@@ -705,15 +706,15 @@ func validateMoveSource(paths Paths, exeDir, home, src, dst string) error {
 		if exeSideDirs[lower] || exeSideFiles[lower] {
 			return nil
 		}
-		return fmt.Errorf("拒绝移动未识别的 exe 旁文件（可能属于游戏本体）：%s", src)
+		return fmt.Errorf(i18n.T("拒绝移动未识别的 exe 旁文件（可能属于游戏本体）：%s"), src)
 	}
 	if home != "" && samePath(dirPath(src), home) {
 		if strings.EqualFold(basePath(src), FoldersFile) {
-			return fmt.Errorf("拒绝移动 %s：Darner 固定从 %%LOCALAPPDATA%%\\darner\\%s 读取", FoldersFile, FoldersFile)
+			return fmt.Errorf(i18n.T("拒绝移动 %s：Darner 固定从 %%LOCALAPPDATA%%\\darner\\%s 读取"), FoldersFile, FoldersFile)
 		}
 		return nil
 	}
-	return fmt.Errorf("拒绝移动未识别的文件（可能属于游戏本体）：%s", src)
+	return fmt.Errorf(i18n.T("拒绝移动未识别的文件（可能属于游戏本体）：%s"), src)
 }
 
 // pathStats returns total bytes, file count and whether p is a directory.
@@ -888,7 +889,7 @@ func copyFileWithProgress(src, dst string, pr *moveProgress) (retErr error) {
 		return err
 	}
 	if st.Size() != info.Size() {
-		return fmt.Errorf("复制后大小不符：%s 为 %d 字节，源为 %d 字节", dst, st.Size(), info.Size())
+		return fmt.Errorf(i18n.T("复制后大小不符：%s 为 %d 字节，源为 %d 字节"), dst, st.Size(), info.Size())
 	}
 	_ = os.Chtimes(dst, info.ModTime(), info.ModTime())
 	return nil
@@ -923,11 +924,11 @@ func rollbackMovedJob(job moveJob) error {
 
 func rollbackJob(src, dst string, isDir bool, bytes int64, files int) error {
 	if _, err := os.Lstat(dst); err != nil {
-		return fmt.Errorf("目标不存在，无法回滚：%w", err)
+		return fmt.Errorf(i18n.T("目标不存在，无法回滚：%w"), err)
 	}
 	if _, err := os.Lstat(src); err == nil {
 		if err := removePath(src); err != nil {
-			return fmt.Errorf("清理源残留失败：%w", err)
+			return fmt.Errorf(i18n.T("清理源残留失败：%w"), err)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -957,10 +958,10 @@ func rollbackJob(src, dst string, isDir bool, bytes int64, files int) error {
 		return err
 	}
 	if b != bytes || f != files {
-		return fmt.Errorf("回滚后大小不符：%d 字节/%d 文件，预期 %d/%d", b, f, bytes, files)
+		return fmt.Errorf(i18n.T("回滚后大小不符：%d 字节/%d 文件，预期 %d/%d"), b, f, bytes, files)
 	}
 	if err := removePath(dst); err != nil {
-		return fmt.Errorf("删除目标失败：%w", err)
+		return fmt.Errorf(i18n.T("删除目标失败：%w"), err)
 	}
 	return nil
 }
@@ -1012,14 +1013,14 @@ func appendMoveLog(logPath, target string, jobs, moved []moveJob, failure error,
 // or elevates privileges; mismatch/privilege output is returned as a hint.
 func nvProfileCheck(paths Paths) []string {
 	if strings.TrimSpace(paths.IndependentDir) == "" {
-		return []string{"nv-profile 校验跳过：未处于独立目录模式（不裸跑 darner.exe）。"}
+		return []string{i18n.T("nv-profile 校验跳过：未处于独立目录模式（不裸跑 darner.exe）。")}
 	}
 	exe := strings.TrimSpace(paths.DarnerExe)
 	if exe == "" {
 		exe = joinPath(paths.IndependentDir, DarnerExeName)
 	}
 	if !fileExists(exe) {
-		return []string{fmt.Sprintf("nv-profile 校验跳过：未找到 %s", exe)}
+		return []string{fmt.Sprintf(i18n.T("nv-profile 校验跳过：未找到 %s"), exe)}
 	}
 	timeout := nvProfileCheckTimeout
 	if timeout <= 0 {
@@ -1039,12 +1040,12 @@ func nvProfileCheck(paths Paths) []string {
 	}
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			notes = append(notes, "nv-profile 状态检查超时（已带独立目录环境变量，不影响文件移动）。")
+			notes = append(notes, i18n.T("nv-profile 状态检查超时（已带独立目录环境变量，不影响文件移动）。"))
 		} else {
-			notes = append(notes, fmt.Sprintf("nv-profile 状态检查未能完成（%v；已带独立目录环境变量，不影响文件移动）。", err))
+			notes = append(notes, fmt.Sprintf(i18n.T("nv-profile 状态检查未能完成（%v；已带独立目录环境变量，不影响文件移动）。"), err))
 		}
 	} else if len(notes) == 0 {
-		notes = append(notes, "nv-profile 状态检查已完成（只读，已带独立目录环境变量）。")
+		notes = append(notes, i18n.T("nv-profile 状态检查已完成（只读，已带独立目录环境变量）。"))
 	}
 	return notes
 }

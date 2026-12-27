@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"io"
 	"os"
 	"path/filepath"
@@ -24,15 +25,15 @@ const (
 func toolDisplayName(tool string) string {
 	switch tool {
 	case core.ToolPreload:
-		return "预编译着色器"
+		return i18n.T("预编译着色器")
 	case core.ToolClearShaders:
-		return "清理着色器缓存"
+		return i18n.T("清理着色器缓存")
 	case core.ToolZipLogs:
-		return "打包日志"
+		return i18n.T("打包日志")
 	case core.ToolNVProfile:
-		return "检查 NVIDIA 着色器堆"
+		return i18n.T("检查 NVIDIA 着色器堆")
 	case core.ToolGetXess:
-		return "获取 XeSS 帧生成文件"
+		return i18n.T("获取 XeSS 帧生成文件")
 	default:
 		return tool
 	}
@@ -40,9 +41,9 @@ func toolDisplayName(tool string) string {
 
 func (a *App) toolsPage() {
 	a.frameContentPadding(func() {
-		a.pageHeader("工具与日志", "预编译着色器、清理缓存、打包日志、打开常用目录、独立目录整理、存档管理与迁移；破坏性操作在游戏运行中锁定。")
+		a.pageHeader(i18n.T("工具与日志"), i18n.T("预编译着色器、清理缓存、打包日志、打开常用目录、独立目录整理、存档管理与迁移；破坏性操作在游戏运行中锁定。"))
 		if a.running {
-			mgo.Text("游戏运行中：工具执行与存档迁移已锁定（存档导入同样锁定，导出仍可用）；打开文件夹与查看日志仍可用（退出游戏后自动解锁）。").
+			mgo.Text(i18n.T("游戏运行中：工具执行与存档迁移已锁定（存档导入同样锁定，导出仍可用）；打开文件夹与查看日志仍可用（退出游戏后自动解锁）。")).
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 		}
 		a.toolsActionsCard()
@@ -69,18 +70,18 @@ func (a *App) toolsPage() {
 func (a *App) toolsActionsCard() {
 	toolBusy := a.toolRunning != ""
 	lock := a.running || toolBusy
-	card("Darner 工具", "直接运行 darner.exe 子命令；输出实时显示在下方", func() {
+	card(i18n.T("Darner 工具"), i18n.T("直接运行 darner.exe 子命令；输出实时显示在下方"), func() {
 		cardRows(func() {
-			preloadDesc := "运行 darner.exe preload，提前翻译着色器并构建管线；流式输出可随时取消。"
+			preloadDesc := i18n.T("运行 darner.exe preload，提前翻译着色器并构建管线；流式输出可随时取消。")
 			if a.toolRunning == core.ToolPreload {
-				preloadDesc = "正在运行 darner.exe preload…"
+				preloadDesc = i18n.T("正在运行 darner.exe preload…")
 			}
-			row("预编译着色器", preloadDesc, "", false, func() {
-				label := "开始预编译"
+			row(i18n.T("预编译着色器"), preloadDesc, "", false, func() {
+				label := i18n.T("开始预编译")
 				if a.toolRunning == core.ToolPreload {
-					label = "预编译中…"
+					label = i18n.T("预编译中…")
 				}
-				btn := smallButtonNamed("开始预编译着色器", label, func() {
+				btn := smallButtonNamed(i18n.T("开始预编译着色器"), label, func() {
 					a.startTool(core.ToolPreload)
 				})
 				if lock {
@@ -88,19 +89,19 @@ func (a *App) toolsActionsCard() {
 				}
 				_ = btn
 			})
-			row("清理着色器缓存", "运行 darner.exe clear-shaders，删除已生成的着色器与管线缓存；下次启动会重新生成（耗时较长），不影响存档与设置。", "", false, func() {
-				btn := smallButtonDanger("清理缓存…", func() { a.askClearShaders() })
+			row(i18n.T("清理着色器缓存"), i18n.T("运行 darner.exe clear-shaders，删除已生成的着色器与管线缓存；下次启动会重新生成（耗时较长），不影响存档与设置。"), "", false, func() {
+				btn := smallButtonDanger(i18n.T("清理缓存…"), func() { a.askClearShaders() })
 				if lock {
 					btn = btn.Disabled(true)
 				}
 				_ = btn
 			})
-			row("打包日志", "运行 darner.exe zip-logs 把日志与设置打包为 ZIP；完成后打开日志目录。", "", false, func() {
-				label := "开始打包"
+			row(i18n.T("打包日志"), i18n.T("运行 darner.exe zip-logs 把日志与设置打包为 ZIP；完成后打开日志目录。"), "", false, func() {
+				label := i18n.T("开始打包")
 				if a.toolRunning == core.ToolZipLogs {
-					label = "打包中…"
+					label = i18n.T("打包中…")
 				}
-				btn := smallButtonNamed("开始打包日志", label, func() {
+				btn := smallButtonNamed(i18n.T("开始打包日志"), label, func() {
 					a.startTool(core.ToolZipLogs)
 				})
 				if lock {
@@ -108,12 +109,12 @@ func (a *App) toolsActionsCard() {
 				}
 				_ = btn
 			})
-			row("NVIDIA 着色器堆", "只读检查 NVIDIA 着色器堆配置（darner.exe nv-profile）；不修改驱动设置，需要管理员权限的设置不在此处执行。", "", false, func() {
-				label := "检查状态"
+			row(i18n.T("NVIDIA 着色器堆"), i18n.T("只读检查 NVIDIA 着色器堆配置（darner.exe nv-profile）；不修改驱动设置，需要管理员权限的设置不在此处执行。"), "", false, func() {
+				label := i18n.T("检查状态")
 				if a.toolRunning == core.ToolNVProfile {
-					label = "检查中…"
+					label = i18n.T("检查中…")
 				}
-				btn := smallButtonNamed("检查 NVIDIA 着色器堆状态", label, func() {
+				btn := smallButtonNamed(i18n.T("检查 NVIDIA 着色器堆状态"), label, func() {
 					a.startTool(core.ToolNVProfile)
 				})
 				if lock {
@@ -121,12 +122,12 @@ func (a *App) toolsActionsCard() {
 				}
 				_ = btn
 			})
-			row("XeSS 帧生成文件", "运行 darner.exe get-xess 获取 Intel XeSS 帧生成文件到 Darner 文件夹 intel-xess\\（上游校验 SHA-256）；选 XeSS 帧生成时需要。", "", true, func() {
-				label := "开始获取"
+			row(i18n.T("XeSS 帧生成文件"), i18n.T("运行 darner.exe get-xess 获取 Intel XeSS 帧生成文件到 Darner 文件夹 intel-xess\\（上游校验 SHA-256）；选 XeSS 帧生成时需要。"), "", true, func() {
+				label := i18n.T("开始获取")
 				if a.toolRunning == core.ToolGetXess {
-					label = "获取中…"
+					label = i18n.T("获取中…")
 				}
-				btn := smallButtonNamed("获取 XeSS 帧生成文件", label, func() {
+				btn := smallButtonNamed(i18n.T("获取 XeSS 帧生成文件"), label, func() {
 					a.startTool(core.ToolGetXess)
 				})
 				if lock {
@@ -139,23 +140,23 @@ func (a *App) toolsActionsCard() {
 }
 
 func (a *App) toolLogCard() {
-	hint := "流式输出（最多保留 " + fmt.Sprintf("%d", maxToolLogShown) + " 行）"
+	hint := i18n.T("流式输出（最多保留 ") + fmt.Sprintf("%d", maxToolLogShown) + i18n.T(" 行）")
 	if a.toolRunning != "" {
-		hint = "正在运行：" + toolDisplayName(a.toolRunning)
+		hint = i18n.T("正在运行：") + toolDisplayName(a.toolRunning)
 	}
-	card("输出", hint, func() {
+	card(i18n.T("输出"), hint, func() {
 		mgo.Column().Style(s.Padding(10, 20, 16), s.Gap(8)).Children(func() {
 			mgo.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-				status := "空闲"
+				status := i18n.T("空闲")
 				if a.toolRunning != "" {
-					status = "正在运行：" + toolDisplayName(a.toolRunning)
+					status = i18n.T("正在运行：") + toolDisplayName(a.toolRunning)
 				}
 				mgo.Text(status).Style(s.FontSize(12), s.TextColor(colTextMuted), s.Grow(1))
 				if a.toolRunning != "" {
-					btn := smallButtonDanger("取消", a.cancelTool)
+					btn := smallButtonDanger(i18n.T("取消"), a.cancelTool)
 					_ = btn
 				} else if len(a.toolLog) > 0 {
-					btn := smallButtonNamed("清空工具输出", "清空输出", func() {
+					btn := smallButtonNamed(i18n.T("清空工具输出"), i18n.T("清空输出"), func() {
 						a.toolLog = nil
 						a.toolLogRev.Set(a.toolLogRev.Peek() + 1)
 						a.bump()
@@ -232,34 +233,34 @@ func (a *App) confirmClearShaders() {
 }
 
 func (a *App) clearShadersDialog() {
-	mgo.AlertDialog(a.clearConfirmOpen, "清理着色器缓存？", func() string {
-		return "将运行 darner.exe clear-shaders，删除已生成的着色器与管线缓存。" +
-			"不清除存档与设置；下次启动会重新生成缓存，首次进入游戏可能明显变慢。"
+	mgo.AlertDialog(a.clearConfirmOpen, i18n.T("清理着色器缓存？"), func() string {
+		return i18n.T("将运行 darner.exe clear-shaders，删除已生成的着色器与管线缓存。") +
+			i18n.T("不清除存档与设置；下次启动会重新生成缓存，首次进入游戏可能明显变慢。")
 	},
-		mgo.AlertButton{Label: "取消"},
-		mgo.AlertButton{Label: "清理缓存", Destructive: true, OnClick: a.confirmClearShaders},
+		mgo.AlertButton{Label: i18n.T("取消")},
+		mgo.AlertButton{Label: i18n.T("清理缓存"), Destructive: true, OnClick: a.confirmClearShaders},
 	)
 }
 
 func (a *App) startTool(tool string) {
 	label := toolDisplayName(tool)
 	if a.running {
-		a.setMessage("游戏运行中，已锁定工具操作。")
+		a.setMessage(i18n.T("游戏运行中，已锁定工具操作。"))
 		a.bump()
 		return
 	}
 	if a.toolRunning != "" {
-		a.setMessage("已有工具在运行，请等待完成或先取消。")
+		a.setMessage(i18n.T("已有工具在运行，请等待完成或先取消。"))
 		a.bump()
 		return
 	}
 	if task := a.foregroundBusyTask(); task != "" {
-		a.setMessage(task + "进行中，请等待完成后再运行工具。")
+		a.setMessage(task + i18n.T("进行中，请等待完成后再运行工具。"))
 		a.bump()
 		return
 	}
 	if validateDarnerExeUI(a.paths.DarnerExe) != nil {
-		a.setMessage("未定位 darner.exe。")
+		a.setMessage(i18n.T("未定位 darner.exe。"))
 		a.bump()
 		return
 	}
@@ -268,7 +269,7 @@ func (a *App) startTool(tool string) {
 	a.toolCancel = cancel
 	a.toolLog = nil
 	a.appendToolLog("> " + label)
-	a.setMessage("正在执行：" + label + "…")
+	a.setMessage(i18n.T("正在执行：") + label + "…")
 	a.bump()
 
 	post := func(fn func()) {
@@ -307,24 +308,24 @@ func (a *App) finishTool(tool, label string, err error) {
 	a.toolCancel = nil
 	switch {
 	case errors.Is(err, context.Canceled):
-		a.appendToolLog("已取消")
-		a.setMessage("已取消：" + label)
+		a.appendToolLog(i18n.T("已取消"))
+		a.setMessage(i18n.T("已取消：") + label)
 	case err != nil:
-		a.appendToolLog("失败：" + err.Error())
-		a.setMessage(label + "失败：" + err.Error())
+		a.appendToolLog(i18n.T("失败：") + err.Error())
+		a.setMessage(label + i18n.T("失败：") + err.Error())
 	default:
-		a.appendToolLog("完成")
+		a.appendToolLog(i18n.T("完成"))
 		if tool == core.ToolZipLogs {
 			dir := core.LogDir(a.paths)
 			if dir == "" {
-				a.setMessage("日志已打包。")
+				a.setMessage(i18n.T("日志已打包。"))
 			} else if openErr := a.opts.OpenFolder(dir); openErr != nil {
-				a.setMessage("日志已打包，但无法打开日志目录：" + openErr.Error() + "（目录：" + dir + "）")
+				a.setMessage(i18n.T("日志已打包，但无法打开日志目录：") + openErr.Error() + i18n.T("（目录：") + dir + "）")
 			} else {
-				a.setMessage("日志已打包，已打开日志目录：" + dir)
+				a.setMessage(i18n.T("日志已打包，已打开日志目录：") + dir)
 			}
 		} else {
-			a.setMessage("已完成：" + label)
+			a.setMessage(i18n.T("已完成：") + label)
 		}
 	}
 	a.bump()
@@ -335,7 +336,7 @@ func (a *App) cancelTool() {
 		return
 	}
 	a.toolCancel()
-	a.setMessage("正在取消：" + toolDisplayName(a.toolRunning) + "…")
+	a.setMessage(i18n.T("正在取消：") + toolDisplayName(a.toolRunning) + "…")
 	a.bump()
 }
 
@@ -348,17 +349,17 @@ type folderTarget struct {
 func (a *App) folderTargets() []folderTarget {
 	modsDir := a.effectiveModsDir()
 	return []folderTarget{
-		{"Darner 目录", "打开 Darner 目录", a.paths.DarnerDir},
-		{"游戏目录", "打开游戏目录", a.paths.GameDir},
-		{"data 目录", "打开 data 目录", a.paths.DataDir},
-		{"cache 目录", "打开 cache 目录", a.paths.CacheDir},
-		{"日志目录", "打开日志目录", core.LogDir(a.paths)},
-		{"模组目录", "打开模组目录", modsDir},
+		{i18n.T("Darner 目录"), i18n.T("打开 Darner 目录"), a.paths.DarnerDir},
+		{i18n.T("游戏目录"), i18n.T("打开游戏目录"), a.paths.GameDir},
+		{i18n.T("data 目录"), i18n.T("打开 data 目录"), a.paths.DataDir},
+		{i18n.T("cache 目录"), i18n.T("打开 cache 目录"), a.paths.CacheDir},
+		{i18n.T("日志目录"), i18n.T("打开日志目录"), core.LogDir(a.paths)},
+		{i18n.T("模组目录"), i18n.T("打开模组目录"), modsDir},
 	}
 }
 
 func (a *App) openFoldersCard() {
-	card("打开文件夹", "在 Explorer 中定位 Darner 相关目录", func() {
+	card(i18n.T("打开文件夹"), i18n.T("在 Explorer 中定位 Darner 相关目录"), func() {
 		mgo.Row().
 			Style(s.Padding(12, 20, 16), s.Width(s.Fill), s.Gap(8), s.Wrap(true), s.Direction(s.Horizontal)).
 			Children(func() {
@@ -383,7 +384,7 @@ func (a *App) openFoldersCard() {
 									s.TextColor(colText),
 									s.Grow(1),
 								)
-								btn := smallButtonNamed(t.Action, "打开", func() { a.openFolderPath(t.Path, t.Title) })
+								btn := smallButtonNamed(t.Action, i18n.T("打开"), func() { a.openFolderPath(t.Path, t.Title) })
 								if t.Path == "" {
 									btn = btn.Disabled(true)
 								}
@@ -391,7 +392,7 @@ func (a *App) openFoldersCard() {
 							})
 							pathText := t.Path
 							if pathText == "" {
-								pathText = "未定位"
+								pathText = i18n.T("未定位")
 							}
 							mgo.Text(pathText).Style(
 								s.FontSize(11),
@@ -407,15 +408,15 @@ func (a *App) openFoldersCard() {
 
 func (a *App) openFolderPath(path, label string) {
 	if strings.TrimSpace(path) == "" {
-		a.setMessage("未定位" + label + "。")
+		a.setMessage(i18n.T("未定位") + label + "。")
 		a.bump()
 		return
 	}
 	done := func(err error) {
 		if err != nil {
-			a.setMessage("无法打开" + label + "：" + err.Error())
+			a.setMessage(i18n.T("无法打开") + label + "：" + err.Error())
 		} else {
-			a.setMessage("已打开" + label + "：" + path)
+			a.setMessage(i18n.T("已打开") + label + "：" + path)
 		}
 		a.bump()
 	}
@@ -431,11 +432,11 @@ func (a *App) openFolderPath(path, label string) {
 
 func (a *App) latestLogCard() {
 	path := a.latestLogPath
-	desc := "在页内显示最新 Darner 游玩日志的尾部（最多 200 行），不调用外部编辑器。"
+	desc := i18n.T("在页内显示最新 Darner 游玩日志的尾部（最多 200 行），不调用外部编辑器。")
 	if a.latestLogShown && path != "" {
 		desc = path
 	}
-	card("最新日志", "play.log / darner-play-*.log", func() {
+	card(i18n.T("最新日志"), "play.log / darner-play-*.log", func() {
 		mgo.Column().Style(s.Padding(10, 20, 16), s.Gap(8)).Children(func() {
 			mgo.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
 				mgo.Text(desc).Style(
@@ -445,7 +446,7 @@ func (a *App) latestLogCard() {
 					s.Grow(1),
 					s.SingleLine(true),
 				)
-				btn := smallButtonNamed("查看最新日志", "查看最新日志", a.onShowLatestLog)
+				btn := smallButtonNamed(i18n.T("查看最新日志"), i18n.T("查看最新日志"), a.onShowLatestLog)
 				_ = btn
 			})
 			if a.latestLogShown && a.latestLogErr != "" {
@@ -484,24 +485,24 @@ func (a *App) onShowLatestLog() {
 	a.latestLogText = ""
 	a.latestLogErr = ""
 	if !ok || path == "" {
-		a.latestLogErr = "尚未找到 Darner 游玩日志；首次启动游戏后生成。"
-		a.setMessage("未找到最新日志。")
+		a.latestLogErr = i18n.T("尚未找到 Darner 游玩日志；首次启动游戏后生成。")
+		a.setMessage(i18n.T("未找到最新日志。"))
 		a.bump()
 		return
 	}
 	tail, err := readLogTail(path, maxLatestLogBytes, maxLatestLogLines)
 	if err != nil {
-		a.latestLogErr = "读取日志失败：" + err.Error()
-		a.setMessage("读取日志失败：" + err.Error())
+		a.latestLogErr = i18n.T("读取日志失败：") + err.Error()
+		a.setMessage(i18n.T("读取日志失败：") + err.Error())
 		a.bump()
 		return
 	}
 	a.latestLogPath = path
 	a.latestLogText = tail
 	if strings.TrimSpace(tail) == "" {
-		a.latestLogErr = "最新日志为空。"
+		a.latestLogErr = i18n.T("最新日志为空。")
 	}
-	a.setMessage("已读取最新日志尾部：" + path)
+	a.setMessage(i18n.T("已读取最新日志尾部：") + path)
 	a.bump()
 }
 
@@ -571,38 +572,38 @@ func (a *App) saveMigrationCard() {
 	dst := a.saveDstTarget()
 	srcDesc := src
 	if srcDesc == "" {
-		srcDesc = "未选择（请选择其他安装的 saves 文件夹，例如 vodka / LMB / 旧版 Darner 的存档目录）"
+		srcDesc = i18n.T("未选择（请选择其他安装的 saves 文件夹，例如 vodka / LMB / 旧版 Darner 的存档目录）")
 	}
 	dstDesc := dst
 	if dstDesc == "" {
-		dstDesc = "未定位当前 Darner 的 saves 目录"
+		dstDesc = i18n.T("未定位当前 Darner 的 saves 目录")
 	}
-	card("存档迁移", "在 vodka / LMB / Darner 等安装之间复制 saves 文件夹", func() {
+	card(i18n.T("存档迁移"), i18n.T("在 vodka / LMB / Darner 等安装之间复制 saves 文件夹"), func() {
 		mgo.Column().Style(s.Padding(6, 20, 16), s.Gap(2)).Children(func() {
-			mgo.Text("迁移前会先备份：若目标文件夹已存在且非空，会先整体改名为 <目标>.bak-<时间戳>，再复制源文件夹内容；源文件夹不会被修改。").
+			mgo.Text(i18n.T("迁移前会先备份：若目标文件夹已存在且非空，会先整体改名为 <目标>.bak-<时间戳>，再复制源文件夹内容；源文件夹不会被修改。")).
 				Style(s.FontSize(12), s.TextColor(colAmber), s.LineHeight(1.5), s.Padding(6, 0, 8, 0))
-			mgo.Text("仅迁移存档文件夹（saves），不复制 settings.ini、temp 或 storage；如需迁移账号/成就等数据，请手动复制 storage 或使用 Darner 的 F1 导入。迁移前请退出游戏。").
+			mgo.Text(i18n.T("仅迁移存档文件夹（saves），不复制 settings.ini、temp 或 storage；如需迁移账号/成就等数据，请手动复制 storage 或使用 Darner 的 F1 导入。迁移前请退出游戏。")).
 				Style(s.FontSize(12), s.TextColor(colTextFaint), s.LineHeight(1.5), s.Padding(0, 0, 8, 0))
-			row("源存档文件夹", srcDesc, "", false, func() {
-				btn := smallButtonNamed("选择源存档文件夹", "选择源文件夹…", func() { a.chooseSaveSrc() })
+			row(i18n.T("源存档文件夹"), srcDesc, "", false, func() {
+				btn := smallButtonNamed(i18n.T("选择源存档文件夹"), i18n.T("选择源文件夹…"), func() { a.chooseSaveSrc() })
 				if a.running || a.saving {
 					btn = btn.Disabled(true)
 				}
 				_ = btn
 			})
-			row("目标存档文件夹", dstDesc, "", false, func() {
+			row(i18n.T("目标存档文件夹"), dstDesc, "", false, func() {
 				mgo.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					choose := smallButtonNamed("选择目标存档文件夹", "选择目标文件夹…", func() { a.chooseSaveDst() })
+					choose := smallButtonNamed(i18n.T("选择目标存档文件夹"), i18n.T("选择目标文件夹…"), func() { a.chooseSaveDst() })
 					if a.running || a.saving {
 						choose = choose.Disabled(true)
 					}
 					_ = choose
-					reset := smallButtonNamed("使用当前 Darner 存档目录", "使用当前存档目录", func() {
+					reset := smallButtonNamed(i18n.T("使用当前 Darner 存档目录"), i18n.T("使用当前存档目录"), func() {
 						if a.running || a.saving {
 							return
 						}
 						a.saveDstDir = ""
-						a.setMessage("目标存档文件夹已重置为当前 Darner 存档目录：" + a.defaultSaveDstDir())
+						a.setMessage(i18n.T("目标存档文件夹已重置为当前 Darner 存档目录：") + a.defaultSaveDstDir())
 						a.bump()
 					})
 					if a.running || a.saving || strings.TrimSpace(a.saveDstDir) == "" {
@@ -612,13 +613,13 @@ func (a *App) saveMigrationCard() {
 				})
 			})
 			mgo.Row().Style(s.Width(s.Fill), s.Padding(12, 0, 0, 0), s.Gap(10), s.Align(s.Center)).Children(func() {
-				btn := smallButton("开始迁移存档", a.startSaveMigration)
+				btn := smallButton(i18n.T("开始迁移存档"), a.startSaveMigration)
 				if a.running || a.saving || src == "" || dst == "" {
 					btn = btn.Disabled(true)
 				}
 				_ = btn
 				if a.saving {
-					mgo.Text("正在迁移存档…").Style(s.FontSize(12), s.TextColor(colTextMuted))
+					mgo.Text(i18n.T("正在迁移存档…")).Style(s.FontSize(12), s.TextColor(colTextMuted))
 				}
 			})
 			if a.saveResult != "" {
@@ -637,12 +638,12 @@ func (a *App) chooseSaveSrc() {
 	if a.running || a.saving {
 		return
 	}
-	a.afterDialog(a.pickDir("选择源存档文件夹（saves）"), func(path string) {
+	a.afterDialog(a.pickDir(i18n.T("选择源存档文件夹（saves）")), func(path string) {
 		if a.running || a.saving {
 			return
 		}
 		a.saveSrcDir = path
-		a.setMessage("已选择源存档文件夹：" + path)
+		a.setMessage(i18n.T("已选择源存档文件夹：") + path)
 		a.bump()
 	})
 }
@@ -651,36 +652,36 @@ func (a *App) chooseSaveDst() {
 	if a.running || a.saving {
 		return
 	}
-	a.afterDialog(a.pickDir("选择目标存档文件夹（saves）"), func(path string) {
+	a.afterDialog(a.pickDir(i18n.T("选择目标存档文件夹（saves）")), func(path string) {
 		if a.running || a.saving {
 			return
 		}
 		a.saveDstDir = path
-		a.setMessage("已选择目标存档文件夹：" + path)
+		a.setMessage(i18n.T("已选择目标存档文件夹：") + path)
 		a.bump()
 	})
 }
 
 func (a *App) startSaveMigration() {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定存档迁移。")
+		a.setMessage(i18n.T("游戏运行中，已锁定存档迁移。"))
 		a.bump()
 		return
 	}
 	if a.saving {
-		a.setMessage("存档迁移正在进行中，请稍候。")
+		a.setMessage(i18n.T("存档迁移正在进行中，请稍候。"))
 		a.bump()
 		return
 	}
 	src := strings.TrimSpace(a.saveSrcDir)
 	dst := strings.TrimSpace(a.saveDstTarget())
 	if src == "" {
-		a.setMessage("请先选择源存档文件夹。")
+		a.setMessage(i18n.T("请先选择源存档文件夹。"))
 		a.bump()
 		return
 	}
 	if dst == "" {
-		a.setMessage("请先选择目标存档文件夹。")
+		a.setMessage(i18n.T("请先选择目标存档文件夹。"))
 		a.bump()
 		return
 	}
@@ -688,19 +689,19 @@ func (a *App) startSaveMigration() {
 	// the copy walk into itself, src inside dst gets renamed away with the
 	// destination backup before anything is copied.
 	if a.moveBusy || a.moveScanning || a.toolRunning != "" || a.saveBusy != "" {
-		a.setMessage("已有其他任务进行中，请等待完成后再迁移存档。")
+		a.setMessage(i18n.T("已有其他任务进行中，请等待完成后再迁移存档。"))
 		a.bump()
 		return
 	}
 	if movePathUnder(dst, src) || movePathUnder(src, dst) {
-		a.setMessage("源与目标存档文件夹不能相同或相互包含，请重新选择。")
+		a.setMessage(i18n.T("源与目标存档文件夹不能相同或相互包含，请重新选择。"))
 		a.bump()
 		return
 	}
 	a.saving = true
 	a.saveResult = ""
 	a.saveResultErr = false
-	a.setMessage("正在迁移存档…")
+	a.setMessage(i18n.T("正在迁移存档…"))
 	a.bump()
 
 	post := func(fn func()) {
@@ -716,19 +717,19 @@ func (a *App) startSaveMigration() {
 			a.saving = false
 			if err != nil {
 				a.saveResultErr = true
-				a.saveResult = "迁移失败：" + err.Error()
-				a.setMessage("存档迁移失败：" + err.Error())
+				a.saveResult = i18n.T("迁移失败：") + err.Error()
+				a.setMessage(i18n.T("存档迁移失败：") + err.Error())
 				a.bump()
 				return
 			}
 			if res.BackupDir != "" {
-				a.saveResult = fmt.Sprintf("已迁移 %d 个文件（%s）；目标原有内容已备份至：%s",
+				a.saveResult = fmt.Sprintf(i18n.T("已迁移 %d 个文件（%s）；目标原有内容已备份至：%s"),
 					res.FilesCopied, formatModSize(res.BytesCopied), res.BackupDir)
 			} else {
-				a.saveResult = fmt.Sprintf("已迁移 %d 个文件（%s）；目标目录此前为空，无需备份。",
+				a.saveResult = fmt.Sprintf(i18n.T("已迁移 %d 个文件（%s）；目标目录此前为空，无需备份。"),
 					res.FilesCopied, formatModSize(res.BytesCopied))
 			}
-			a.setMessage("存档迁移完成：已复制 " + fmt.Sprintf("%d", res.FilesCopied) + " 个文件。")
+			a.setMessage(i18n.T("存档迁移完成：已复制 ") + fmt.Sprintf("%d", res.FilesCopied) + i18n.T(" 个文件。"))
 			a.bump()
 		})
 	}

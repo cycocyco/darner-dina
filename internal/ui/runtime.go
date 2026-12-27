@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,11 +23,11 @@ func (a *App) runtimePage() {
 	a.frameContentPadding(func() {
 		a.runtimePageHeader()
 		if a.running {
-			mgo.Text("游戏运行中：运行时下载与替换已锁定（含复用；退出游戏后自动解锁）。").
+			mgo.Text(i18n.T("游戏运行中：运行时下载与替换已锁定（含复用；退出游戏后自动解锁）。")).
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 		}
 		if a.paths.DarnerExe == "" {
-			mgo.Text("未定位 darner.exe：运行时路径可能不完整，下载与复用不可用。").
+			mgo.Text(i18n.T("未定位 darner.exe：运行时路径可能不完整，下载与复用不可用。")).
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 		}
 		a.runtimeListCard(a.runtimes)
@@ -42,15 +43,15 @@ func (a *App) runtimePage() {
 // text (lee asked for no help icon / hover tooltip).
 func (a *App) runtimePageHeader() {
 	mgo.Column().Style(s.Padding(4, 0, 0, 0), s.Gap(4)).Children(func() {
-		mgo.Text("运行时").Style(
+		mgo.Text(i18n.T("运行时")).Style(
 			s.FontSize(21),
 			s.FontWeight(s.Semibold),
 			s.TextColor(colText),
 			s.LetterSpacing(0.2),
 		)
-		mgo.Text("检测游戏所需的图形运行时组件；启动器只负责检测、下载、复用与归置，不内嵌任何组件文件。").
+		mgo.Text(i18n.T("检测游戏所需的图形运行时组件；启动器只负责检测、下载、复用与归置，不内嵌任何组件文件。")).
 			Style(s.FontSize(13), s.TextColor(colTextFaint))
-		mgo.Text(runtimeReuseTip).
+		mgo.Text(i18n.T(runtimeReuseTip)).
 			Style(s.FontSize(12.5), s.TextColor(colTextMuted))
 		a.downloadSourceRow()
 	})
@@ -65,8 +66,8 @@ func (a *App) downloadSourceRow() {
 	}
 	sig := mgo.NewSignal(idx)
 	mgo.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(4, 0, 0, 0)).Children(func() {
-		mgo.Text("下载源").Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.NoShrink(true))
-		seg := segmentedControl(sig, "官方直连", "国内镜像加速")
+		mgo.Text(i18n.T("下载源")).Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.NoShrink(true))
+		seg := segmentedControl(sig, i18n.T("官方直连"), i18n.T("国内镜像加速"))
 		if a.downloadingID != "" {
 			seg.Element = seg.Element.Disabled(true)
 		}
@@ -79,7 +80,7 @@ func (a *App) downloadSourceRow() {
 			a.saveConfig()
 			a.bump()
 		})
-		mgo.Text("镜像为第三方加速服务，文件经 SHA256 校验，失败自动回退官方源。").
+		mgo.Text(i18n.T("镜像为第三方加速服务，文件经 SHA256 校验，失败自动回退官方源。")).
 			Style(s.FontSize(12), s.TextColor(colTextMuted))
 	})
 }
@@ -101,10 +102,10 @@ func (a *App) runtimeListCard(items []core.RuntimeItem) {
 			installed++
 		}
 	}
-	card("运行时清单", fmt.Sprintf("已安装 %d / %d", installed, len(items)), func() {
+	card(i18n.T("运行时清单"), fmt.Sprintf(i18n.T("已安装 %d / %d"), installed, len(items)), func() {
 		if len(items) == 0 {
 			mgo.Column().Style(s.Padding(16, 20, 20)).Children(func() {
-				mgo.Text("未检测到运行时项。请确认已定位 darner.exe 与游戏目录。").
+				mgo.Text(i18n.T("未检测到运行时项。请确认已定位 darner.exe 与游戏目录。")).
 					Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.55))
 			})
 			return
@@ -120,10 +121,10 @@ func (a *App) runtimeListCard(items []core.RuntimeItem) {
 func runtimeDetailLine(item core.RuntimeItem) string {
 	var parts []string
 	if v := strings.TrimSpace(item.Version); v != "" {
-		parts = append(parts, "版本："+v)
+		parts = append(parts, i18n.T("版本：")+v)
 	}
 	if p := strings.TrimSpace(item.Path); p != "" {
-		parts = append(parts, "路径："+p)
+		parts = append(parts, i18n.T("路径：")+p)
 	}
 	if item.SizeMB > 0 {
 		parts = append(parts, fmt.Sprintf("%d MB", item.SizeMB))
@@ -133,15 +134,15 @@ func runtimeDetailLine(item core.RuntimeItem) string {
 
 func (a *App) runtimeRow(item core.RuntimeItem, last bool) {
 	statusColor := colAmber
-	statusText := "未安装"
+	statusText := i18n.T("未安装")
 	if item.Installed {
 		statusColor = colGreen
-		statusText = "已安装"
+		statusText = i18n.T("已安装")
 	}
 	if item.ID == core.RuntimeMFG {
-		statusText = "未找到"
+		statusText = i18n.T("未找到")
 		if item.Installed {
-			statusText = "已找到"
+			statusText = i18n.T("已找到")
 		}
 	}
 	rowStyle := s.Of(
@@ -204,14 +205,14 @@ func (a *App) runtimeRow(item core.RuntimeItem, last bool) {
 				a.runtimeProgressRow(item)
 			}
 			if a.runtimeErrID == item.ID && a.runtimeErr != "" {
-				mgo.Text("下载失败："+a.runtimeErr).Style(
+				mgo.Text(i18n.T("下载失败：")+a.runtimeErr).Style(
 					s.FontSize(11.5),
 					s.TextColor(colRed),
 					s.LineHeight(1.45),
 				)
 			}
 			if a.reuseErrID == item.ID && a.reuseErr != "" {
-				mgo.Text("复用失败："+a.reuseErr).Style(
+				mgo.Text(i18n.T("复用失败：")+a.reuseErr).Style(
 					s.FontSize(11.5),
 					s.TextColor(colRed),
 					s.LineHeight(1.45),
@@ -221,11 +222,11 @@ func (a *App) runtimeRow(item core.RuntimeItem, last bool) {
 		mgo.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
 			if runtimeReusable(item) {
 				reusing := a.reusingID == item.ID
-				label := "复用"
+				label := i18n.T("复用")
 				if reusing {
-					label = "复用中…"
+					label = i18n.T("复用中…")
 				}
-				btn := smallButtonNamed("复用 "+item.Name, label, func() { a.startRuntimeReuse(item) })
+				btn := smallButtonNamed(i18n.T("复用 ")+item.Name, label, func() { a.startRuntimeReuse(item) })
 				if reusing || a.running || a.paths.DarnerExe == "" ||
 					a.downloadingID != "" || (a.reusingID != "" && !reusing) {
 					btn = btn.Disabled(true)
@@ -234,11 +235,11 @@ func (a *App) runtimeRow(item core.RuntimeItem, last bool) {
 			}
 			if !item.Installed && item.Downloadable {
 				downloading := a.downloadingID == item.ID
-				label := "下载"
+				label := i18n.T("下载")
 				if downloading {
-					label = "下载中…"
+					label = i18n.T("下载中…")
 				}
-				btn := smallButtonPrimaryNamed("下载 "+item.Name, label, func() { a.startRuntimeDownload(item) })
+				btn := smallButtonPrimaryNamed(i18n.T("下载 ")+item.Name, label, func() { a.startRuntimeDownload(item) })
 				if downloading || a.running || a.paths.DarnerExe == "" ||
 					a.reusingID != "" || (a.downloadingID != "" && !downloading) {
 					btn = btn.Disabled(true)
@@ -246,7 +247,7 @@ func (a *App) runtimeRow(item core.RuntimeItem, last bool) {
 				_ = btn
 			}
 			if !item.Downloadable {
-				btn := smallButtonNamed("打开 "+item.Name+" 目标目录", "打开目标目录", func() { a.openRuntimeTargetDir(item) })
+				btn := smallButtonNamed(i18n.T("打开 ")+item.Name+i18n.T(" 目标目录"), i18n.T("打开目标目录"), func() { a.openRuntimeTargetDir(item) })
 				if a.paths.DarnerExe == "" && strings.TrimSpace(item.Path) == "" {
 					btn = btn.Disabled(true)
 				}
@@ -261,7 +262,7 @@ func (a *App) runtimeProgressRow(item core.RuntimeItem) mgo.Element {
 		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(2, 0, 2, 0)).
 		Children(func() {
 			bar := mgo.Box().
-				Label(item.Name+" 下载进度").
+				Label(item.Name+i18n.T(" 下载进度")).
 				Style(s.Grow(1), s.Height(6), s.MinWidth(0), s.NoShrink(false))
 			bar.Draw(func(p *mgo.Painter, r mgo.Rect) {
 				p.Fill(r, colBorderStrong, r.H/2)
@@ -298,17 +299,17 @@ func runtimeProgressPermille(done, total int64) int {
 
 func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定运行时下载与替换（含复用）。")
+		a.setMessage(i18n.T("游戏运行中，已锁定运行时下载与替换（含复用）。"))
 		a.bump()
 		return
 	}
 	if a.downloadingID != "" || a.reusingID != "" {
-		a.setMessage("已有运行时任务进行中，请稍候。")
+		a.setMessage(i18n.T("已有运行时任务进行中，请稍候。"))
 		a.bump()
 		return
 	}
 	if a.moveBusy || a.moveScanning || a.toolRunning != "" {
-		a.setMessage("已有其他任务进行中，请等待完成后再下载运行时。")
+		a.setMessage(i18n.T("已有其他任务进行中，请等待完成后再下载运行时。"))
 		a.bump()
 		return
 	}
@@ -316,7 +317,7 @@ func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 		return
 	}
 	if a.paths.DarnerExe == "" {
-		a.setMessage("未定位 darner.exe，无法安装运行时。")
+		a.setMessage(i18n.T("未定位 darner.exe，无法安装运行时。"))
 		a.bump()
 		return
 	}
@@ -327,7 +328,7 @@ func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 	a.reuseErr = ""
 	a.reuseErrID = ""
 	a.runtimePct.Set(0)
-	a.setMessage("正在下载运行时「" + name + "」…")
+	a.setMessage(i18n.T("正在下载运行时「") + name + "」…")
 	a.bump()
 
 	post := func(fn func()) {
@@ -356,12 +357,12 @@ func (a *App) startRuntimeDownload(item core.RuntimeItem) {
 			if err != nil {
 				a.runtimeErr = err.Error()
 				a.runtimeErrID = id
-				a.setMessage("下载运行时「" + name + "」失败：" + err.Error())
+				a.setMessage(i18n.T("下载运行时「") + name + i18n.T("」失败：") + err.Error())
 				a.bump()
 				return
 			}
 			a.refreshRuntimes()
-			a.setMessage("已安装运行时「" + name + "」。")
+			a.setMessage(i18n.T("已安装运行时「") + name + "」。")
 			a.bump()
 		})
 	}
@@ -385,12 +386,12 @@ func runtimeReusable(item core.RuntimeItem) bool {
 
 func (a *App) startRuntimeReuse(item core.RuntimeItem) {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定运行时下载与替换（含复用）。")
+		a.setMessage(i18n.T("游戏运行中，已锁定运行时下载与替换（含复用）。"))
 		a.bump()
 		return
 	}
 	if a.downloadingID != "" || a.reusingID != "" {
-		a.setMessage("已有运行时任务进行中，请稍候。")
+		a.setMessage(i18n.T("已有运行时任务进行中，请稍候。"))
 		a.bump()
 		return
 	}
@@ -398,11 +399,11 @@ func (a *App) startRuntimeReuse(item core.RuntimeItem) {
 		return
 	}
 	if a.paths.DarnerExe == "" {
-		a.setMessage("未定位 darner.exe，无法复用运行时。")
+		a.setMessage(i18n.T("未定位 darner.exe，无法复用运行时。"))
 		a.bump()
 		return
 	}
-	title := fmt.Sprintf("选择已有「%s」运行时所在的文件夹", item.Name)
+	title := fmt.Sprintf(i18n.T("选择已有「%s」运行时所在的文件夹"), item.Name)
 	a.afterDialog(a.pickDir(title), func(srcDir string) {
 		a.runRuntimeReuse(item, srcDir)
 	})
@@ -413,17 +414,17 @@ func (a *App) startRuntimeReuse(item core.RuntimeItem) {
 // written back through win.Update; the headless test path runs synchronously.
 func (a *App) runRuntimeReuse(item core.RuntimeItem, srcDir string) {
 	if a.running {
-		a.setMessage("游戏运行中，已锁定运行时下载与替换（含复用）。")
+		a.setMessage(i18n.T("游戏运行中，已锁定运行时下载与替换（含复用）。"))
 		a.bump()
 		return
 	}
 	if a.downloadingID != "" || a.reusingID != "" {
-		a.setMessage("已有运行时任务进行中，请稍候。")
+		a.setMessage(i18n.T("已有运行时任务进行中，请稍候。"))
 		a.bump()
 		return
 	}
 	if a.moveBusy || a.moveScanning || a.toolRunning != "" {
-		a.setMessage("已有其他任务进行中，请等待完成后再复用运行时。")
+		a.setMessage(i18n.T("已有其他任务进行中，请等待完成后再复用运行时。"))
 		a.bump()
 		return
 	}
@@ -436,7 +437,7 @@ func (a *App) runRuntimeReuse(item core.RuntimeItem, srcDir string) {
 	a.reuseErrID = ""
 	a.runtimeErr = ""
 	a.runtimeErrID = ""
-	a.setMessage("正在复用运行时「" + name + "」…")
+	a.setMessage(i18n.T("正在复用运行时「") + name + "」…")
 	a.bump()
 
 	post := func(fn func()) {
@@ -456,14 +457,14 @@ func (a *App) runRuntimeReuse(item core.RuntimeItem, srcDir string) {
 			if err != nil {
 				a.reuseErr = err.Error()
 				a.reuseErrID = id
-				a.setMessage("复用运行时「" + name + "」失败：" + err.Error())
+				a.setMessage(i18n.T("复用运行时「") + name + i18n.T("」失败：") + err.Error())
 				a.bump()
 				return
 			}
 			a.reuseErr = ""
 			a.reuseErrID = ""
 			a.refreshRuntimes()
-			a.setMessage("已复用运行时「" + name + "」。")
+			a.setMessage(i18n.T("已复用运行时「") + name + "」。")
 			a.bump()
 		})
 	}
@@ -497,7 +498,7 @@ func runtimeTargetDir(item core.RuntimeItem, paths core.Paths) string {
 func (a *App) openRuntimeTargetDir(item core.RuntimeItem) {
 	dir := runtimeTargetDir(item, a.paths)
 	if dir == "" {
-		a.setMessage("无法确定「" + item.Name + "」的目标目录。")
+		a.setMessage(i18n.T("无法确定「") + item.Name + i18n.T("」的目标目录。"))
 		a.bump()
 		return
 	}
@@ -506,9 +507,9 @@ func (a *App) openRuntimeTargetDir(item core.RuntimeItem) {
 	}
 	done := func(err error) {
 		if err != nil {
-			a.setMessage("无法打开「" + item.Name + "」目标目录：" + err.Error())
+			a.setMessage(i18n.T("无法打开「") + item.Name + i18n.T("」目标目录：") + err.Error())
 		} else {
-			a.setMessage("已打开「" + item.Name + "」目标目录：" + dir)
+			a.setMessage(i18n.T("已打开「") + item.Name + i18n.T("」目标目录：") + dir)
 		}
 		a.bump()
 	}

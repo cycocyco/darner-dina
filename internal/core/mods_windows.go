@@ -5,6 +5,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,22 +43,22 @@ var (
 func DeleteModToRecycleBin(path string) error {
 	p := strings.TrimSpace(path)
 	if p == "" {
-		return errors.New("待删除路径为空")
+		return errors.New(i18n.T("待删除路径为空"))
 	}
 	abs, err := filepath.Abs(p)
 	if err != nil {
-		return fmt.Errorf("无法解析路径 %s：%w", p, err)
+		return fmt.Errorf(i18n.T("无法解析路径 %s：%w"), p, err)
 	}
 	st, err := os.Stat(abs)
 	if err != nil {
-		return fmt.Errorf("文件不存在或无法访问：%s", abs)
+		return fmt.Errorf(i18n.T("文件不存在或无法访问：%s"), abs)
 	}
 	if st.IsDir() {
-		return fmt.Errorf("%s 是目录，只能删除 mod 文件", abs)
+		return fmt.Errorf(i18n.T("%s 是目录，只能删除 mod 文件"), abs)
 	}
 	from, err := syscall.UTF16FromString(abs)
 	if err != nil {
-		return fmt.Errorf("路径无效：%w", err)
+		return fmt.Errorf(i18n.T("路径无效：%w"), err)
 	}
 	// UTF16FromString returns one trailing NUL; SHFileOperationW wants two.
 	from = append(from, 0)
@@ -68,13 +69,13 @@ func DeleteModToRecycleBin(path string) error {
 	}
 	r, _, _ := procSHFileOperationW.Call(uintptr(unsafe.Pointer(&op)))
 	if r != 0 {
-		return fmt.Errorf("移入回收站失败（SHFileOperationW 返回 %d）：%s", r, abs)
+		return fmt.Errorf(i18n.T("移入回收站失败（SHFileOperationW 返回 %d）：%s"), r, abs)
 	}
 	if op.fAnyOperationsAborted != 0 {
-		return fmt.Errorf("移入回收站被取消：%s", abs)
+		return fmt.Errorf(i18n.T("移入回收站被取消：%s"), abs)
 	}
 	if _, err := os.Stat(abs); err == nil {
-		return fmt.Errorf("移入回收站后源文件仍然存在：%s", abs)
+		return fmt.Errorf(i18n.T("移入回收站后源文件仍然存在：%s"), abs)
 	}
 	return nil
 }

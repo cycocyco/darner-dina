@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"os"
 	"os/exec"
 	"runtime"
@@ -136,12 +137,12 @@ func LaunchPreloadEnv(darnerExe, gameExe string, extraEnv []string) (int, error)
 func resolveLaunch(exe, gameExe string) (Paths, LauncherConfig, error) {
 	exe = strings.TrimSpace(exe)
 	if exe == "" {
-		return Paths{}, LauncherConfig{}, errors.New("未定位 darner.exe，无法启动")
+		return Paths{}, LauncherConfig{}, errors.New(i18n.T("未定位 darner.exe，无法启动"))
 	}
 	if st, err := os.Stat(exe); err != nil {
-		return Paths{}, LauncherConfig{}, fmt.Errorf("无法读取 darner.exe %s：%w", exe, err)
+		return Paths{}, LauncherConfig{}, fmt.Errorf(i18n.T("无法读取 darner.exe %s：%w"), exe, err)
 	} else if st.IsDir() {
-		return Paths{}, LauncherConfig{}, fmt.Errorf("%s 是目录，不是 darner.exe", exe)
+		return Paths{}, LauncherConfig{}, fmt.Errorf(i18n.T("%s 是目录，不是 darner.exe"), exe)
 	}
 	exeDir := dirPath(exe)
 	env := SystemEnv()
@@ -210,15 +211,15 @@ func normalizeGameDir(dir string) string {
 func normalizeLaunchPaths(p Paths) (Paths, error) {
 	p.DarnerExe = strings.TrimSpace(p.DarnerExe)
 	if p.DarnerExe == "" {
-		return p, errors.New("未定位 darner.exe，无法启动")
+		return p, errors.New(i18n.T("未定位 darner.exe，无法启动"))
 	}
 	if st, err := os.Stat(p.DarnerExe); err != nil {
-		return p, fmt.Errorf("未找到 darner.exe：%s（%v）", p.DarnerExe, err)
+		return p, fmt.Errorf(i18n.T("未找到 darner.exe：%s（%v）"), p.DarnerExe, err)
 	} else if st.IsDir() {
-		return p, fmt.Errorf("%s 是目录，不是 darner.exe", p.DarnerExe)
+		return p, fmt.Errorf(i18n.T("%s 是目录，不是 darner.exe"), p.DarnerExe)
 	}
 	if !strings.EqualFold(basePath(p.DarnerExe), DarnerExeName) {
-		return p, fmt.Errorf("Darner 本体文件名必须是 darner.exe（当前为 %s）：请改名后重新选择", basePath(p.DarnerExe))
+		return p, fmt.Errorf(i18n.T("Darner 本体文件名必须是 darner.exe（当前为 %s）：请改名后重新选择"), basePath(p.DarnerExe))
 	}
 	p.GameDir = strings.TrimSpace(p.GameDir)
 	p.GameExe = strings.TrimSpace(p.GameExe)
@@ -234,19 +235,19 @@ func normalizeLaunchPaths(p Paths) (Paths, error) {
 		}
 	}
 	if p.GameDir == "" {
-		return p, errors.New("未定位游戏目录，无法启动：请先选择包含 " + GameExeName + " 的游戏目录")
+		return p, errors.New(i18n.T("未定位游戏目录，无法启动：请先选择包含 ") + GameExeName + i18n.T(" 的游戏目录"))
 	}
 	if p.GameExe == "" {
 		p.GameExe = joinPath(p.GameDir, GameExeName)
 	}
 	if !strings.EqualFold(basePath(p.GameExe), GameExeName) {
-		return p, fmt.Errorf("游戏程序必须是 %s：%s（请重新选择游戏目录）", GameExeName, p.GameExe)
+		return p, fmt.Errorf(i18n.T("游戏程序必须是 %s：%s（请重新选择游戏目录）"), GameExeName, p.GameExe)
 	}
 	if !fileExists(p.GameExe) {
-		return p, fmt.Errorf("游戏目录中未找到 %s：%s（请重新选择游戏目录）", GameExeName, joinPath(p.GameDir, GameExeName))
+		return p, fmt.Errorf(i18n.T("游戏目录中未找到 %s：%s（请重新选择游戏目录）"), GameExeName, joinPath(p.GameDir, GameExeName))
 	}
 	if size, ok := fileSize(p.DarnerExe); ok && size == 0 {
-		return p, fmt.Errorf("darner.exe 是空文件（下载不完整）：%s，请重新下载", p.DarnerExe)
+		return p, fmt.Errorf(i18n.T("darner.exe 是空文件（下载不完整）：%s，请重新下载"), p.DarnerExe)
 	}
 	if p.DarnerDir == "" {
 		p.DarnerDir = dirPath(p.DarnerExe)
@@ -618,7 +619,7 @@ func ProbeVersionWithPaths(paths Paths) string {
 
 func probeVersionEnv(exe string, env []string) string {
 	if !fileExists(exe) {
-		return "未知"
+		return i18n.T("未知")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
@@ -629,12 +630,12 @@ func probeVersionEnv(exe string, env []string) string {
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Start(); err != nil {
-		return "未知"
+		return i18n.T("未知")
 	}
 	release := ignoreProcessPID(cmd.Process.Pid)
 	defer release()
 	if err := cmd.Wait(); err != nil {
-		return "未知"
+		return i18n.T("未知")
 	}
 	return ParseVersionOutput(out.String())
 }
@@ -661,14 +662,14 @@ func ParseVersionOutput(out string) string {
 				}
 				return rest
 			}
-			return "未知"
+			return i18n.T("未知")
 		}
 		fields := strings.Fields(l)
 		if len(fields) > 0 {
 			return fields[len(fields)-1]
 		}
 	}
-	return "未知"
+	return i18n.T("未知")
 }
 
 // GameProcessTargets returns the exact executable paths whose running process

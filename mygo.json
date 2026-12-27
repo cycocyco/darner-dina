@@ -1,7 +1,7 @@
 {
   "name": "darner-dina",
   "identifier": "io.github.cycocyco.darner-dina",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "out": "build",
   "updates": {
     "publicKey": "KQXgNW2QyQIw5lpIHNRzXdrIZUtYu4q+wRLOBObW6sc=",

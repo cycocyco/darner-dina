@@ -63,7 +63,9 @@ func TestAboutPageContentAndLinks(t *testing.T) {
 			t.Errorf("about page missing %q; texts=%v", text, f.tt.Texts())
 		}
 	}
+	scrollToText(t, f.tt, "打开 Darner 上游仓库")
 	f.click("打开 Darner 上游仓库")
+	scrollToText(t, f.tt, "打开启动器 GitHub 仓库")
 	f.click("打开启动器 GitHub 仓库")
 	if len(f.urls) != 2 || f.urls[0] != darnerRepoURL || f.urls[1] != launcherRepoURL {
 		t.Errorf("about repo links = %v", f.urls)

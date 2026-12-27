@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"github.com/cycocyco/darner-dina/internal/i18n"
 	"strings"
 )
 
@@ -465,27 +466,27 @@ func (w *Workspace) SetValues(values map[string]string) error {
 		case KindControls:
 			controlsKeys[key] = s
 		default:
-			return fmt.Errorf("%w: %s 写入文件类型不支持", ErrUnknownSetting, key)
+			return fmt.Errorf(i18n.T("%w: %s 写入文件类型不支持"), ErrUnknownSetting, key)
 		}
 	}
 	// Refuse before touching any file when a needed file is unlocated, so
 	// a multi-file batch never applies partially for that reason.
 	if len(settingsKeys) > 0 && (w.settingsFile == nil || w.settingsFile.Path == "") {
-		return errors.New("未定位 settings.ini")
+		return errors.New(i18n.T("未定位 settings.ini"))
 	}
 	if len(menuKeys) > 0 && (w.menuFile == nil || w.menuFile.Path == "") {
-		return errors.New("未定位 menu_style.ini")
+		return errors.New(i18n.T("未定位 menu_style.ini"))
 	}
 	if len(dlssKeys) > 0 && (w.dlss5File == nil || w.dlss5File.Path == "") {
-		return errors.New("未定位 dlss5.ini")
+		return errors.New(i18n.T("未定位 dlss5.ini"))
 	}
 	if len(controlsKeys) > 0 && (w.controlsFile == nil || w.controlsFile.Path == "") {
-		return errors.New("未定位 controls.ini")
+		return errors.New(i18n.T("未定位 controls.ini"))
 	}
 	// Apply settings.ini batch.
 	if len(settingsKeys) > 0 {
 		if w.settingsFile == nil || w.settingsFile.Path == "" {
-			return errors.New("未定位 settings.ini")
+			return errors.New(i18n.T("未定位 settings.ini"))
 		}
 		for key, s := range settingsKeys {
 			w.settingsFile.Set(key, values[key], s.Section)
@@ -498,7 +499,7 @@ func (w *Workspace) SetValues(values map[string]string) error {
 	// Apply menu_style.ini batch.
 	if len(menuKeys) > 0 {
 		if w.menuFile == nil || w.menuFile.Path == "" {
-			return errors.New("未定位 menu_style.ini")
+			return errors.New(i18n.T("未定位 menu_style.ini"))
 		}
 		for key, s := range menuKeys {
 			w.menuFile.Set(key, values[key], s.Section)
@@ -513,7 +514,7 @@ func (w *Workspace) SetValues(values map[string]string) error {
 	// Apply dlss5.ini as one canonical nine-row file, matching neural.rs.
 	if len(dlssKeys) > 0 {
 		if w.dlss5File == nil || w.dlss5File.Path == "" {
-			return errors.New("未定位 dlss5.ini")
+			return errors.New(i18n.T("未定位 dlss5.ini"))
 		}
 		next := make(map[string]string, len(w.dlss))
 		for k, v := range w.dlss {
@@ -533,7 +534,7 @@ func (w *Workspace) SetValues(values map[string]string) error {
 	}
 	if len(controlsKeys) > 0 {
 		if w.controlsFile == nil || w.controlsFile.Path == "" {
-			return errors.New("未定位 controls.ini")
+			return errors.New(i18n.T("未定位 controls.ini"))
 		}
 		for key, s := range controlsKeys {
 			w.controlsFile.SetControls(key, values[key], controlAliases[s.Key])
