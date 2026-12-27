@@ -75,7 +75,7 @@
 - **控制页完整键位编辑**：逐键绑定/提示图标/震动等仍由游戏内 F1 菜单承接，启动器 schema 未覆盖前不硬编未知键。
 - 环境检查中的 Resizable BAR 探测、着色器缓存大小、VC++ 运行库、多玩家档案说明等。
 - 方案分享的范围限制（按 PLAN §14.3/§14.5）：方案只承载启动器 schema 子集 + DLSS 5 九项 + `[controller]` 绑定，不承载未知键、`[layer]` 原始行、`DARNER_*` 行或原始文件快照；F1 导入不包含 DLSS 5 / 元数据段已在界面明示；导出与 F1 的实际互通仍待 Windows 实机验收。
-- 真实 Windows 10/11 实机验证仍需 lee 进行（无边框窗口圆角/最大化/边缘缩放/贴靠布局、中文渲染、原生对话框、进程锁定、启动游戏、托盘等）。
+- 真实 Windows 10/11 实机验证仍需在实机进行（无边框窗口圆角/最大化/边缘缩放/贴靠布局、中文渲染、原生对话框、进程锁定、启动游戏、托盘等）。
 
 ## 构建与检查
 
@@ -137,7 +137,7 @@ DARNER_WRITE_SCREENSHOTS=1 go test ./internal/ui -run TestScreenshots -count=1
 ```
 
 - **签名密钥**：公钥已写入 `mygo.json`；私钥 `mygo-update.key` 不入仓（现存黛娜云端）。安装后的客户端只接受用该私钥签名的更新包。
-- **lee 需在 GitHub 仓库配置 secret**：在 `cycocyco/darner-dina` 的 Settings → Secrets and variables → Actions 新增 `MYGO_UPDATE_KEY`，值为 `mygo-update.key` 全文（`gh secret set MYGO_UPDATE_KEY < path/to/mygo-update.key`）。`mygo build` 读取的环境变量名是 `MYGO_UPDATER_PRIVATE_KEY`，workflow 已把 `secrets.MYGO_UPDATE_KEY` 映射到该变量；未配置时 release job 会在构建前明确失败。
+- **需在 GitHub 仓库配置 secret**：在 `cycocyco/darner-dina` 的 Settings → Secrets and variables → Actions 新增 `MYGO_UPDATE_KEY`，值为 `mygo-update.key` 全文（`gh secret set MYGO_UPDATE_KEY < path/to/mygo-update.key`）。`mygo build` 读取的环境变量名是 `MYGO_UPDATER_PRIVATE_KEY`，workflow 已把 `secrets.MYGO_UPDATE_KEY` 映射到该变量；未配置时 release job 会在构建前明确失败。
 - **CI 发布**：推送 `v*` tag（且 `mygo.json` 的 `version` 必须等于去掉 `v` 的 tag，如 `v0.2.0` ↔ `0.2.0`）触发 `.github/workflows/release.yml`：创建 draft release → 在 `ubuntu-latest` 安装 Go、NSIS 与 mygo CLI → `mygo build -platform windows/amd64 -upload` 上传 → 全部成功后把 release 发布为 latest（tag 带 `-` 的预发布版标记为 prerelease，不设为 latest）。需要人工审阅 draft 时可移除或跳过 `publish` job。
 - **交叉构建可行性**：MyGo 桌面端无 cgo，Linux 上可直接交叉构建 `windows/amd64`；NSIS 只在生成 Windows 安装器时用到（Linux 需安装 `nsis`，否则 `mygo build` 会警告并跳过安装器；workflow 已 `apt-get install -y nsis`）。
 - **构建产物**（`build/windows-amd64/`）：
