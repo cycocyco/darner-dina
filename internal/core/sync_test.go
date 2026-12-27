@@ -9,7 +9,7 @@ import (
 // Native Darner F1 writes display_mode/hdr/ray_reconstruction/rr_preset/
 // dlss_preset/ray_tracing/supersampling to settings.ini [picture] (via
 // panels/f1 base/ours.rs), not menu_style.ini. The launcher must read and
-// write the same file or F1 edits never show up (lee's desync report).
+// write the same file or F1 edits never show up.
 func TestF1SettingsSyncFileAssignment(t *testing.T) {
 	for _, key := range []string{"display_mode", "hdr", "ray_reconstruction", "rr_preset", "dlss_preset", "ray_tracing", "supersampling"} {
 		s, ok := SchemaSetting(key)

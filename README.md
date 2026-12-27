@@ -136,7 +136,7 @@ DARNER_WRITE_SCREENSHOTS=1 go test ./internal/ui -run TestScreenshots -count=1
 }
 ```
 
-- **签名密钥**：公钥已写入 `mygo.json`；私钥 `mygo-update.key` 不入仓（现存黛娜云端）。安装后的客户端只接受用该私钥签名的更新包。
+- **签名密钥**：公钥已写入 `mygo.json`；私钥 `mygo-update.key` 不入仓，由维护者离线保管。安装后的客户端只接受用该私钥签名的更新包。
 - **需在 GitHub 仓库配置 secret**：在 `cycocyco/darner-dina` 的 Settings → Secrets and variables → Actions 新增 `MYGO_UPDATE_KEY`，值为 `mygo-update.key` 全文（`gh secret set MYGO_UPDATE_KEY < path/to/mygo-update.key`）。`mygo build` 读取的环境变量名是 `MYGO_UPDATER_PRIVATE_KEY`，workflow 已把 `secrets.MYGO_UPDATE_KEY` 映射到该变量；未配置时 release job 会在构建前明确失败。
 - **CI 发布**：推送 `v*` tag（且 `mygo.json` 的 `version` 必须等于去掉 `v` 的 tag，如 `v0.2.0` ↔ `0.2.0`）触发 `.github/workflows/release.yml`：创建 draft release → 在 `ubuntu-latest` 安装 Go、NSIS 与 mygo CLI → `mygo build -platform windows/amd64 -upload` 上传 → 全部成功后把 release 发布为 latest（tag 带 `-` 的预发布版标记为 prerelease，不设为 latest）。需要人工审阅 draft 时可移除或跳过 `publish` job。
 - **交叉构建可行性**：MyGo 桌面端无 cgo，Linux 上可直接交叉构建 `windows/amd64`；NSIS 只在生成 Windows 安装器时用到（Linux 需安装 `nsis`，否则 `mygo build` 会警告并跳过安装器；workflow 已 `apt-get install -y nsis`）。
@@ -207,7 +207,7 @@ darner-dina/
       process_linux.go / process_windows.go / process_other.go
       config.go               %LOCALAPPDATA%\darner-dina\config.json
       testdata/               自己构造的 ini / manifest 测试夹具
-    profile/                  方案格式包（黛娜）：Parse/Serialize/Metadata + 内置预设
+    profile/                  方案格式包：Parse/Serialize/Metadata + 内置预设
     ui/
       app.go / overview.go / graphics.go / framegen.go / placeholders.go
       controls.go             控制页（controls.ini schema 项、位置说明、键位绑定说明、快捷键入口）

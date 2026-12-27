@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const sample = "[darner-settings]\nformat = darner-settings\nversion = 1\n\n[settings]\nresolution_scale = 100\n\n[menu]\nengine = native\n\n[unknown-section]\nfoo = bar\n\n[darner-dina-dlss5]\nenabled = On\nintensity = 60%\nbogus = x\n\n[darner-dina]\nname = 夜航配置\nauthor = lee\nvram_gb = 16\n"
+const sample = "[darner-settings]\nformat = darner-settings\nversion = 1\n\n[settings]\nresolution_scale = 100\n\n[menu]\nengine = native\n\n[unknown-section]\nfoo = bar\n\n[darner-dina-dlss5]\nenabled = On\nintensity = 60%\nbogus = x\n\n[darner-dina]\nname = 夜航配置\nauthor = example\nvram_gb = 16\n"
 
 func TestParseLayered(t *testing.T) {
 	p, err := Parse([]byte(sample))

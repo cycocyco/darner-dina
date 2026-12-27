@@ -62,21 +62,21 @@ func TestResolveDefaultPaths(t *testing.T) {
 }
 
 func TestResolveWindowsStylePaths(t *testing.T) {
-	env := Env{"LOCALAPPDATA": `C:\Users\lee\AppData\Local`}
+	env := Env{"LOCALAPPDATA": `C:\Users\user\AppData\Local`}
 	p := ResolvePaths(ResolveOptions{Env: env})
-	if p.Home != `C:\Users\lee\AppData\Local\darner` {
+	if p.Home != `C:\Users\user\AppData\Local\darner` {
 		t.Errorf("home = %q", p.Home)
 	}
-	if p.DataDir != `C:\Users\lee\AppData\Local\darner\data` {
+	if p.DataDir != `C:\Users\user\AppData\Local\darner\data` {
 		t.Errorf("data = %q", p.DataDir)
 	}
-	if p.CacheDir != `C:\Users\lee\AppData\Local\darner\cache-next` {
+	if p.CacheDir != `C:\Users\user\AppData\Local\darner\cache-next` {
 		t.Errorf("cache = %q", p.CacheDir)
 	}
-	if p.FoldersFile != `C:\Users\lee\AppData\Local\darner\folders.txt` {
+	if p.FoldersFile != `C:\Users\user\AppData\Local\darner\folders.txt` {
 		t.Errorf("folders file = %q", p.FoldersFile)
 	}
-	if p.SettingsFile != `C:\Users\lee\AppData\Local\darner\data\7952987A\settings.ini` {
+	if p.SettingsFile != `C:\Users\user\AppData\Local\darner\data\7952987A\settings.ini` {
 		t.Errorf("settings = %q", p.SettingsFile)
 	}
 }

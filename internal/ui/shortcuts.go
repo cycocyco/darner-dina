@@ -7,9 +7,8 @@ import (
 )
 
 // shortcutItem is one row of the quick-reference card. The content mirrors
-// ~/workspace/projects/darner-launcher/SHORTCUTS.md (lee, 2026-12-25); it is
-// embedded here so the shipped Windows exe does not depend on a development
-// path at runtime.
+// the maintained shortcut reference; it is embedded here so the shipped
+// Windows exe does not depend on a development path at runtime.
 type shortcutItem struct {
 	Keys string
 	Desc string

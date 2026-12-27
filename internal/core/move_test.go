@@ -365,7 +365,7 @@ func TestScanMoveRunningGameAndSystemEnvWarnings(t *testing.T) {
 	origEnv := systemEnvScan
 	gameRunningCheck = func(string) (bool, []string) { return true, []string{`C:\Game\darner.exe`} }
 	systemEnvScan = func() []systemEnvOverride {
-		return []systemEnvOverride{{Scope: `HKCU\Environment`, Name: "DARNER_HOME", Value: `C:\Users\lee\AppData\Local\darner`}}
+		return []systemEnvOverride{{Scope: `HKCU\Environment`, Name: "DARNER_HOME", Value: `C:\Users\user\AppData\Local\darner`}}
 	}
 	defer func() {
 		gameRunningCheck = origRunning

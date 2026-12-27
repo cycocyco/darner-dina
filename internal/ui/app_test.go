@@ -653,7 +653,7 @@ func TestScreenshots(t *testing.T) {
 	}
 	seed := &profile.Profile{
 		Meta: profile.Metadata{
-			Name: "夜航 · 2K 平衡", Author: "lee", GPU: "RTX 5070 Ti", VRAMGB: 16,
+			Name: "夜航 · 2K 平衡", Author: "example", GPU: "RTX 5070 Ti", VRAMGB: 16,
 			DarnerVersion: "v2026.12.24.04", CreatedAt: "2026-12-25T12:00:00+08:00",
 			Note: "2K 质量档 + 光线重建，日常用",
 		},
@@ -704,9 +704,9 @@ func TestScreenshots(t *testing.T) {
 	// with a scanned plan expanded for the screenshot.
 	toolsShot.app.paths.GameDir = `D:\Games\GTA VI`
 	toolsShot.app.paths.DarnerDir = `D:\Games\GTA VI\Darner`
-	toolsShot.app.paths.Home = `C:\Users\lee\AppData\Local\darner`
-	toolsShot.app.paths.DataDir = `C:\Users\lee\AppData\Local\darner\data`
-	toolsShot.app.paths.CacheDir = `C:\Users\lee\AppData\Local\darner\cache-next`
+	toolsShot.app.paths.Home = `C:\Users\user\AppData\Local\darner`
+	toolsShot.app.paths.DataDir = `C:\Users\user\AppData\Local\darner\data`
+	toolsShot.app.paths.CacheDir = `C:\Users\user\AppData\Local\darner\cache-next`
 	toolsShot.app.opts.ScanMove = func(paths core.Paths, targetDir string) (core.MovePlan, error) {
 		return core.MovePlan{
 			TargetDir:  targetDir,
@@ -717,11 +717,11 @@ func TestScreenshots(t *testing.T) {
 					Kind: "darner", Bytes: 18 * 1024 * 1024, Files: 1,
 				},
 				{
-					Src: `C:\Users\lee\AppData\Local\darner\data`, Dst: targetDir + `\data`,
+					Src: `C:\Users\user\AppData\Local\darner\data`, Dst: targetDir + `\data`,
 					Kind: "data", Bytes: 850 * 1024 * 1024, Files: 128,
 				},
 				{
-					Src: `C:\Users\lee\AppData\Local\darner\cache-next`, Dst: targetDir + `\cache-next`,
+					Src: `C:\Users\user\AppData\Local\darner\cache-next`, Dst: targetDir + `\cache-next`,
 					Kind: "cache", Bytes: 3 * 1024 * 1024 * 1024, Files: 2140,
 				},
 			},

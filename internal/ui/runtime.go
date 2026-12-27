@@ -40,7 +40,7 @@ func (a *App) runtimePage() {
 }
 
 // runtimePageHeader draws the page title and the reuse explanation as plain
-// text (lee asked for no help icon / hover tooltip).
+// text, with no help icon or hover tooltip.
 func (a *App) runtimePageHeader() {
 	mgo.Column().Style(s.Padding(4, 0, 0, 0), s.Gap(4)).Children(func() {
 		mgo.Text(i18n.T("运行时")).Style(

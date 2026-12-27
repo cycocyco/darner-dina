@@ -43,10 +43,10 @@ func TestMoveLocationStatus(t *testing.T) {
 	}
 
 	onC := core.Paths{
-		DarnerDir: `C:\Users\lee\Darner`,
-		Home:      `C:\Users\lee\AppData\Local\darner`,
-		DataDir:   `C:\Users\lee\AppData\Local\darner\data`,
-		CacheDir:  `C:\Users\lee\AppData\Local\darner\cache-next`,
+		DarnerDir: `C:\Users\user\Darner`,
+		Home:      `C:\Users\user\AppData\Local\darner`,
+		DataDir:   `C:\Users\user\AppData\Local\darner\data`,
+		CacheDir:  `C:\Users\user\AppData\Local\darner\cache-next`,
 		GameDir:   `D:\Games\GTA VI`,
 	}
 	st = moveLocationStatus(onC)
@@ -299,7 +299,7 @@ func TestIndependentDirStatusAndLock(t *testing.T) {
 
 	// Simulate paths inside the game directory and on C:.
 	f.app.paths.DarnerDir = filepath.Join(f.gameDir, "Darner")
-	f.app.paths.DataDir = `C:\Users\lee\AppData\Local\darner\data`
+	f.app.paths.DataDir = `C:\Users\user\AppData\Local\darner\data`
 	f.app.bump()
 	f.tt.Frame()
 	scrollUntilInView(t, f.tt, "独立目录整理")

@@ -63,7 +63,7 @@ func TestParseSaveProfiles(t *testing.T) {
 		"p2\t1\tPlayer 2",
 		"bad id\t0\tIgnored",
 		"p3\t2\t  Player\u00073  ",
-		"main\t0\tLee",
+		"main\t0\tMain Player",
 		"p2\t3\tDuplicate",
 		"p4\t4\t   ",
 	}, "\n")
@@ -71,7 +71,7 @@ func TestParseSaveProfiles(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("profiles = %+v", got)
 	}
-	if got[0].ID != "main" || got[0].Name != "Lee" || !got[0].IsMain {
+	if got[0].ID != "main" || got[0].Name != "Main Player" || !got[0].IsMain {
 		t.Errorf("main not first: %+v", got[0])
 	}
 	if got[1].ID != "p2" || got[1].Name != "Player 2" || got[1].IsMain {
