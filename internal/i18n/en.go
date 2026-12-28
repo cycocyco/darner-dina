@@ -1121,7 +1121,7 @@ var en = map[string]string{
 	"更新已就绪，当前任务结束后自动重启；点击立即重启": "Update ready; will restart automatically when the current task finishes. Click to restart now",
 	"更新已就绪，点击重启更新":             "Update ready. Click to restart and update",
 	"更新状态":                     "Update status",
-	"更新需VPN":                   "Update requires VPN",
+	"更新需VPN":                   "Needs VPN",
 	"更清晰的纹理":                   "Sharper textures",
 	"替换 %s 失败（%v），且恢复旧文件失败（%v），旧文件在 %s": "Failed to replace %s (%v), and failed to restore the old file (%v); old file is at %s",
 	"替换 %s 失败（%v），且恢复旧目录失败（%v），旧目录在 %s": "Failed to replace %s (%v), and failed to restore the old directory (%v); old directory is at %s",

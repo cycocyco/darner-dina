@@ -480,13 +480,13 @@ func (a *App) foldableSettingCard(g settingsGroup, items []core.Setting, hint st
 						mgo.Box().
 							Label(i18n.T("折叠")+" "+i18n.T(g.Title)).
 							Style(
-								s.Width(14), s.Height(24), s.NoShrink(true),
-								s.Padding(7, 0, 0, 0),
+								s.Width(18), s.Height(24), s.NoShrink(true),
+								s.Padding(5, 0, 0, 0),
 								s.Cursor(s.CursorPointer),
 							).
 							OnClick(func() { a.toggleCardFoldDefault(g.Key, g.DefaultFolded) }).
 							Children(func() {
-								mgo.Text(chevron).Style(s.FontSize(11), s.TextColor(colTextMuted))
+								mgo.Text(chevron).Style(s.FontSize(15), s.TextColor(colTextMuted))
 							})
 						mgo.Text(i18n.T(g.Title)).Style(
 							s.FontSize(13), s.FontWeight(s.Semibold),
@@ -578,13 +578,13 @@ func (a *App) foldableCard(key, title, hint string, body func()) {
 						mgo.Box().
 							Label(i18n.T("折叠")+" "+title).
 							Style(
-								s.Width(14), s.Height(24), s.NoShrink(true),
-								s.Padding(7, 0, 0, 0),
+								s.Width(18), s.Height(24), s.NoShrink(true),
+								s.Padding(5, 0, 0, 0),
 								s.Cursor(s.CursorPointer),
 							).
 							OnClick(func() { a.toggleCardFold(key) }).
 							Children(func() {
-								mgo.Text(chevron).Style(s.FontSize(11), s.TextColor(colTextMuted))
+								mgo.Text(chevron).Style(s.FontSize(15), s.TextColor(colTextMuted))
 							})
 						mgo.Text(title).Style(
 							s.FontSize(13), s.FontWeight(s.Semibold),

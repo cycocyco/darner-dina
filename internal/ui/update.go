@@ -487,7 +487,7 @@ func (a *App) updateSidebarFooter() {
 				OnClick(a.onManualUpdateCheck)
 			mgo.Text(i18n.T("更新需VPN")).Style(
 				s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
-				s.MinWidth(0),
+				s.MinWidth(72),
 			)
 		})
 	})

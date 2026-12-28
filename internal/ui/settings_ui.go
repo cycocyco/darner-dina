@@ -162,6 +162,14 @@ func (a *App) settingCardVariant(title, hint string, settings []core.Setting, co
 		})
 }
 
+func segmentedLabelRunes(st core.Setting) int {
+	n := 0
+	for _, c := range st.Choices {
+		n += len([]rune(i18n.T(c.Label)))
+	}
+	return n
+}
+
 func (a *App) settingControl(st core.Setting, ev core.EffectiveValue, disabled bool) {
 	a.settingControlVariant(st, ev, disabled, false)
 }
@@ -174,9 +182,9 @@ func (a *App) settingControlVariant(st core.Setting, ev core.EffectiveValue, dis
 		a.commitSetting(st.Key, raw)
 	}
 	kind := st.Kind
-	if compact && kind == core.KindSegmented && len(st.Choices) > 4 {
-		// A six-way segmented control cannot fit a half-width column;
-		// the same choices become a dropdown there.
+	if kind == core.KindSegmented && (len(st.Choices) > 5 || segmentedLabelRunes(st) > 42) {
+		// Wide segmented controls (long translated labels) squeeze the
+		// description column to nothing; use a dropdown instead.
 		kind = core.KindSelect
 	}
 	switch kind {

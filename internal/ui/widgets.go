@@ -452,7 +452,7 @@ func rowSized(title, desc, badge string, last bool, minHeight, titleSize, descSi
 		rowStyle = s.Of(rowStyle, s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Hex("#282828")))
 	}
 	return mgo.Row().Style(rowStyle).Children(func() {
-		mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+		mgo.Column().Style(s.Grow(1), s.MinWidth(200), s.Gap(3)).Children(func() {
 			mgo.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				mgo.Text(title).Style(
 					s.FontSize(titleSize),
