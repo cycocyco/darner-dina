@@ -13,6 +13,11 @@ func TestTablesComplete(t *testing.T) {
 		if k == "关闭（选项）" && v == "关闭" {
 			continue
 		}
+		// 全部（相册排序） is the album flat-sort option; plain 全部 is
+		// a different sense elsewhere.
+		if k == "全部（相册排序）" && v == "全部" {
+			continue
+		}
 		if v != k {
 			t.Errorf("zh-CN table is not identity for %q", k)
 		}

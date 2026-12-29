@@ -438,7 +438,7 @@ func (a *App) aboutUpdateCard() {
 		mgo.Dynamic(func() {
 			a.updateRev.Get()
 			cardRows(func() {
-				row(i18n.T("当前版本"), i18n.T("当前运行的 darner-dina 版本"), "", false, func() {
+				row(i18n.T("当前版本"), i18n.T("当前运行的 Darner-Dina 版本"), "", false, func() {
 					statusPill(normalizeUpdateVersion(launcherCurrentVersion()), colTextMuted)
 				})
 				row(i18n.T("更新状态"), a.updateStatusDesc(), "", true, func() {
@@ -485,10 +485,14 @@ func (a *App) updateSidebarFooter() {
 					s.Pressed(s.Background(colBorderStrong)),
 				).
 				OnClick(a.onManualUpdateCheck)
-			mgo.Text(i18n.T("更新需VPN")).Style(
-				s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
-				s.MinWidth(72),
-			)
+			// The VPN note only matters for Chinese users; other
+			// languages don't show it.
+			if i18n.Current() == i18n.ZhCN {
+				mgo.Text(i18n.T("更新需VPN")).Style(
+					s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45),
+					s.MinWidth(72),
+				)
+			}
 		})
 	})
 }

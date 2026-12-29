@@ -52,7 +52,7 @@ func TestAboutPageContentAndLinks(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	f.click("关于")
 	for _, text := range []string{
-		"关于", "darner-dina", "非官方", "第三方游戏外启动器", "应用版本",
+		"关于", "Darner-Dina", "非官方", "第三方游戏外启动器", "应用版本",
 		launcherVersion, "MyGo v1.0.0-beta.16", "GPL-3.0-or-later",
 		"仓库与链接", darnerRepoURL, launcherRepoURL,
 		"许可证", "GNU General Public License v3.0 or later",

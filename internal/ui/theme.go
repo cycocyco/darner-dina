@@ -38,10 +38,10 @@ var (
 	colRed         = s.Hex("#ef4444")
 )
 
-// fontStack prefers the embedded Inter for Latin text and falls back to the
-// system's Chinese UI font. The faces are registered in main before the view
-// runs.
-const fontStack = "Inter, Microsoft YaHei UI, Microsoft YaHei, Noto Sans CJK SC"
+// fontStack prefers the embedded MiSans (Latin, Cyrillic and Chinese) and
+// falls back to the system's Chinese UI font. The faces are registered in
+// main before the view runs.
+const fontStack = "MiSans, Microsoft YaHei UI, Microsoft YaHei, Noto Sans CJK SC"
 
 // newTheme returns the locked dark theme used by the spike window.
 func newTheme() *mgo.Theme {

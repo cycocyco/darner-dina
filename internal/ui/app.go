@@ -38,14 +38,15 @@ const (
 	launcherRepoURL = "https://github.com/cycocyco/darner-dina"
 )
 
-// Page indexes match navItems: 概览, 画面, 帧生成, 控制, 模组, 运行时,
-// 工具与日志, 关于.
+// Page indexes match navItems: 概览, 画面, 帧生成, 控制, 模组, 相册,
+// 运行时, 工具与日志, 关于.
 const (
 	pageOverview = iota
 	pageGraphics
 	pageFrameGen
 	pageControls
 	pageMods
+	pageAlbum
 	pageRuntime
 	pageTools
 	pageAbout
@@ -147,6 +148,23 @@ type App struct {
 	disableAllMods   bool
 	pendingDeleteMod core.ModInfo
 	deleteModOpen    *mgo.Signal[bool]
+
+	// Album page state.
+	albumTab      *mgo.Signal[int]
+	albumSort     *mgo.Signal[int] // 0 = grouped by date, 1 = all flat
+	albumZoom     *mgo.Signal[int] // index into albumZoomCols
+	albumRev      *mgo.Signal[int]
+	albumThumbRev *mgo.Signal[int]
+	albumItems    []albumItem
+	albumLoaded   bool
+	albumSel      int // index into the filtered list, -1 = viewer closed
+	albumMsg      string
+	albumByPath   map[string]int
+	albumThumbs   *albumThumbStore
+	albumQueue    *core.AlbumThumbQueue
+	albumThumbDir string
+	albumFullBm   *mgo.Bitmap // decoded original for the viewer
+	albumFullKey  string      // albumThumbKey of albumFullBm / in-flight decode
 
 	// Runtime page state.
 	runtimes       []core.RuntimeItem
@@ -377,6 +395,12 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		profileDialogErr:      mgo.NewSignal(""),
 		graphicsSearch:        mgo.NewSignal(""),
 		graphicsTab:           mgo.NewSignal(0),
+		albumTab:              mgo.NewSignal(0),
+		albumSort:             mgo.NewSignal(0),
+		albumZoom:             mgo.NewSignal(albumZoomDefault),
+		albumRev:              mgo.NewSignal(0),
+		albumThumbRev:         mgo.NewSignal(0),
+		albumSel:              -1,
 		controlsTab:           mgo.NewSignal(0),
 		collapsedCards:        map[string]bool{},
 		expandedCards:         map[string]bool{},
@@ -427,7 +451,7 @@ func (a *App) ShowWindow() {
 	a.win.Focus()
 }
 
-// RegisterFonts registers the bundled Inter faces. Failure is non-fatal: text
+// RegisterFonts registers the bundled MiSans faces. Failure is non-fatal: text
 // falls back to the system UI font.
 func RegisterFonts() {
 	for _, f := range assets.Fonts() {
@@ -440,7 +464,7 @@ func RegisterFonts() {
 // WindowOptions returns the main window options.
 func WindowOptions(app *App) mygo.WindowOptions {
 	return mygo.WindowOptions{
-		Title:           "darner-dina",
+		Title:           "Darner-Dina",
 		Width:           windowWidth,
 		Height:          windowHeight,
 		MinWidth:        900,
@@ -475,6 +499,7 @@ var (
 	iconFrameGen  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>`))
 	iconControls  = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`))
 	iconMods      = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9L12 3z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>`))
+	iconAlbum     = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`))
 	iconRuntime   = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/><circle cx="12" cy="12" r="2.5"/></svg>`))
 	iconTools     = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg>`))
 	iconAbout     = mgo.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>`))
@@ -491,6 +516,7 @@ var navItems = []struct {
 	{"帧生成", iconFrameGen},
 	{"控制", iconControls},
 	{"模组", iconMods},
+	{"相册", iconAlbum},
 	{"运行时", iconRuntime},
 	{"工具与日志", iconTools},
 	{"关于", iconAbout},
@@ -550,6 +576,8 @@ func (a *App) view() {
 											a.controlsPage()
 										case pageMods:
 											a.modsPage()
+										case pageAlbum:
+											a.albumPage()
 										case pageRuntime:
 											a.runtimePage()
 										case pageTools:
@@ -595,7 +623,14 @@ func (a *App) sidebar() {
 							s.Radius(8),
 							s.Cursor(s.CursorPointer),
 						)
-						if on {
+						if idx == pageAlbum && on {
+							// Album entry: selected #AD7FAE, hover #CCA3CC,
+							// heart #F1D4F1; unselected matches other entries.
+							base = s.Of(base, s.Background(s.Hex("#AD7FAE")), s.TextColor(s.Hex("#ffffff")))
+						} else if idx == pageAlbum {
+							base = s.Of(base, s.TextColor(colTextMuted),
+								s.Hover(s.Background(s.Hex("#CCA3CC")), s.TextColor(s.Hex("#ffffff"))))
+						} else if on {
 							base = s.Of(base, s.Background(colSurfaceHover), s.TextColor(s.Hex("#ffffff")))
 						} else {
 							base = s.Of(base, s.TextColor(colTextMuted), s.Hover(s.Background(colSurface), s.TextColor(colTextDim)))
@@ -611,10 +646,17 @@ func (a *App) sidebar() {
 								if idx == pageRuntime {
 									a.refreshRuntimes()
 								}
+								if idx == pageAlbum {
+									a.refreshAlbum()
+								}
 								a.page.Set(idx)
 							}).
 							Children(func() {
-								mgo.Icon(item.icon).Style(s.Width(17), s.Height(17), s.NoShrink(true))
+								iconStyle := s.Of(s.Width(17), s.Height(17), s.NoShrink(true))
+								if idx == pageAlbum {
+									iconStyle = s.Of(iconStyle, s.TextColor(s.Hex("#F1D4F1")))
+								}
+								mgo.Icon(item.icon).Style(iconStyle)
 								mgo.Text(i18n.T(item.label)).Style(
 									s.FontSize(13.5),
 									s.FontWeight(s.Medium),
@@ -659,7 +701,6 @@ func (a *App) sidebar() {
 }
 
 func (a *App) statusCard() {
-	title, line1, line2, dot := a.statusInfo()
 	mgo.Column().
 		Style(
 			s.Width(s.Fill),
@@ -672,31 +713,9 @@ func (a *App) statusCard() {
 			s.Gap(6),
 		).
 		Children(func() {
-			mgo.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-				mgo.Box().Style(
-					s.Width(7), s.Height(7), s.Radius(4),
-					s.Background(dot), s.NoShrink(true),
-				)
-				mgo.Text(title).Style(
-					s.FontSize(12.5),
-					s.FontWeight(s.Semibold),
-					s.TextColor(colText),
-				)
-			})
-			mgo.Text(line1).Style(
-				s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.55), s.SingleLine(true),
-			)
-			mgo.Text(line2).Style(
-				s.FontSize(11.5), s.TextColor(colTextFaint), s.LineHeight(1.55), s.SingleLine(true),
-			)
-			if line, ok := a.lastLaunchLine(); ok {
-				mgo.Text(line).Style(
-					s.FontSize(11), s.TextColor(colTextFaint), s.LineHeight(1.45), s.SingleLine(true),
-				)
-			}
-			// Adapted-version notice (blue), moved here from the overview
-			// header; replaces the per-version tip line.
-			mgo.Text(i18n.T("当前启动器仅支持 Darner ")+adaptedDarnerVersion+i18n.T(" 版，除非上游重大更新，否则不进行适配")).
+			// Adapted-version notice (blue). The readiness/version/mode
+			// lines were removed to free sidebar space for new entries.
+			mgo.Text(i18n.T("如无更新推送，当前启动器可正常使用")).
 				Label(i18n.T("适配版本注明")).
 				Style(
 					s.FontSize(11), s.FontWeight(s.Semibold),
@@ -862,6 +881,14 @@ func (a *App) reload() {
 	for _, k := range cfg.ExpandedCards {
 		a.expandedCards[k] = true
 	}
+	// Album sort choice, persisted as a sentinel key in CollapsedCards
+	// (see albumSortAllKey in album.go).
+	if a.collapsedCards[albumSortAllKey] {
+		a.albumSort.Set(1)
+	} else {
+		a.albumSort.Set(0)
+	}
+	a.albumZoom.Set(albumZoomFromKeys(a.collapsedCards))
 	// UI language: persisted choice wins; first run follows the system
 	// (Chinese -> zh-CN, everything else English) and persists it.
 	if a.cfg.Language == "" {

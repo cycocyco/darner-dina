@@ -21,12 +21,12 @@ func statusColor(st core.CheckStatus) s.Color {
 }
 
 // adaptedDarnerVersion is the Darner release this launcher build is
-// adapted to. Bump it when a new upstream major release is followed; the
-// sidebar status-card notice is built from it.
-const adaptedDarnerVersion = "v2026.12.27.01"
+// adapted to. Bump it when a new upstream major release is followed. The
+// sidebar notice no longer shows the version, but the constant stays as
+// the adaptation marker.
+const adaptedDarnerVersion = "v2026.12.28.01"
 
-const adaptedDarnerNotice = "当前启动器仅支持 Darner " + adaptedDarnerVersion +
-	" 版，除非上游重大更新，否则不进行适配"
+const adaptedDarnerNotice = "如无更新推送，当前启动器可正常使用"
 
 func (a *App) overviewPage() {
 	a.frameContentPadding(func() {

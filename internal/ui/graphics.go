@@ -91,55 +91,31 @@ func (a *App) graphicsPage() {
 	})
 }
 
-// settingsTabBar renders a top tab strip; a tab with session-modified
-// settings carries a small count so edits are findable after switching away.
+// settingsTabBar renders the top tabs as MyGo's native segmented control;
+// a tab with session-modified settings carries a count suffix in its label
+// so edits stay findable after switching away.
 func (a *App) settingsTabBar(labels []string, sig *mgo.Signal[int], groups []settingsGroup) {
 	mgo.Dynamic(func() {
-		active := sig.Get()
 		_ = a.dirtySig.Get()
-		mgo.Row().
-			Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).
-			Children(func() {
-				for i, label := range labels {
-					i, label := i, label
-					modified := 0
-					for _, g := range groups {
-						if g.Tab != i {
-							continue
-						}
-						for _, st := range g.Items {
-							if a.dirty[st.Key] {
-								modified++
-							}
-						}
-					}
-					text := label
-					if modified > 0 {
-						text = fmt.Sprintf("%s · %d", label, modified)
-					}
-					style := s.Of(
-						s.Height(30),
-						s.Padding(0, 14),
-						s.Radius(8),
-						s.FontSize(13),
-						s.FontWeight(s.Medium),
-						s.TextColor(colTextMuted),
-						s.Hover(s.Background(colSurfaceHover), s.TextColor(colText)),
-					)
-					if i == active {
-						style = s.Of(style,
-							s.Background(colSurface),
-							s.BorderWidth(1),
-							s.BorderColor(colBorderStrong),
-							s.TextColor(colText),
-							s.FontWeight(s.Semibold),
-						)
-					}
-					mgo.Button(text).Style(style).OnClick(func() {
-						sig.Set(i)
-					})
+		texts := make([]string, len(labels))
+		for i, label := range labels {
+			modified := 0
+			for _, g := range groups {
+				if g.Tab != i {
+					continue
 				}
-			})
+				for _, st := range g.Items {
+					if a.dirty[st.Key] {
+						modified++
+					}
+				}
+			}
+			texts[i] = label
+			if modified > 0 {
+				texts[i] = fmt.Sprintf("%s · %d", label, modified)
+			}
+		}
+		segmentedControlPad(sig, 3, texts...)
 	})
 }
 

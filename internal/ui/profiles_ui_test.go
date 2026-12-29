@@ -387,8 +387,8 @@ func TestShortcutsAndLaunchStatus(t *testing.T) {
 	}
 	f.app.bump()
 	f.tt.Frame()
-	if !f.tt.HasText("上次启动：Native") {
-		t.Errorf("native launch status missing: %v", f.tt.Texts())
+	if f.tt.HasText("上次启动：Native") {
+		t.Errorf("sidebar last-launch line should be removed: %v", f.tt.Texts())
 	}
 	fallbackLog := "darner         build v2026.12.24.04\n" +
 		"launch         --execute; no DARNER_* variable set\n" +

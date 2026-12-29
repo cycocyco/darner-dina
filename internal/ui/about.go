@@ -44,7 +44,7 @@ func (a *App) aboutHeroCard() {
 				}
 				mgo.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
 					mgo.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-						mgo.Text("darner-dina").Style(
+						mgo.Text("Darner-Dina").Style(
 							s.FontSize(19), s.FontWeight(s.Semibold), s.TextColor(colText),
 						)
 						tagBadge(i18n.T("非官方"), colAmber)
@@ -57,14 +57,17 @@ func (a *App) aboutHeroCard() {
 				})
 			})
 		cardRows(func() {
-			row(i18n.T("应用版本"), "darner-dina "+appVersion, "", false, func() {
+			row(i18n.T("应用版本"), "Darner-Dina "+appVersion, "", false, func() {
 				statusPill(appVersion, colTextMuted)
 			})
 			row(i18n.T("Darner 版本"), i18n.T("从所选 darner.exe 探测；未定位时显示未定位"), "", false, func() {
 				statusPill(darnerVersion, colTextMuted)
 			})
-			row(i18n.T("许可证"), "GNU General Public License v3.0 or later（GPL-3.0-or-later）", "", true, func() {
+			row(i18n.T("许可证"), "GNU General Public License v3.0 or later（GPL-3.0-or-later）", "", false, func() {
 				statusPill("GPL-3.0-or-later", colTextMuted)
+			})
+			row(i18n.T("界面字体"), i18n.T("界面字体：MiSans（小米）"), "", true, func() {
+				statusPill("MiSans", colTextMuted)
 			})
 		})
 	})

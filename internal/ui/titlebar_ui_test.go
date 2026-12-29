@@ -18,7 +18,7 @@ func TestTitleBarControlsDragAndHover(t *testing.T) {
 	if r, ok := f.tt.Find("适配版本注明"); !ok || r.W <= 0 || r.Y < titleBarH {
 		t.Errorf("adapted-version notice not in overview header: %v ok=%v", r, ok)
 	}
-	if adaptedDarnerVersion != "v2026.12.27.01" {
+	if adaptedDarnerVersion != "v2026.12.28.01" {
 		t.Errorf("adaptedDarnerVersion = %q", adaptedDarnerVersion)
 	}
 

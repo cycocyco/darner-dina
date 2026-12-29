@@ -47,6 +47,12 @@ func switchControl(on *mgo.Signal[bool], label string) mgo.Element {
 // segmentedControl styles MyGo's segmented control as the design's white-pill
 // selector.
 func segmentedControl(selected *mgo.Signal[int], labels ...string) *mgo.ChoiceElement {
+	return segmentedControlPad(selected, 6, labels...)
+}
+
+// segmentedControlPad is segmentedControl with a chosen vertical choice
+// padding; page top tabs use a tighter pad so the bar stays 30px tall.
+func segmentedControlPad(selected *mgo.Signal[int], vPad float64, labels ...string) *mgo.ChoiceElement {
 	seg := mgo.Segmented(selected, labels...)
 	seg.Style(
 		s.Background(colSurface),
@@ -59,7 +65,7 @@ func segmentedControl(selected *mgo.Signal[int], labels ...string) *mgo.ChoiceEl
 	)
 	for i := range labels {
 		seg.Choice(i).Style(
-			s.Padding(6, 14),
+			s.Padding(vPad, 14),
 			s.Radius(6),
 			s.FontSize(13),
 			s.FontWeight(s.Medium),

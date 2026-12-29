@@ -47,7 +47,7 @@ func (a *App) titleBar() {
 				).
 				Children(func() {
 					if bm := appIconBitmap(); bm != nil {
-						mgo.Image(bm).Label(i18n.T("darner-dina 图标")).Style(
+						mgo.Image(bm).Label(i18n.T("Darner-Dina 图标")).Style(
 							s.Width(26), s.Height(26), s.NoShrink(true),
 						)
 					} else {
@@ -66,7 +66,7 @@ func (a *App) titleBar() {
 					mgo.Dynamic(func() {
 						a.langRev.Get()
 						mgo.Column().Style(s.Gap(1), s.MinWidth(0)).Children(func() {
-							mgo.Text("darner-dina").Style(
+							mgo.Text("Darner-Dina").Style(
 								s.FontSize(14),
 								s.FontWeight(s.Semibold),
 								s.TextColor(colText),

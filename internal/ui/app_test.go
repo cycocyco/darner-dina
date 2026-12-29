@@ -1,14 +1,18 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"image"
+	"image/color"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cycocyco/darner-dina/internal/core"
 	"github.com/cycocyco/darner-dina/internal/profile"
@@ -306,7 +310,7 @@ func TestOverviewLayoutAndTheme(t *testing.T) {
 		t.Errorf("main pixel = %+v", mainBg)
 	}
 	for _, text := range []string{
-		"darner-dina", "第三方游戏外启动器", "概览", "画面", "帧生成", "控制",
+		"Darner-Dina", "第三方游戏外启动器", "概览", "画面", "帧生成", "控制",
 		"模组", "运行时", "工具与日志", "关于", "Darner 仓库", "启动器仓库",
 		"开始游戏", "预编译着色器", "环境检查", "请选择外层的 darner.exe，不要选择 native 文件夹内的同名文件（那是生成的游戏程序）。", "推荐预设", "12 GB",
 		adaptedDarnerNotice, "首次使用提示", firstUseNotice, cacheNotice,
@@ -316,14 +320,11 @@ func TestOverviewLayoutAndTheme(t *testing.T) {
 			t.Errorf("overview missing text %q; texts=%v", text, f.tt.Texts())
 		}
 	}
-	if r, ok := f.tt.Find("darner-dina 图标"); !ok || r.W <= 0 || r.H <= 0 {
+	if r, ok := f.tt.Find("Darner-Dina 图标"); !ok || r.W <= 0 || r.H <= 0 {
 		t.Errorf("brand icon not laid out: %v ok=%v", r, ok)
 	}
-	if !strings.Contains(strings.Join(f.tt.Texts(), "|"), "darner v2026.12.24.04") {
-		t.Errorf("status version missing: %v", f.tt.Texts())
-	}
-	if !strings.Contains(strings.Join(f.tt.Texts(), "|"), "Series X") {
-		t.Errorf("status mode missing: %v", f.tt.Texts())
+	if strings.Contains(strings.Join(f.tt.Texts(), "|"), "darner v2026.12.24.04") {
+		t.Errorf("sidebar status version should be removed: %v", f.tt.Texts())
 	}
 	if u := f.tt.Untracked(); len(u) > 0 {
 		t.Errorf("untracked signal reads: %v", u)
@@ -609,6 +610,12 @@ func TestScreenshots(t *testing.T) {
 	graphics.click("画面")
 	graphics.tt.SetScale(2)
 	graphics.tt.Frame()
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-graphics-top.png"), graphics.tt.Image())
+	graphics.tt.SetScale(1)
+	graphics.tt.Frame()
+	scrollUntilInView(t, graphics.tt, "原始反射 (Beer RR)")
+	graphics.tt.SetScale(2)
+	graphics.tt.Frame()
 	ray, okRay := graphics.tt.Find("光线重建 (DLSS)")
 	raw, okRaw := graphics.tt.Find("原始反射 (Beer RR)")
 	if !okRay || !okRaw {
@@ -752,6 +759,100 @@ func TestScreenshots(t *testing.T) {
 		t.Fatalf("controls 2x size = %v", got)
 	}
 	savePNG(t, filepath.Join("..", "..", "build", "screenshot-controls.png"), img7)
+
+	// Album: placeholder image files in the fixture screenshots folder
+	// (landscape photo shots + portrait phone photos) so the grid,
+	// segmented control and pink sidebar entry show.
+	albumShot := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	shotsDir := filepath.Join(albumShot.app.paths.Home, "screenshots")
+	if err := os.MkdirAll(filepath.Join(shotsDir, "phone"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeAlbumImg := func(path string, w, h int, c color.RGBA, jpegFmt bool, ageDays int) {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				// Simple two-tone split so cropping would be visible.
+				if x < w/2 {
+					img.SetRGBA(x, y, c)
+				} else {
+					img.SetRGBA(x, y, color.RGBA{0xf0, 0xe6, 0xd8, 0xff})
+				}
+			}
+		}
+		var buf bytes.Buffer
+		var err error
+		if jpegFmt {
+			err = jpeg.Encode(&buf, img, nil)
+		} else {
+			err = png.Encode(&buf, img)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Spread modification times so today/this-week/earlier groups show.
+		when := time.Now().AddDate(0, 0, -ageDays)
+		if err := os.Chtimes(path, when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeAlbumImg(filepath.Join(shotsDir, "Darner_2026-12-29_18-00-00.png"), 640, 360, color.RGBA{0x8a, 0x6d, 0x3b, 0xff}, false, 0)
+	writeAlbumImg(filepath.Join(shotsDir, "phone", "Phone_2026-12-29_17-00-00_1.jpg"), 360, 640, color.RGBA{0x3b, 0x5a, 0x8a, 0xff}, true, 0)
+	writeAlbumImg(filepath.Join(shotsDir, "Darner_2026-12-29_16-00-00.png"), 640, 360, color.RGBA{0x4a, 0x7a, 0x5a, 0xff}, false, 2)
+	writeAlbumImg(filepath.Join(shotsDir, "phone", "Phone_2026-12-29_15-00-00_1.jpg"), 360, 640, color.RGBA{0x7a, 0x4a, 0x6a, 0xff}, true, 3)
+	writeAlbumImg(filepath.Join(shotsDir, "Darner_2026-12-29_14-00-00.png"), 640, 360, color.RGBA{0x5a, 0x5a, 0x7a, 0xff}, false, 20)
+	writeAlbumImg(filepath.Join(shotsDir, "Darner_2026-12-29_13-00-00.png"), 640, 360, color.RGBA{0x8a, 0x8a, 0x4a, 0xff}, false, 30)
+	albumShot.click("相册")
+	albumShot.tt.SetScale(2)
+	albumShot.tt.Frame()
+	if !albumShot.tt.HasText("All your memories") {
+		t.Fatalf("album screenshot missing header: %v", albumShot.tt.Texts())
+	}
+	if len(albumShot.app.albumItems) != 6 {
+		t.Fatalf("album items = %d, want 6", len(albumShot.app.albumItems))
+	}
+	imgAlbum := albumShot.tt.Image()
+	if got := imgAlbum.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
+		t.Fatalf("album 2x size = %v", got)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-album.png"), imgAlbum)
+
+	// Flat sort: no group titles, everything newest first; the choice
+	// persists into the launcher config as the sentinel key.
+	albumShot.app.albumSort.Set(albumSortAll)
+	albumShot.app.persistAlbumSort()
+	albumShot.tt.Frame()
+	if albumShot.tt.HasText("今天") || albumShot.tt.HasText("更早") {
+		t.Fatalf("flat album still shows group titles: %v", albumShot.tt.Texts())
+	}
+	if !albumShot.app.collapsedCards[albumSortAllKey] {
+		t.Fatalf("album sort choice not persisted: %v", albumShot.app.cfg.CollapsedCards)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-album-all.png"), albumShot.tt.Image())
+
+	// Immersive viewer: whole content area, original image, edge arrows,
+	// quiet bottom bar; header and grid are gone while it is open.
+	albumShot.app.albumSel = 1
+	albumShot.app.albumRev.Set(albumShot.app.albumRev.Peek() + 1)
+	albumShot.tt.Frame()
+	if albumShot.tt.HasText("All your memories") {
+		t.Fatalf("viewer still shows album header: %v", albumShot.tt.Texts())
+	}
+	if !albumShot.tt.HasText("复制图片") || !albumShot.tt.HasText("删除到回收站") {
+		t.Fatalf("viewer missing actions: %v", albumShot.tt.Texts())
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-album-viewer.png"), albumShot.tt.Image())
+
+	// Arrow hover glow: dim at rest, lights up smoothly (native
+	// Transition); advance past the animation and capture the lit state.
+	if err := albumShot.tt.Hover("下一张"); err != nil {
+		t.Fatal(err)
+	}
+	albumShot.tt.Advance(600 * time.Millisecond)
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-album-viewer-hover.png"), albumShot.tt.Image())
 
 	aboutShot := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	aboutShot.click("关于")

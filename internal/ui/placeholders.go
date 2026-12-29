@@ -18,9 +18,9 @@ func (a *App) placeholderPage(page int) {
 	case pageAbout:
 		title = i18n.T("关于")
 		lede = i18n.T("版本、仓库链接、许可证与免责声明。")
-		desc = i18n.T("关于页即将推出：darner-dina 为第三方非官方启动器，许可证 GPL-3.0-or-later。")
+		desc = i18n.T("关于页即将推出：Darner-Dina 为第三方非官方启动器，许可证 GPL-3.0-or-later。")
 	default:
-		title = "darner-dina"
+		title = "Darner-Dina"
 		lede = ""
 		desc = i18n.T("即将推出。")
 	}

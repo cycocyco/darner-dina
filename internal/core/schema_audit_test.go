@@ -570,6 +570,8 @@ var nativeAddedSettings = []string{
 	"color_temperature", "sharper_textures", "stay_under_screen",
 	// v2026.12.27.01 additions:
 	"monitor",
+	// v2026.12.28.01 additions:
+	"first_person_prompt", "probe_light", "steady_light",
 }
 
 func nativeAddedSet() map[string]bool {
@@ -841,8 +843,8 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			t.Errorf("%s: FileLabel=%q, SettingFileLabel()=%q", s.Key, s.FileLabel, s.SettingFileLabel())
 		}
 	}
-	if audited != len(Schema) || len(Schema) != 312 {
-		t.Errorf("audited %d of %d schema items (want 312)", audited, len(Schema))
+	if audited != len(Schema) || len(Schema) != 321 {
+		t.Errorf("audited %d of %d schema items (want 321)", audited, len(Schema))
 	}
 	// Every extra.rs menu/controls row the schema claims must exist; make sure
 	// the parser resolved its choices rather than silently yielding nil.
@@ -873,13 +875,13 @@ func TestNativeSettingsSchemaCompleteness(t *testing.T) {
 	}
 	// Guard against the parser silently missing one of the three SETTINGS
 	// entry forms (Setting{}, untested(...), ours(...)).
-	for _, key := range []string{"rr_raw", "desired_fps", "adapter", "monitor", "supersampling"} {
+	for _, key := range []string{"rr_raw", "desired_fps", "adapter", "monitor", "first_person_prompt", "probe_light", "steady_light", "supersampling"} {
 		if _, ok := nativeSettings[key]; !ok {
 			t.Errorf("parser missed native SETTINGS key %q", key)
 		}
 	}
-	if len(nativeSettings) != 168 {
-		t.Errorf("native SETTINGS keys = %d, want 168 (69 Setting + 82 untested + 17 ours); parser or source changed", len(nativeSettings))
+	if len(nativeSettings) != 171 {
+		t.Errorf("native SETTINGS keys = %d, want 171 (71 Setting + 82 untested + 18 ours); parser or source changed", len(nativeSettings))
 	}
 	schemaKeys := map[string]bool{}
 	for _, s := range Schema {
@@ -945,8 +947,8 @@ var startsExcluded = map[string]string{
 }
 
 // TestStartsSchemaCompleteness guards against a key in native extra.rs
-// STARTS (the menu_style.ini / controls.ini start table, 193 rows:
-// 174 Menu + 19 Controls)
+// STARTS (the menu_style.ini / controls.ini start table, 201 rows:
+// 181 Menu + 20 Controls)
 // being silently left out of the schema: every row must be in Schema or
 // registered in startsExcluded with a reason.
 //
@@ -965,17 +967,17 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 	if len(starts) == 0 {
 		t.Fatal("failed to parse native extra.rs STARTS")
 	}
-	if len(starts) != 193 {
-		t.Fatalf("native STARTS keys = %d, want 193", len(starts))
+	if len(starts) != 201 {
+		t.Fatalf("native STARTS keys = %d, want 201", len(starts))
 	}
 	stores := map[string]int{}
 	for _, st := range starts {
 		stores[st.store]++
 	}
-	if stores["Menu"] != 174 || stores["Controls"] != 19 {
-		t.Errorf("STARTS stores = Menu %d / Controls %d, want 174 / 19", stores["Menu"], stores["Controls"])
+	if stores["Menu"] != 181 || stores["Controls"] != 20 {
+		t.Errorf("STARTS stores = Menu %d / Controls %d, want 181 / 20", stores["Menu"], stores["Controls"])
 	}
-	for _, key := range []string{"dlc_owned", "controls", "lmb_melee", "stats_fps", "picture_preset", "hdr_max_nits", "gas_rise", "ds_speed_limiter", "host_cache", "view_key", "building_notice", "monitor"} {
+	for _, key := range []string{"dlc_owned", "controls", "lmb_melee", "stats_fps", "picture_preset", "hdr_max_nits", "gas_rise", "ds_speed_limiter", "host_cache", "view_key", "building_notice", "monitor", "vibration_gunfire", "ds_gyro", "fast_sim", "probe_light", "mod_keys", "f10_key", "quiet_behind", "steady_light"} {
 		if _, ok := starts[key]; !ok {
 			t.Errorf("parser missed STARTS key %q", key)
 		}
@@ -1060,8 +1062,8 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 }
 
 func TestSchemaChoicesRegression(t *testing.T) {
-	if len(Schema) != 312 {
-		t.Fatalf("schema total = %d, want 312", len(Schema))
+	if len(Schema) != 321 {
+		t.Fatalf("schema total = %d, want 321", len(Schema))
 	}
 	raws := func(key string) []string {
 		t.Helper()
@@ -1096,9 +1098,9 @@ func TestSchemaChoicesRegression(t *testing.T) {
 
 	// Resolution/frame rate: Native settings.rs (superset of Classic).
 	assertRaws("resolution",
-		"5120x2160", "5120x1440", "3840x2400", "3840x2160", "3840x1600", "3440x1440",
-		"2560x1600", "2560x1440", "2560x1080", "1920x1200", "1920x1080", "1680x1050",
-		"1664x936", "1280x800", "1280x720")
+		"5120x2160", "5120x1440", "3840x2400", "3840x2160", "3840x1600", "3840x1200",
+		"3840x1080", "3440x1440", "2560x1600", "2560x1440", "2560x1080", "1920x1200",
+		"1920x1080", "1680x1050", "1664x936", "1280x800", "1280x720")
 	assertRaws("frame_rate",
 		"20", "30", "40", "60", "116", "120", "138", "144", "158", "165", "224", "240", "unlimited")
 
@@ -1201,8 +1203,8 @@ func TestSchemaChoicesRegression(t *testing.T) {
 }
 
 func TestNativeSettingsAdditionsRegression(t *testing.T) {
-	if len(nativeAddedSettings) != 52 {
-		t.Fatalf("nativeAddedSettings = %d, want 52", len(nativeAddedSettings))
+	if len(nativeAddedSettings) != 55 {
+		t.Fatalf("nativeAddedSettings = %d, want 55", len(nativeAddedSettings))
 	}
 	cases := []struct {
 		key    string
@@ -1261,6 +1263,9 @@ func TestNativeSettingsAdditionsRegression(t *testing.T) {
 		{"sharper_textures", EffectNow, ""},
 		{"stay_under_screen", EffectNow, ""},
 		{"monitor", EffectStart, ""},
+		{"first_person_prompt", EffectNow, "DARNER_FIRST_PERSON_PROMPT"},
+		{"probe_light", EffectNow, "DARNER_AMBIENT_PROBES"},
+		{"steady_light", EffectStart, ""},
 	}
 	if len(cases) != len(nativeAddedSettings) {
 		t.Fatalf("test table has %d keys, nativeAddedSettings has %d", len(cases), len(nativeAddedSettings))
@@ -1404,6 +1409,75 @@ func TestSchemaV2026122701Additions(t *testing.T) {
 		if !ok || !s.ValidRaw(raw) {
 			t.Errorf("%s: missing v2026.12.27.01 choice %q", key, raw)
 		}
+	}
+}
+
+// TestSchemaV2026122801Additions pins where the v2026.12.28.01 keys live and
+// which launcher page/group shows them.
+func TestSchemaV2026122801Additions(t *testing.T) {
+	cases := []struct {
+		key       string
+		file      FileKind
+		fileLabel string
+		section   string
+		group     string
+		pages     []string
+		def       string
+	}{
+		{"first_person_prompt", KindSettings, SettingsFileName, "picture", GroupDisplay, []string{PageAdvanced}, "default"},
+		{"probe_light", KindSettings, SettingsFileName, "picture", GroupRay, []string{PageFrameGen}, "default"},
+		{"steady_light", KindSettings, SettingsFileName, "picture", GroupRay, []string{PageFrameGen}, "default"},
+		{"vibration_gunfire", KindControls, ControlsFileName, "", "controls", []string{PageControls}, "0"},
+		{"ds_gyro", KindMenuStyle, MenuStyleFileName, "", "input", []string{PageControls}, "off"},
+		{"fast_sim", KindMenuStyle, MenuStyleFileName, "", "general", []string{PageAdvanced}, "0"},
+		{"mod_keys", KindMenuStyle, MenuStyleFileName, "", "controls", []string{PageControls}, "1"},
+		{"f10_key", KindMenuStyle, MenuStyleFileName, "", "controls", []string{PageControls}, "1"},
+		{"quiet_behind", KindMenuStyle, MenuStyleFileName, "", "general", []string{PageAdvanced}, "0"},
+	}
+	for _, tc := range cases {
+		s, ok := SchemaSetting(tc.key)
+		if !ok {
+			t.Errorf("missing v2026.12.28.01 schema key %q", tc.key)
+			continue
+		}
+		if s.File != tc.file || s.FileLabel != tc.fileLabel || s.Section != tc.section {
+			t.Errorf("%s: file=%v label=%q section=%q, want %v/%q/%q", tc.key, s.File, s.FileLabel, s.Section, tc.file, tc.fileLabel, tc.section)
+		}
+		if s.Group != tc.group || !reflect.DeepEqual(s.Pages, tc.pages) {
+			t.Errorf("%s: group=%q pages=%v, want %q/%v", tc.key, s.Group, s.Pages, tc.group, tc.pages)
+		}
+		if s.Default != tc.def {
+			t.Errorf("%s: default=%q, want %q", tc.key, s.Default, tc.def)
+		}
+		if s.Label == "" || s.About == "" || len(s.Choices) == 0 {
+			t.Errorf("%s: incomplete schema entry: label=%q about=%q choices=%v", tc.key, s.Label, s.About, s.Choices)
+		}
+	}
+	for key, raw := range map[string]string{
+		"resolution": "3840x1200", "pace": "even", "fog_filter": "1",
+		"perf_overlay": "large", "panel_color": "darner", "card_budget": "22528",
+		"pc_controls": "external", "stats_see": "0",
+	} {
+		s, ok := SchemaSetting(key)
+		if !ok || !s.ValidRaw(raw) {
+			t.Errorf("%s: missing v2026.12.28.01 choice %q", key, raw)
+		}
+	}
+	for key, def := range map[string]string{
+		"fog_filter": "1", "panel_opacity": "75", "panel_color": "darner",
+	} {
+		if s, ok := SchemaSetting(key); !ok || s.Default != def {
+			t.Errorf("%s: default = %q, want %q", key, s.Default, def)
+		}
+	}
+	if s, _ := SchemaSetting("resolution"); !s.ValidRaw("3840x1080") {
+		t.Errorf("resolution: missing v2026.12.28.01 choice 3840x1080")
+	}
+	if s, _ := SchemaSetting("controls"); len(s.EnvVars) != 0 {
+		t.Errorf("controls env = %v, want none (DARNER_CONTROLS is not read by Native)", s.EnvVars)
+	}
+	if s, _ := SchemaSetting("enabled"); !reflect.DeepEqual(s.EnvVars, []string{"DARNER_MNK"}) {
+		t.Errorf("enabled env = %v, want [DARNER_MNK]", s.EnvVars)
 	}
 }
 

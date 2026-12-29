@@ -18,7 +18,7 @@ func main() {
 	// First-run UI language follows the system (Chinese -> zh-CN,
 	// everything else English); a persisted choice overrides in reload.
 	i18n.Set(i18n.SystemDefault())
-	mygo.App.SetName("darner-dina")
+	mygo.App.SetName("Darner-Dina")
 	mygo.App.SetVersion(core.LauncherVersion)
 	// Fetch signed update manifests and archives through the proxy core
 	// detects (proxy env vars, then common local proxy ports). The long
