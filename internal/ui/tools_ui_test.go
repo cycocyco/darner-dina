@@ -210,7 +210,7 @@ func TestToolsLockedWhileGameRunning(t *testing.T) {
 	if !f.tt.HasText("游戏运行中：工具执行与存档迁移已锁定") {
 		t.Errorf("running lock notice missing: %v", f.tt.Texts())
 	}
-		_ = f.tt.Click("清理缓存…")
+	_ = f.tt.Click("清理缓存…")
 	_ = f.tt.Click("开始打包日志")
 	if called {
 		t.Error("tool ran while game was running")
