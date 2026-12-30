@@ -52,7 +52,14 @@ func segmentedControl(selected *mgo.Signal[int], labels ...string) *mgo.ChoiceEl
 
 // segmentedControlPad is segmentedControl with a chosen vertical choice
 // padding; page top tabs use a tighter pad so the bar stays 30px tall.
-func segmentedControlPad(selected *mgo.Signal[int], vPad float64, labels ...string) *mgo.ChoiceElement {
+func segmentedControlPad(selected *mgo.Signal[int], vPad float32, labels ...string) *mgo.ChoiceElement {
+	return segmentedControlPadH(selected, vPad, 14, labels...)
+}
+
+// segmentedControlPadH also chooses the horizontal choice padding; page
+// top tabs use a narrower pad so long translated labels fit the minimum
+// window width.
+func segmentedControlPadH(selected *mgo.Signal[int], vPad, hPad float32, labels ...string) *mgo.ChoiceElement {
 	seg := mgo.Segmented(selected, labels...)
 	seg.Style(
 		s.Background(colSurface),
@@ -65,7 +72,7 @@ func segmentedControlPad(selected *mgo.Signal[int], vPad float64, labels ...stri
 	)
 	for i := range labels {
 		seg.Choice(i).Style(
-			s.Padding(vPad, 14),
+			s.Padding(vPad, hPad),
 			s.Radius(6),
 			s.FontSize(13),
 			s.FontWeight(s.Medium),
@@ -263,7 +270,6 @@ func outlineRepoButton(label string, icon *mgo.SVG, onClick func()) mgo.Element 
 				s.NoWrap(true),
 				s.Grow(1),
 			)
-			mgo.Text("↗").Style(s.FontSize(12), s.TextColor(colTextFaint), s.NoShrink(true))
 		})
 }
 

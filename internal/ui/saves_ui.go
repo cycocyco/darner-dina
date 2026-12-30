@@ -266,16 +266,22 @@ func (a *App) saveManagementCard() {
 				}
 				_ = sw
 			})
-			row(i18n.T("导入存档"), i18n.T("支持 zip 文件（需含 saves/ 目录）或 saves 文件夹（或含 saves/ 的上级文件夹）；导入前自动备份现有存档。"), "", false, func() {
-				zipBtn := smallButtonNamed(i18n.T("导入存档 zip"), i18n.T("导入 zip…"), func() { a.onImportSavesClick(true) })
-				dirBtn := smallButtonNamed(i18n.T("导入存档文件夹"), i18n.T("导入文件夹…"), func() { a.onImportSavesClick(false) })
-				if a.running || a.saveBusy != "" {
-					zipBtn = zipBtn.Disabled(true)
-					dirBtn = dirBtn.Disabled(true)
-				}
-				_ = zipBtn
-				_ = dirBtn
-			})
+			// Darner v2026.12.30.01 起本体支持导入未压缩存档（把文件夹原样
+			// 放进 Saves 即可列出），启动器外层导入逻辑注释保留、不再展示，
+			// 以免两套逻辑打架；上游若撤回可恢复下面这段。
+			row(i18n.T("导入存档"), i18n.T("导入存档已由 Darner 本体支持：把存档文件夹原样放进 Saves 文件夹，进游戏用导入存档即可列出。启动器的外层导入已停用。"), "", false, nil)
+			/*
+				row(i18n.T("导入存档"), i18n.T("支持 zip 文件（需含 saves/ 目录）或 saves 文件夹（或含 saves/ 的上级文件夹）；导入前自动备份现有存档。"), "", false, func() {
+					zipBtn := smallButtonNamed(i18n.T("导入存档 zip"), i18n.T("导入 zip…"), func() { a.onImportSavesClick(true) })
+					dirBtn := smallButtonNamed(i18n.T("导入存档文件夹"), i18n.T("导入文件夹…"), func() { a.onImportSavesClick(false) })
+					if a.running || a.saveBusy != "" {
+						zipBtn = zipBtn.Disabled(true)
+						dirBtn = dirBtn.Disabled(true)
+					}
+					_ = zipBtn
+					_ = dirBtn
+				})
+			*/
 			if a.saveMgmtResult != "" {
 				color := colTextDim
 				if a.saveMgmtResultErr {

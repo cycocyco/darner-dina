@@ -130,13 +130,19 @@ func TestAlbumSourceForName(t *testing.T) {
 		{"Phone_2026-01-02_03-04-05_GA1.jpg", AlbumSourcePhone, true},
 		{"Phone_.jpg", AlbumSourcePhone, true},
 		{"phone_1.JPG", AlbumSourcePhone, true},
+		{"IMG_0001.jpeg", AlbumSourcePhone, true},
+		{"IMG_0002.JPEG", AlbumSourcePhone, true},
 		{"Darner_2026-01-02_03-04-05.png", AlbumSourcePhoto, true},
 		{"Darner_.png", AlbumSourcePhoto, true},
-		{"Phone_1.png", "", false},
-		{"Darner_1.jpg", "", false},
-		{"Photo_1.jpg", "", false},
-		{"Other.jpg", "", false},
+		{"Beach 2026-12-29 0001.png", AlbumSourcePhoto, true},
+		{"random.PNG", AlbumSourcePhoto, true},
+		// Names are not checked; extension alone decides the source.
+		{"Phone_1.png", AlbumSourcePhoto, true},
+		{"Darner_1.jpg", AlbumSourcePhone, true},
+		{"Photo_1.jpg", AlbumSourcePhone, true},
+		{"Other.jpg", AlbumSourcePhone, true},
 		{"Phone_1.jpg.part", "", false},
+		{"notes.txt", "", false},
 		{"", "", false},
 	}
 	for _, tc := range cases {
@@ -168,11 +174,15 @@ func TestScanAlbumNamingAndSorting(t *testing.T) {
 	}
 	add("Darner_old.png", 4*time.Hour)
 	add("Darner_new.png", 1*time.Hour)
+	// Custom naming templates and renamed files still show up.
+	add("Beach 2026-12-29 0001.png", 30*time.Minute)
+	add("random.png", 5*time.Hour)
 	add("phone/Phone_mid.jpg", 2*time.Hour)
 	add("phone/Phone_new.jpg", 0)
-	// Not album items: wrong folder, wrong prefix/extension, or nested.
+	add("phone/IMG_0001.jpeg", 3*time.Hour)
+	add("phone/holiday.JPG", 90*time.Minute)
+	// Not album items: JPG/JPEG outside phone, PNG inside phone, or nested.
 	add("Phone_root.jpg", 0)
-	add("random.png", 0)
 	add("Darner_photo.jpg", 0)
 	add("phone/Darner_in_phone.png", 0)
 	add("phone/sub/Phone_deep.jpg", 0)
@@ -187,9 +197,13 @@ func TestScanAlbumNamingAndSorting(t *testing.T) {
 		source string
 	}{
 		{"Phone_new.jpg", AlbumSourcePhone},
+		{"Beach 2026-12-29 0001.png", AlbumSourcePhoto},
 		{"Darner_new.png", AlbumSourcePhoto},
+		{"holiday.JPG", AlbumSourcePhone},
 		{"Phone_mid.jpg", AlbumSourcePhone},
+		{"IMG_0001.jpeg", AlbumSourcePhone},
 		{"Darner_old.png", AlbumSourcePhoto},
+		{"random.png", AlbumSourcePhoto},
 	}
 	if len(items) != len(want) {
 		t.Fatalf("ScanAlbum returned %d items: %+v", len(items), items)

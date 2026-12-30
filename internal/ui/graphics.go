@@ -41,31 +41,7 @@ func (a *App) graphicsPage() {
 		}
 		a.settingsAbsentNotice()
 		groups := graphicsSettingGroups()
-		// Search left, tabs centered, equal spacer right keeps tabs true-center.
-		mgo.Row().
-			Style(s.Width(s.Fill), s.Margin(10, 0, 0, 0), s.Gap(12), s.Align(s.Center)).
-			Children(func() {
-				mgo.TextInput(a.graphicsSearch).
-					Placeholder(i18n.T("搜索设置项…")).
-					Label(i18n.T("搜索画面设置")).
-					Style(
-						s.Width(200),
-						s.Height(30),
-						s.Padding(0, 12),
-						s.Background(colCard),
-						s.BorderWidth(1),
-						s.BorderColor(colBorderStrong),
-						s.Radius(9),
-						s.FontSize(12.5),
-						s.TextColor(colText),
-					)
-				mgo.Row().
-					Style(s.Grow(1), s.Justify(s.Center)).
-					Children(func() {
-						a.settingsTabBar(graphicsTabLabels(), a.graphicsTab, groups)
-					})
-				mgo.Box().Style(s.Width(200), s.NoShrink(true))
-			})
+		a.searchTabRow(a.graphicsSearch, i18n.T("搜索画面设置"), graphicsTabLabels(), a.graphicsTab, groups)
 		mgo.Dynamic(func() {
 			q := strings.TrimSpace(a.graphicsSearch.Get())
 			if q != "" {
@@ -115,7 +91,7 @@ func (a *App) settingsTabBar(labels []string, sig *mgo.Signal[int], groups []set
 				texts[i] = fmt.Sprintf("%s · %d", label, modified)
 			}
 		}
-		segmentedControlPad(sig, 3, texts...)
+		segmentedControlPadH(sig, 3, 10, texts...)
 	})
 }
 
@@ -262,25 +238,48 @@ func graphicsSettingGroups() []settingsGroup {
 }
 
 // searchTabRow renders search left, tabs centered, equal spacer right so
-// tabs stay true-center (the graphics/controls page pattern).
+// tabs stay true-center (the graphics/controls page pattern). Long
+// translated tab labels (every non-Chinese graphics tab set) cannot share
+// the row with the search box at the minimum window width, so they stack:
+// search on its own row, tabs centered below it.
 func (a *App) searchTabRow(search *mgo.Signal[string], searchLabel string, labels []string, sig *mgo.Signal[int], groups []settingsGroup) {
+	searchBox := func() {
+		mgo.TextInput(search).
+			Placeholder(i18n.T("搜索设置项…")).
+			Label(searchLabel).
+			Style(
+				s.Width(200),
+				s.Height(30),
+				s.Padding(0, 12),
+				s.Background(colCard),
+				s.BorderWidth(1),
+				s.BorderColor(colBorderStrong),
+				s.Radius(9),
+				s.FontSize(12.5),
+				s.TextColor(colText),
+			)
+	}
+	tabRunes := 0
+	for _, label := range labels {
+		tabRunes += len([]rune(label))
+	}
+	if tabRunes > 50 {
+		mgo.Column().
+			Style(s.Width(s.Fill), s.Margin(10, 0, 0, 0), s.Gap(8)).
+			Children(func() {
+				mgo.Row().Children(searchBox)
+				mgo.Row().
+					Style(s.Width(s.Fill), s.Justify(s.Center)).
+					Children(func() {
+						a.settingsTabBar(labels, sig, groups)
+					})
+			})
+		return
+	}
 	mgo.Row().
 		Style(s.Width(s.Fill), s.Margin(10, 0, 0, 0), s.Gap(12), s.Align(s.Center)).
 		Children(func() {
-			mgo.TextInput(search).
-				Placeholder(i18n.T("搜索设置项…")).
-				Label(searchLabel).
-				Style(
-					s.Width(200),
-					s.Height(30),
-					s.Padding(0, 12),
-					s.Background(colCard),
-					s.BorderWidth(1),
-					s.BorderColor(colBorderStrong),
-					s.Radius(9),
-					s.FontSize(12.5),
-					s.TextColor(colText),
-				)
+			searchBox()
 			mgo.Row().
 				Style(s.Grow(1), s.Justify(s.Center)).
 				Children(func() {

@@ -170,8 +170,8 @@ func TestExpertSchemaUntestedSettings(t *testing.T) {
 	if expert != 82 {
 		t.Errorf("expert settings = %d, want 82 untested items", expert)
 	}
-	if len(Schema) != 321 {
-		t.Errorf("schema total = %d, want 321", len(Schema))
+	if len(Schema) != 336 {
+		t.Errorf("schema total = %d, want 336", len(Schema))
 	}
 
 	qualityRaws := func(s Setting) []string {
@@ -192,7 +192,7 @@ func TestExpertSchemaUntestedSettings(t *testing.T) {
 		{"directional_shadow_quality", KindSegmented, EffectReset, []string{"low", "medium", "high", "ultra"}, "太阳阴影品质"},
 		{"water_tessellation_quality", KindSegmented, EffectNow, []string{"low", "medium", "high", "ultra"}, "水面曲面细分"},
 		{"rt_local_shadows", KindSegmented, EffectStart, []string{"low", "medium", "high", "ultra"}, "光追局部阴影"},
-		{"async_compute_enabled", KindSwitch, EffectNow, []string{"off", "on"}, "异步计算"},
+		{"async_compute_enabled", KindSwitch, EffectStart, []string{"off", "on"}, "异步计算"},
 		{"desired_fps", KindSegmented, EffectNow, []string{"30", "40", "60"}, "期望帧率"},
 		{"texture_level_bias", KindSelect, EffectNow, []string{"-2", "-1", "-0.5", "0", "0.5", "1"}, "纹理层级偏移"},
 		{"water_reflection_res_x", KindSegmented, EffectNow, []string{"256", "512", "1024", "2048"}, "水面反射宽度"},

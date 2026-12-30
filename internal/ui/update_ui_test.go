@@ -143,21 +143,30 @@ func TestUpdateManualCheckAboutCard(t *testing.T) {
 		}
 	}
 
-	// A failed manual check stays silent too.
-	f.app.setMessage("原有消息")
+	// A manual check that cannot reach the server says so honestly.
 	f.app.opts.CheckUpdate = func(ctx context.Context) (core.UpdateInfo, bool) {
 		return core.UpdateInfo{}, false
 	}
 	f.click("检查更新")
-	if f.app.updateState != updateIdle {
-		t.Errorf("state after manual failure = %s, want idle", f.app.updateState)
+	if f.app.updateState != updateUnreachable {
+		t.Errorf("state after manual failure = %s, want unreachable", f.app.updateState)
 	}
-	if got := f.app.message(); got != "原有消息" {
-		t.Errorf("manual check failure changed message: %q", got)
+	if !f.tt.HasText("无法连接更新服务器") {
+		t.Errorf("unreachable feedback missing: %v", f.tt.Texts())
 	}
-	if f.tt.HasText("检查到更新") {
-		t.Errorf("manual check failure was not silent: %v", f.tt.Texts())
+	// A manual check that reaches the server and finds nothing newer
+	// reports the current version is the latest.
+	f.app.opts.CheckUpdateDetailed = func(ctx context.Context) (core.UpdateInfo, core.UpdateCheckStatus) {
+		return core.UpdateInfo{}, core.UpdateLatest
 	}
+	f.click("检查更新")
+	if f.app.updateState != updateLatest {
+		t.Errorf("state after manual latest = %s, want latest", f.app.updateState)
+	}
+	if !f.tt.HasText("当前版本已是最新") {
+		t.Errorf("latest feedback missing: %v", f.tt.Texts())
+	}
+	f.app.opts.CheckUpdateDetailed = nil
 
 	// A manual check that finds an update shows both the About card and the
 	// sidebar entry.

@@ -189,6 +189,8 @@ func (a *App) independentDirCard() {
 				Style(s.FontSize(12), s.TextColor(colTextFaint), s.LineHeight(1.55), s.Padding(6, 0, 8, 0))
 			mgo.Text(i18n.T("整理完成后如仍有文件夹未搬迁，是 Darner 本体不允许直接移动；启动器已传入参数，下次启动游戏时 Darner 会自行搬迁。")).
 				Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(colAmber), s.LineHeight(1.55), s.Padding(0, 0, 8, 0))
+			mgo.Text(i18n.T("成就进度已随 Darner 文件夹走：新版 Darner 会把旧系统盘 Achievements 文件夹的内容接管过来，整理后不要手动删除旧文件夹，确认进度在新位置后再清理。")).
+				Style(s.FontSize(12), s.TextColor(colTextFaint), s.LineHeight(1.55), s.Padding(0, 0, 8, 0))
 			if a.running {
 				mgo.Text(i18n.T("游戏运行中：独立目录整理已锁定，请退出游戏后再操作。")).
 					Style(s.FontSize(12), s.TextColor(colAmber), s.Padding(0, 0, 6, 0))

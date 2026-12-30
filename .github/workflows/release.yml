@@ -62,6 +62,18 @@ jobs:
           # the repository secret is named MYGO_UPDATE_KEY.
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATE_KEY }}
         run: mygo build -platform windows/amd64 -skip-installer -upload
+      - name: Upload bare exe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          exe="$(find build -name 'darner-dina.exe' | head -n 1)"
+          if [ -z "$exe" ]; then
+            echo "darner-dina.exe not found under build/" >&2
+            find build -type f >&2 || true
+            exit 1
+          fi
+          cp "$exe" darner-dina.exe
+          gh release upload "$GITHUB_REF_NAME" darner-dina.exe --repo "$GITHUB_REPOSITORY" --clobber
       - name: List release assets
         env:
           GH_TOKEN: ${{ github.token }}

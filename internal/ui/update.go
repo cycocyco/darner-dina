@@ -29,6 +29,8 @@ type updateState int
 
 const (
 	updateIdle updateState = iota
+	updateLatest
+	updateUnreachable
 	updateChecking
 	updateAvailable
 	updateDownloading
@@ -40,6 +42,10 @@ func (s updateState) String() string {
 	switch s {
 	case updateIdle:
 		return "idle"
+	case updateLatest:
+		return "latest"
+	case updateUnreachable:
+		return "unreachable"
 	case updateChecking:
 		return "checking"
 	case updateAvailable:
@@ -111,14 +117,14 @@ func (a *App) notifyUpdate() {
 // the network is unavailable, the check times out, or this build cannot
 // update itself.
 func (a *App) StartSilentUpdateCheck() {
-	a.startUpdateCheck()
+	a.startUpdateCheck(false)
 }
 
 func (a *App) onManualUpdateCheck() {
-	a.startUpdateCheck()
+	a.startUpdateCheck(true)
 }
 
-func (a *App) startUpdateCheck() {
+func (a *App) startUpdateCheck(manual bool) {
 	if a.opts.UpdateEnabled != nil && !a.opts.UpdateEnabled() {
 		return
 	}
@@ -132,25 +138,46 @@ func (a *App) startUpdateCheck() {
 	a.updatePct.Set(0)
 	a.notifyUpdate()
 
-	check := a.opts.CheckUpdate
+	check := a.opts.CheckUpdateDetailed
+	if check == nil && a.opts.CheckUpdate != nil {
+		legacy := a.opts.CheckUpdate
+		check = func(ctx context.Context) (core.UpdateInfo, core.UpdateCheckStatus) {
+			info, ok := legacy(ctx)
+			if ok {
+				return info, core.UpdateAvailable
+			}
+			return info, core.UpdateUnreachable
+		}
+	}
 	if check == nil {
-		check = core.CheckUpdate
+		check = core.CheckUpdateDetailed
 	}
 	post := a.updatePost()
 	run := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), updateCheckTimeout)
 		defer cancel()
-		info, ok := check(ctx)
+		info, status := check(ctx)
 		post(func() {
 			if a.updateState != updateChecking {
 				return
 			}
 			version := ""
-			if ok {
+			if status == core.UpdateAvailable {
 				version = normalizeUpdateVersion(info.Version)
 			}
 			if version == "" {
-				a.updateState = updateIdle
+				// Manual checks report honestly: already latest, or
+				// the server could not be reached. Silent startup
+				// checks stay silent on failure.
+				if manual && status == core.UpdateLatest {
+					a.updateState = updateLatest
+				} else if manual {
+					a.updateState = updateUnreachable
+				} else if status == core.UpdateLatest {
+					a.updateState = updateLatest
+				} else {
+					a.updateState = updateIdle
+				}
 				a.updateVersion = ""
 				a.updatePct.Set(0)
 				a.notifyUpdate()
@@ -398,6 +425,10 @@ func (a *App) updateStatusDesc() string {
 		return i18n.T("更新 ") + a.updateVersion + i18n.T(" 已就绪，点击重启更新")
 	case updateRestarting:
 		return i18n.T("正在重启以完成更新 ") + a.updateVersion
+	case updateLatest:
+		return i18n.T("当前版本已是最新")
+	case updateUnreachable:
+		return i18n.T("无法连接更新服务器")
 	default:
 		return i18n.T("尚未检查更新")
 	}
@@ -467,6 +498,22 @@ func (a *App) updateSidebarFooter() {
 		if a.updateState == updateChecking {
 			label = i18n.T("正在检查更新…")
 		}
+		// Feedback sits above the button in a fixed-height slot, so the
+		// button (and everything below it) never shifts when feedback
+		// appears or disappears.
+		feedback := ""
+		if a.updateState == updateLatest || a.updateState == updateUnreachable {
+			feedback = a.updateStatusDesc()
+		}
+		// Two lines reserved: long translations wrap, short ones sit
+		// at the bottom of the slot, just above the button.
+		mgo.Column().Style(s.Height(32), s.NoShrink(true), s.Justify(s.End)).Children(func() {
+			if feedback != "" {
+				mgo.Text(feedback).Style(
+					s.FontSize(11), s.TextColor(colTextMuted), s.LineHeight(1.45), s.Wrap(true),
+				)
+			}
+		})
 		// Compact button: not stretched to the sidebar width.
 		mgo.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
 			mgo.Button(label).

@@ -25,7 +25,7 @@ const (
 	// LauncherVersion is the running launcher version. It must stay in
 	// sync with version in mygo.json; the MyGo build embeds the same value
 	// into App.Version().
-	LauncherVersion = "0.7.0"
+	LauncherVersion = "0.8.0"
 	// UpdateCheckTimeout bounds a whole update check: proxy detection,
 	// manifest download and parsing.
 	UpdateCheckTimeout = 8 * time.Second
@@ -79,15 +79,38 @@ type updateManifest struct {
 // Signature verification of the update
 // files is left to MyGo's Updater when the update is installed.
 func CheckUpdate(ctx context.Context) (UpdateInfo, bool) {
+	info, status := CheckUpdateDetailed(ctx)
+	return info, status == UpdateAvailable
+}
+
+// UpdateCheckStatus distinguishes the three outcomes of an update check
+// so the UI can give honest feedback: a newer version exists, the running
+// version is already the latest, or the update server could not be
+// reached (or its manifest could not be used).
+type UpdateCheckStatus int
+
+const (
+	UpdateUnreachable UpdateCheckStatus = iota
+	UpdateLatest
+	UpdateAvailable
+)
+
+// CheckUpdateDetailed is CheckUpdate with the outcome spelled out.
+func CheckUpdateDetailed(ctx context.Context) (UpdateInfo, UpdateCheckStatus) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return checkUpdate(ctx, nil, updateManifestURL(), updateCurrentVersion, updateCheckTimeout)
+	return checkUpdateDetailed(ctx, nil, updateManifestURL(), updateCurrentVersion, updateCheckTimeout)
 }
 
 // checkUpdate is CheckUpdate with injectable client, manifest URL, current
 // version and timeout, so tests can exercise it without the network.
 func checkUpdate(ctx context.Context, client *http.Client, manifestURL, current string, timeout time.Duration) (UpdateInfo, bool) {
+	info, status := checkUpdateDetailed(ctx, client, manifestURL, current, timeout)
+	return info, status == UpdateAvailable
+}
+
+func checkUpdateDetailed(ctx context.Context, client *http.Client, manifestURL, current string, timeout time.Duration) (UpdateInfo, UpdateCheckStatus) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -102,28 +125,28 @@ func checkUpdate(ctx context.Context, client *http.Client, manifestURL, current 
 	src := &ProxyUpdateSource{client: client, manifestURL: manifestURL}
 	body, err := src.Manifest(ctx, false)
 	if err != nil {
-		return UpdateInfo{}, false
+		return UpdateInfo{}, UpdateUnreachable
 	}
 	defer body.Close()
 
 	var m updateManifest
 	dec := json.NewDecoder(io.LimitReader(body, updateManifestMaxSize))
 	if err := dec.Decode(&m); err != nil {
-		return UpdateInfo{}, false
+		return UpdateInfo{}, UpdateUnreachable
 	}
 	// The updater requires these fields too; a manifest without signature2
 	// cannot be installed by this MyGo.
 	if m.Version == "" || m.URL == "" || m.Signature2 == "" {
-		return UpdateInfo{}, false
+		return UpdateInfo{}, UpdateUnreachable
 	}
 	if CompareVersions(m.Version, current) <= 0 {
-		return UpdateInfo{}, false
+		return UpdateInfo{}, UpdateLatest
 	}
 	info := UpdateInfo{Version: m.Version, Notes: m.Notes, URL: m.URL}
 	if m.Date != "" {
 		info.Date, _ = time.Parse(time.RFC3339, m.Date)
 	}
-	return info, true
+	return info, UpdateAvailable
 }
 
 // ProxyUpdateSource is a MyGo update source (mygo.UpdateSource) that

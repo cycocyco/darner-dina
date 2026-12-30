@@ -100,9 +100,13 @@ type Options struct {
 	// the signed MyGo updater and mygo.App.Relaunch. Tests inject them; the
 	// real app checks for a newer launcher version, installs it in the
 	// background and restarts into it.
-	CheckUpdate   func(ctx context.Context) (core.UpdateInfo, bool)
-	InstallUpdate func(ctx context.Context, progress func(downloaded, total int64)) error
-	Relaunch      func()
+	CheckUpdate func(ctx context.Context) (core.UpdateInfo, bool)
+	// CheckUpdateDetailed, when set, distinguishes latest from
+	// unreachable for manual-check feedback. Tests may inject it; the
+	// real app uses core.CheckUpdateDetailed.
+	CheckUpdateDetailed func(ctx context.Context) (core.UpdateInfo, core.UpdateCheckStatus)
+	InstallUpdate       func(ctx context.Context, progress func(downloaded, total int64)) error
+	Relaunch            func()
 	// UpdateEnabled reports whether this build can install signed updates
 	// (mygo.Updater.Enabled). nil means enabled, which keeps tests and plain
 	// UI renders able to exercise the update flow with injected hooks.
@@ -148,6 +152,7 @@ type App struct {
 	disableAllMods   bool
 	pendingDeleteMod core.ModInfo
 	deleteModOpen    *mgo.Signal[bool]
+	modsTab          *mgo.Signal[int]
 
 	// Album page state.
 	albumTab      *mgo.Signal[int]
@@ -385,6 +390,7 @@ func NewAppWithOptions(win *mygo.Window, opts Options) *App {
 		maximizedSig:          mgo.NewSignal(false),
 		runtimePct:            mgo.NewSignal(0),
 		deleteModOpen:         mgo.NewSignal(false),
+		modsTab:               mgo.NewSignal(0),
 		deleteProfileOpen:     mgo.NewSignal(false),
 		overwriteOpen:         mgo.NewSignal(false),
 		saveDialogOpen:        mgo.NewSignal(false),
@@ -555,40 +561,55 @@ func (a *App) view() {
 							s.Background(colBackground),
 						).
 						Children(func() {
-							mgo.ScrollView().
-								Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 32, 0, 32)).
-								Children(func() {
-									mgo.Dynamic(func() {
-										a.page.Get()
-										a.rev.Get()
-										switch a.page.Get() {
-										case pageOverview:
-											if a.profilesOpen {
-												a.profilesPage()
-											} else {
-												a.overviewPage()
-											}
-										case pageGraphics:
-											a.graphicsPage()
-										case pageFrameGen:
-											a.frameGenPage()
-										case pageControls:
-											a.controlsPage()
-										case pageMods:
-											a.modsPage()
-										case pageAlbum:
-											a.albumPage()
-										case pageRuntime:
-											a.runtimePage()
-										case pageTools:
-											a.toolsPage()
-										case pageAbout:
-											a.aboutPage()
-										default:
-											a.placeholderPage(a.page.Get())
-										}
+							// The album viewer bypasses the scroll view: inside
+							// it, content height is the content's own, so a
+							// maximized window left the picture at the top and
+							// the bottom bar mid-screen. Outside, it fills the
+							// content area at any window size.
+							mgo.Dynamic(func() {
+								a.page.Get()
+								a.albumRev.Get()
+								if a.page.Get() == pageAlbum && a.albumSel >= 0 {
+									mgo.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(0, 32, 0, 32)).Children(func() {
+										a.albumPage()
 									})
-								})
+									return
+								}
+								mgo.ScrollView().
+									Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 32, 0, 32)).
+									Children(func() {
+										mgo.Dynamic(func() {
+											a.page.Get()
+											a.rev.Get()
+											switch a.page.Get() {
+											case pageOverview:
+												if a.profilesOpen {
+													a.profilesPage()
+												} else {
+													a.overviewPage()
+												}
+											case pageGraphics:
+												a.graphicsPage()
+											case pageFrameGen:
+												a.frameGenPage()
+											case pageControls:
+												a.controlsPage()
+											case pageMods:
+												a.modsPage()
+											case pageAlbum:
+												a.albumPage()
+											case pageRuntime:
+												a.runtimePage()
+											case pageTools:
+												a.toolsPage()
+											case pageAbout:
+												a.aboutPage()
+											default:
+												a.placeholderPage(a.page.Get())
+											}
+										})
+									})
+							})
 						})
 				})
 		})
@@ -715,7 +736,7 @@ func (a *App) statusCard() {
 		Children(func() {
 			// Adapted-version notice (blue). The readiness/version/mode
 			// lines were removed to free sidebar space for new entries.
-			mgo.Text(i18n.T("如无更新推送，当前启动器可正常使用")).
+			mgo.Text(i18n.T("Happy New Year")).
 				Label(i18n.T("适配版本注明")).
 				Style(
 					s.FontSize(11), s.FontWeight(s.Semibold),

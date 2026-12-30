@@ -27,7 +27,7 @@ func TestToolsPageLayoutFoldersAndLatestLog(t *testing.T) {
 	}
 	f.click("工具与日志")
 	for _, text := range []string{
-		"工具与日志", "Darner 工具", "预编译着色器", "清理着色器缓存", "打包日志", "XeSS 帧生成文件",
+		"工具与日志", "Darner 工具", "清理着色器缓存", "打包日志", "XeSS 帧生成文件",
 		"NVIDIA 着色器堆", "打开文件夹", "Darner 目录", "游戏目录", "data 目录",
 		"cache 目录", "日志目录", "模组目录", "最新日志", "存档迁移", "迁移前会先备份",
 		"快捷键速查", "F1", "F3", "F10",
@@ -98,7 +98,7 @@ func TestLatestLogAbsentAndTailHelper(t *testing.T) {
 	}
 }
 
-func TestPreloadStreamingAndCancel(t *testing.T) {
+func TestToolStreamingAndCancel(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	var toolsCalled []string
 	f.app.opts.RunTool = func(ctx context.Context, paths core.Paths, tool string, onLine func(string)) error {
@@ -108,37 +108,37 @@ func TestPreloadStreamingAndCancel(t *testing.T) {
 		return nil
 	}
 	f.click("工具与日志")
-	f.click("开始预编译着色器")
-	if len(toolsCalled) != 1 || toolsCalled[0] != core.ToolPreload {
+	f.click("开始打包日志")
+	if len(toolsCalled) != 1 || toolsCalled[0] != core.ToolZipLogs {
 		t.Fatalf("tools called = %v", toolsCalled)
 	}
-	for _, text := range []string{"translating shader 1", "pipeline built", "已完成：预编译着色器"} {
+	for _, text := range []string{"translating shader 1", "pipeline built", "日志已打包"} {
 		if !f.tt.HasText(text) {
-			t.Errorf("preload output missing %q; texts=%v", text, f.tt.Texts())
+			t.Errorf("tool output missing %q; texts=%v", text, f.tt.Texts())
 		}
 	}
 	if f.app.toolRunning != "" || f.app.toolCancel != nil {
-		t.Errorf("preload state not cleared: running=%q", f.app.toolRunning)
+		t.Errorf("tool state not cleared: running=%q", f.app.toolRunning)
 	}
 
 	// Cancellation: the cancel button fires the stored context cancel func,
 	// and the canceled result is reported and appended to the log.
 	canceled := false
-	f.app.toolRunning = core.ToolPreload
+	f.app.toolRunning = core.ToolZipLogs
 	f.app.toolCancel = func() { canceled = true }
-	f.app.appendToolLog("> 预编译着色器")
+	f.app.appendToolLog("> 打包日志")
 	f.app.bump()
 	f.tt.Frame()
 	f.click("取消")
 	if !canceled {
 		t.Fatal("cancel button did not call cancel func")
 	}
-	f.app.finishTool(core.ToolPreload, "预编译着色器", context.Canceled)
+	f.app.finishTool(core.ToolZipLogs, "打包日志", context.Canceled)
 	f.tt.Frame()
 	if f.app.toolRunning != "" {
 		t.Errorf("toolRunning after cancel = %q", f.app.toolRunning)
 	}
-	if !f.tt.HasText("已取消：预编译着色器") || !f.tt.HasText("已取消") {
+	if !f.tt.HasText("已取消：打包日志") || !f.tt.HasText("已取消") {
 		t.Errorf("cancel feedback missing: %v", f.tt.Texts())
 	}
 
@@ -146,8 +146,8 @@ func TestPreloadStreamingAndCancel(t *testing.T) {
 	f.app.opts.RunTool = func(ctx context.Context, paths core.Paths, tool string, onLine func(string)) error {
 		return context.Canceled
 	}
-	f.click("开始预编译着色器")
-	if !f.tt.HasText("已取消：预编译着色器") {
+	f.click("开始打包日志")
+	if !f.tt.HasText("已取消：打包日志") {
 		t.Errorf("hook cancel feedback missing: %v", f.tt.Texts())
 	}
 }
@@ -210,8 +210,7 @@ func TestToolsLockedWhileGameRunning(t *testing.T) {
 	if !f.tt.HasText("游戏运行中：工具执行与存档迁移已锁定") {
 		t.Errorf("running lock notice missing: %v", f.tt.Texts())
 	}
-	_ = f.tt.Click("开始预编译着色器")
-	_ = f.tt.Click("清理缓存…")
+		_ = f.tt.Click("清理缓存…")
 	_ = f.tt.Click("开始打包日志")
 	if called {
 		t.Error("tool ran while game was running")

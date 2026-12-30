@@ -162,10 +162,19 @@ func (a *App) settingCardVariant(title, hint string, settings []core.Setting, co
 		})
 }
 
-func segmentedLabelRunes(st core.Setting) int {
+func segmentedLabelRunes(st core.Setting, ev core.EffectiveValue) int {
 	n := 0
+	known := false
 	for _, c := range st.Choices {
 		n += len([]rune(i18n.T(c.Label)))
+		if strings.EqualFold(c.Raw, ev.Raw) {
+			known = true
+		}
+	}
+	if !known {
+		// The current value renders as an extra custom choice (e.g. the
+		// "default" pill); count it too or wide controls slip through.
+		n += len([]rune(st.ChoiceLabel(ev.Raw)))
 	}
 	return n
 }
@@ -182,7 +191,7 @@ func (a *App) settingControlVariant(st core.Setting, ev core.EffectiveValue, dis
 		a.commitSetting(st.Key, raw)
 	}
 	kind := st.Kind
-	if kind == core.KindSegmented && (len(st.Choices) > 5 || segmentedLabelRunes(st) > 42) {
+	if kind == core.KindSegmented && (len(st.Choices) > 5 || segmentedLabelRunes(st, ev) > 38) {
 		// Wide segmented controls (long translated labels) squeeze the
 		// description column to nothing; use a dropdown instead.
 		kind = core.KindSelect

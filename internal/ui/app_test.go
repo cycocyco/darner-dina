@@ -312,7 +312,7 @@ func TestOverviewLayoutAndTheme(t *testing.T) {
 	for _, text := range []string{
 		"Darner-Dina", "第三方游戏外启动器", "概览", "画面", "帧生成", "控制",
 		"模组", "运行时", "工具与日志", "关于", "Darner 仓库", "启动器仓库",
-		"开始游戏", "预编译着色器", "环境检查", "请选择外层的 darner.exe，不要选择 native 文件夹内的同名文件（那是生成的游戏程序）。", "推荐预设", "12 GB",
+		"开始游戏", "环境检查", "请选择外层的 darner.exe，不要选择 native 文件夹内的同名文件（那是生成的游戏程序）。", "推荐预设", "12 GB",
 		adaptedDarnerNotice, "首次使用提示", firstUseNotice, cacheNotice,
 		"检查更新", "更新需VPN",
 	} {
@@ -363,9 +363,9 @@ func TestOverviewInteractionsAndRepos(t *testing.T) {
 	if len(f.launches) != 1 || f.launches[0] != f.exe {
 		t.Errorf("launches = %v, want [%s]", f.launches, f.exe)
 	}
-	f.click("预编译着色器")
-	if len(f.preloads) != 1 || f.preloads[0] != f.exe+"|"+f.gameExe {
-		t.Errorf("preloads = %v", f.preloads)
+	// Precompile entry hidden (upstream removed the preload subcommand).
+	if f.tt.HasText("预编译着色器") {
+		t.Errorf("precompile entry should be hidden: %v", f.tt.Texts())
 	}
 	// Repo buttons.
 	f.click("Darner 仓库")
@@ -645,14 +645,52 @@ func TestScreenshots(t *testing.T) {
 
 	mods := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	seedMods(t, mods)
+	seedCategoryMods(t, mods)
 	mods.click("模组")
+	mods.tt.SetScale(2)
+	mods.tt.Frame()
+	for _, text := range []string{
+		"模组由第三方提供",
+		"全部", "脚本", "插件", "流式", "DLL",
+		"mission.luau", "input.asi", "world.rpf",
+	} {
+		if !mods.tt.HasText(text) {
+			t.Fatalf("mods screenshot missing %q: %v", text, mods.tt.Texts())
+		}
+	}
+	// The screenshot is a top-of-page self-check: the category bar and the
+	// first category entries must actually sit inside the window.
+	for _, text := range []string{"全部", "脚本", "插件", "流式", "DLL", "mission.luau", "input.asi"} {
+		r, ok := mods.tt.Find(text)
+		if !ok || r.W <= 0 || r.H <= 0 || r.Y < 0 || r.Y+r.H > windowHeight {
+			t.Fatalf("mods screenshot element %q not visible: %+v ok=%v", text, r, ok)
+		}
+	}
+	// The one-line multi-directory note sits under the page header, above
+	// the category bar.
+	if !mods.tt.HasText("当前检测到有多个模组目录生效") {
+		t.Fatalf("mods screenshot missing multi-dir note: %v", mods.tt.Texts())
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-mods.png"), mods.tt.Image())
+	// The management card is category-independent and sits below the
+	// installed-mods list; scroll to the bottom to show it.
+	mods.tt.SetScale(1)
+	mods.tt.Frame()
+	scrollUntilInView(t, mods.tt, "打开 mods 目录")
+	mods.tt.Scroll(mgo.Point{X: 600, Y: 500}, 0, 180)
+	mods.tt.Frame()
+	mgmt, okMgmt := mods.tt.Find("模组管理")
+	last, okLast := mods.tt.Find("winmm.dll")
+	if !okMgmt || !okLast || mgmt.Y <= last.Y {
+		t.Fatalf("management card not below installed mods: mgmt=%+v ok=%v last=%+v ok=%v", mgmt, okMgmt, last, okLast)
+	}
 	mods.tt.SetScale(2)
 	mods.tt.Frame()
 	img3 := mods.tt.Image()
 	if got := img3.Bounds().Size(); got.X != windowWidth*2 || got.Y != windowHeight*2 {
 		t.Fatalf("mods 2x size = %v", got)
 	}
-	savePNG(t, filepath.Join("..", "..", "build", "screenshot-mods.png"), img3)
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-mods-bottom.png"), img3)
 
 	profiles := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	profilesDir := uiProfilesDir(profiles)
@@ -853,6 +891,38 @@ func TestScreenshots(t *testing.T) {
 	}
 	albumShot.tt.Advance(600 * time.Millisecond)
 	savePNG(t, filepath.Join("..", "..", "build", "screenshot-album-viewer-hover.png"), albumShot.tt.Image())
+
+	// Maximized window: picture stays centered, bottom bar pinned to
+	// the content area's bottom edge, arrows vertically centered.
+	albumShot.tt.Resize(1920, 1200)
+	albumShot.tt.Frame()
+	if r, ok := albumShot.tt.Find("复制图片"); !ok || r.Y+r.H < 1200-60 {
+		t.Fatalf("viewer bottom bar not pinned at large size: %+v ok=%v", r, ok)
+	}
+	if r, ok := albumShot.tt.Find("下一张"); !ok || r.Y+r.H/2 < 500 || r.Y+r.H/2 > 700 {
+		t.Fatalf("viewer arrow not vertically centered at large size: %+v ok=%v", r, ok)
+	}
+	savePNG(t, filepath.Join("..", "..", "build", "screenshot-album-viewer-large.png"), albumShot.tt.Image())
+
+	// Extreme aspect ratios: bottom bar and arrows stay fully inside
+	// the window, anchored to the bottom, never clipped by the frame.
+	for _, size := range []struct {
+		w, h float32
+		name string
+	}{{1920, 600, "wide"}, {900, 1400, "narrow"}} {
+		albumShot.tt.Resize(size.w, size.h)
+		albumShot.tt.Frame()
+		for _, label := range []string{"复制图片", "删除到回收站", "下一张", "上一张"} {
+			r, ok := albumShot.tt.Find(label)
+			if !ok || r.X < 0 || r.Y < 0 || r.X+r.W > size.w || r.Y+r.H > size.h {
+				t.Fatalf("viewer %s %q clipped at %vx%v: %+v ok=%v", size.name, label, size.w, size.h, r, ok)
+			}
+		}
+		if r, ok := albumShot.tt.Find("复制图片"); !ok || r.Y+r.H < size.h-60 {
+			t.Fatalf("viewer bottom bar not pinned (%s): %+v ok=%v", size.name, r, ok)
+		}
+		savePNG(t, filepath.Join("..", "..", "build", "screenshot-album-viewer-"+size.name+".png"), albumShot.tt.Image())
+	}
 
 	aboutShot := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	aboutShot.click("关于")

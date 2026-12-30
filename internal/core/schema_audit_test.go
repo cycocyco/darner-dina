@@ -656,6 +656,15 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 		"keyboard_driving": {"0", "1"},
 		"walk_scale":       {"1", "0.75", "0.5", "0.25", "0.1"},
 		"layer":            nil, // layer handled below
+		// v2026.12.30.01 text keys outside STARTS: screenshot_name lives in
+		// menu_style.ini (look.rs SHOT_NAME); show_* are controls.ini own
+		// keys (controls_ini.rs OwnKey). Free text, no choices.
+		"screenshot_name": nil,
+		"show_menu":       nil,
+		"show_limits":     nil,
+		"show_stats":      nil,
+		"show_fps":        nil,
+		"show_panels":     nil,
 	}
 	defaultOverrides := map[string]string{
 		"console": "series-x", // Darner picks Series S on <=8 GB cards, else Series X; schema uses the common Series X default.
@@ -697,7 +706,7 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 				}
 				if s.Key == "upscaler" {
 					// DittoSR 已随 Classic 移除（v2026.12.25.01），只保留 Native 选项。
-					want = []string{"off", "dlss", "fsr"}
+					want = []string{"off", "dlss", "fsr", "xess"} // XeSS 超分 v2026.12.30.01 加回
 					if !sameSet(got, want) {
 						t.Errorf("%s: choices = %v, want %v", s.Key, got, want)
 					}
@@ -776,9 +785,9 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 				t.Errorf("%s: unexpected settings.ini section %q", s.Key, s.Section)
 			}
 		case KindMenuStyle:
-			if s.Key == "console" || s.Key == "language" {
+			if s.Key == "console" || s.Key == "language" || s.Key == "screenshot_name" {
 				want := manualChoices[s.Key]
-				if !sameStrings(got, want) {
+				if len(want) > 0 && !sameStrings(got, want) {
 					t.Errorf("%s: choices = %v, want %v (manual source check)", s.Key, got, want)
 				}
 			} else if st, ok := starts[s.Key]; ok {
@@ -808,11 +817,24 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 				if !sameStrings(got, st.choices) {
 					t.Errorf("%s: choices = %v, want extra.rs %v", s.Key, got, st.choices)
 				}
-				if len(st.choices) > 0 && s.Default != st.choices[0] {
-					t.Errorf("%s: default = %q, want %q", s.Key, s.Default, st.choices[0])
+				// v2026.12.30.01 feedback strengths default mid-scale
+				// (vibration.rs STRENGTH_DEFAULTS), not at the first choice.
+				wantDefault := ""
+				if len(st.choices) > 0 {
+					wantDefault = st.choices[0]
+				}
+				if ov, ok := map[string]string{
+					"vibration_gunfire_strength": "50", "vibration_gunfire_duration": "50",
+					"vibration_aim_strength": "0", "vibration_vehicle_strength": "50",
+					"vibration_driving_strength": "0",
+				}[s.Key]; ok {
+					wantDefault = ov
+				}
+				if wantDefault != "" && s.Default != wantDefault {
+					t.Errorf("%s: default = %q, want %q", s.Key, s.Default, wantDefault)
 				}
 			} else if want, ok := manualChoices[s.Key]; ok {
-				if !sameStrings(got, want) {
+				if len(want) > 0 && !sameStrings(got, want) {
 					t.Errorf("%s: choices = %v, want %v (manual source check)", s.Key, got, want)
 				}
 				if s.Key == "profile" && s.Default != "darner" {
@@ -843,14 +865,14 @@ func TestSchemaAuditAgainstDarnerSource(t *testing.T) {
 			t.Errorf("%s: FileLabel=%q, SettingFileLabel()=%q", s.Key, s.FileLabel, s.SettingFileLabel())
 		}
 	}
-	if audited != len(Schema) || len(Schema) != 321 {
-		t.Errorf("audited %d of %d schema items (want 321)", audited, len(Schema))
+	if audited != len(Schema) || len(Schema) != 336 {
+		t.Errorf("audited %d of %d schema items (want 336)", audited, len(Schema))
 	}
 	// Every extra.rs menu/controls row the schema claims must exist; make sure
 	// the parser resolved its choices rather than silently yielding nil.
 	for _, s := range Schema {
 		if s.File == KindMenuStyle || s.File == KindControls {
-			if len(s.Choices) == 0 {
+			if len(s.Choices) == 0 && s.Kind != KindText {
 				t.Errorf("%s has no choices", s.Key)
 			}
 		}
@@ -967,15 +989,15 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 	if len(starts) == 0 {
 		t.Fatal("failed to parse native extra.rs STARTS")
 	}
-	if len(starts) != 201 {
-		t.Fatalf("native STARTS keys = %d, want 201", len(starts))
+	if len(starts) != 210 {
+		t.Fatalf("native STARTS keys = %d, want 210", len(starts))
 	}
 	stores := map[string]int{}
 	for _, st := range starts {
 		stores[st.store]++
 	}
-	if stores["Menu"] != 181 || stores["Controls"] != 20 {
-		t.Errorf("STARTS stores = Menu %d / Controls %d, want 181 / 20", stores["Menu"], stores["Controls"])
+	if stores["Menu"] != 185 || stores["Controls"] != 25 {
+		t.Errorf("STARTS stores = Menu %d / Controls %d, want 185 / 25", stores["Menu"], stores["Controls"])
 	}
 	for _, key := range []string{"dlc_owned", "controls", "lmb_melee", "stats_fps", "picture_preset", "hdr_max_nits", "gas_rise", "ds_speed_limiter", "host_cache", "view_key", "building_notice", "monitor", "vibration_gunfire", "ds_gyro", "fast_sim", "probe_light", "mod_keys", "f10_key", "quiet_behind", "steady_light"} {
 		if _, ok := starts[key]; !ok {
@@ -1062,8 +1084,8 @@ func TestStartsSchemaCompleteness(t *testing.T) {
 }
 
 func TestSchemaChoicesRegression(t *testing.T) {
-	if len(Schema) != 321 {
-		t.Fatalf("schema total = %d, want 321", len(Schema))
+	if len(Schema) != 336 {
+		t.Fatalf("schema total = %d, want 336", len(Schema))
 	}
 	raws := func(key string) []string {
 		t.Helper()
@@ -1105,7 +1127,7 @@ func TestSchemaChoicesRegression(t *testing.T) {
 		"20", "30", "40", "60", "116", "120", "138", "144", "158", "165", "224", "240", "unlimited")
 
 	// Upscaler/frame generator: union of Classic and Native tokens.
-	assertRaws("upscaler", "off", "dlss", "fsr")
+	assertRaws("upscaler", "off", "dlss", "fsr", "xess")
 	assertRaws("frame_generator", "dlss", "fsr", "xess") // mvfg/ditto 已移除；xess v2026.12.26.01 已实现
 	assertRaws("upscaler_mode", "native", "ultra quality", "quality", "balanced", "performance", "ultra performance")
 	assertRaws("frame_generation", "off", "2x", "3x", "4x", "5x", "6x")
@@ -1488,4 +1510,38 @@ func mustSetting(t *testing.T, key string) Setting {
 		t.Fatalf("missing schema key %q", key)
 	}
 	return s
+}
+
+// TestSchemaV2026123001Additions pins the v2026.12.30.01 keys: XeSS upscaler
+// back, trigger feedback strengths, hair/glass_color/fps_behind/panel_font,
+// pause_entries achievements-only, panel_corner centres, screenshot_name and
+// Darner's own menu/panel keys in controls.ini.
+func TestSchemaV2026123001Additions(t *testing.T) {
+	for key, def := range map[string]string{
+		"vibration_gunfire_strength": "50", "vibration_gunfire_duration": "50",
+		"vibration_aim_strength": "0", "vibration_vehicle_strength": "50",
+		"vibration_driving_strength": "0", "hair": "fine", "glass_color": "0",
+		"fps_behind": "0", "panel_font": "bahnschrift",
+	} {
+		s, ok := SchemaSetting(key)
+		if !ok || s.Default != def || s.Label == "" || s.About == "" || len(s.Choices) == 0 {
+			t.Errorf("%s: missing/incomplete v2026.12.30.01 entry default=%q", key, s.Default)
+		}
+	}
+	for key, raw := range map[string]string{
+		"upscaler": "xess", "pause_entries": "achievements",
+		"panel_corner": "top-center", "hair": "softer", "fps_behind": "30",
+	} {
+		if s, ok := SchemaSetting(key); !ok || !s.ValidRaw(raw) {
+			t.Errorf("%s: missing v2026.12.30.01 choice %q", key, raw)
+		}
+	}
+	if s, ok := SchemaSetting("panel_corner"); !ok || !s.ValidRaw("bottom-center") {
+		t.Errorf("panel_corner: missing bottom-center")
+	}
+	for _, key := range []string{"screenshot_name", "show_menu", "show_limits", "show_stats", "show_fps", "show_panels"} {
+		if s, ok := SchemaSetting(key); !ok || s.Kind != KindText {
+			t.Errorf("%s: missing v2026.12.30.01 text key", key)
+		}
+	}
 }

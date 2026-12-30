@@ -41,7 +41,7 @@ func toolDisplayName(tool string) string {
 
 func (a *App) toolsPage() {
 	a.frameContentPadding(func() {
-		a.pageHeader(i18n.T("工具与日志"), i18n.T("预编译着色器、清理缓存、打包日志、打开常用目录、独立目录整理、存档管理与迁移；破坏性操作在游戏运行中锁定。"))
+		a.pageHeader(i18n.T("工具与日志"), i18n.T("清理缓存、打包日志、打开常用目录、独立目录整理、存档管理与迁移；破坏性操作在游戏运行中锁定。"))
 		if a.running {
 			mgo.Text(i18n.T("游戏运行中：工具执行与存档迁移已锁定（存档导入同样锁定，导出仍可用）；打开文件夹与查看日志仍可用（退出游戏后自动解锁）。")).
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
@@ -72,23 +72,11 @@ func (a *App) toolsActionsCard() {
 	lock := a.running || toolBusy
 	a.foldableCard("tools-actions", i18n.T("Darner 工具"), i18n.T("直接运行 darner.exe 子命令；输出实时显示在下方"), func() {
 		cardRows(func() {
-			preloadDesc := i18n.T("运行 darner.exe preload，提前翻译着色器并构建管线；流式输出可随时取消。")
-			if a.toolRunning == core.ToolPreload {
-				preloadDesc = i18n.T("正在运行 darner.exe preload…")
-			}
-			row(i18n.T("预编译着色器"), preloadDesc, "", false, func() {
-				label := i18n.T("开始预编译")
-				if a.toolRunning == core.ToolPreload {
-					label = i18n.T("预编译中…")
-				}
-				btn := smallButtonNamed(i18n.T("开始预编译着色器"), label, func() {
-					a.startTool(core.ToolPreload)
-				})
-				if lock {
-					btn = btn.Disabled(true)
-				}
-				_ = btn
-			})
+			// Precompile entry hidden: upstream Darner removed the
+			// `preload` subcommand (precompilation now runs automatically
+			// at game start). Backend logic (core.ToolPreload, startTool,
+			// onPreload) is kept; restore this row if upstream brings the
+			// subcommand back.
 			row(i18n.T("清理着色器缓存"), i18n.T("运行 darner.exe clear-shaders，删除已生成的着色器与管线缓存；下次启动会重新生成（耗时较长），不影响存档与设置。"), "", false, func() {
 				btn := smallButtonDanger(i18n.T("清理缓存…"), func() { a.askClearShaders() })
 				if lock {

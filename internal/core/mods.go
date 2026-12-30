@@ -34,7 +34,23 @@ type ModInfo struct {
 	Effective    bool
 	IsHost       bool
 	IsWinmmProxy bool
+	// Category is the mods-page category this entry belongs to. ListMods
+	// leaves it empty for backwards compatibility; ListModCategory fills it.
+	Category ModCategory
 }
+
+// ModCategory identifies a mods-page category. The launcher keeps the
+// existing mods folders as the DLL category and adds the scripts, plugins
+// and streaming folders that hang off darner.exe's install root.
+type ModCategory string
+
+const (
+	ModCategoryAll    ModCategory = ""
+	ModCategoryScript ModCategory = "script"
+	ModCategoryPlugin ModCategory = "plugin"
+	ModCategoryStream ModCategory = "stream"
+	ModCategoryDLL    ModCategory = "dll"
+)
 
 func modsEnv(paths Paths) Env {
 	if paths.Env != nil {
@@ -115,6 +131,46 @@ func modDirs(paths Paths) []string {
 		return []string{selected}
 	}
 	return darnerModDirs(paths)
+}
+
+// darnerInstallRoot returns the Darner install root that the relative
+// scripts, bin\plugins and bin\mods\stream folders hang off. It follows
+// darner.exe: an exe inside bin\ (or native\) uses its parent as the root,
+// otherwise the exe folder itself is the root.
+func darnerInstallRoot(paths Paths) string {
+	exeDir := exeDirOf(paths)
+	if exeDir == "" {
+		return ""
+	}
+	switch strings.ToLower(basePath(exeDir)) {
+	case "bin", "native":
+		return dirPath(exeDir)
+	default:
+		return exeDir
+	}
+}
+
+// ModCategoryDirs holds the automatic folders for the non-DLL mods
+// categories. They follow darner.exe's location and are never created by
+// listing; missing folders simply yield an empty category.
+type ModCategoryDirs struct {
+	Scripts string // scripts\ beside the Darner root (.luau)
+	Plugins string // bin\plugins\ (.asi)
+	Stream  string // bin\mods\stream\ (streaming resources)
+}
+
+// ModCategoryFolders resolves the category folders from darner.exe's
+// location. No folder is created.
+func ModCategoryFolders(paths Paths) ModCategoryDirs {
+	root := darnerInstallRoot(paths)
+	if root == "" {
+		return ModCategoryDirs{}
+	}
+	return ModCategoryDirs{
+		Scripts: joinPath(root, "scripts"),
+		Plugins: joinPath(root, "bin", "plugins"),
+		Stream:  joinPath(root, "bin", "mods", "stream"),
+	}
 }
 
 // ModDirInfo is one searched mods folder and how many mod files it holds.
@@ -225,19 +281,43 @@ func hasModExtension(name string) bool {
 	return strings.HasSuffix(low, ".dll") || strings.HasSuffix(low, ".asi")
 }
 
+func hasScriptExtension(name string) bool {
+	return strings.HasSuffix(strings.ToLower(name), ".luau")
+}
+
+func hasPluginExtension(name string) bool {
+	return strings.HasSuffix(strings.ToLower(name), ".asi")
+}
+
 // classifyModFile reports whether name is a mod file (.dll/.asi, optionally
 // with Darner's .disabled suffix), its logical file name and whether it is
 // enabled.
 func classifyModFile(name string) (logical string, enabled, ok bool) {
+	return classifyAcceptedFile(name, hasModExtension)
+}
+
+func classifyScriptFile(name string) (logical string, enabled, ok bool) {
+	return classifyAcceptedFile(name, hasScriptExtension)
+}
+
+func classifyPluginFile(name string) (logical string, enabled, ok bool) {
+	return classifyAcceptedFile(name, hasPluginExtension)
+}
+
+func classifyStreamFile(name string) (logical string, enabled, ok bool) {
+	return classifyAcceptedFile(name, func(n string) bool { return strings.TrimSpace(n) != "" })
+}
+
+func classifyAcceptedFile(name string, accept func(string) bool) (logical string, enabled, ok bool) {
 	low := strings.ToLower(name)
 	if strings.HasSuffix(low, ".disabled") {
 		logical = name[:len(name)-len(".disabled")]
-		if !hasModExtension(logical) {
+		if logical == "" || !accept(logical) {
 			return "", false, false
 		}
 		return logical, false, true
 	}
-	if !hasModExtension(name) {
+	if !accept(name) {
 		return "", false, false
 	}
 	return name, true, true
@@ -388,9 +468,134 @@ func ListMods(paths Paths) ([]ModInfo, error) {
 	return out, nil
 }
 
+// listModCategoryDir lists one category folder. A missing folder (or a path
+// that is not a directory) yields an empty list without error and without
+// creating anything.
+func listModCategoryDir(dir string, category ModCategory, classify func(string) (string, bool, bool)) ([]ModInfo, error) {
+	if strings.TrimSpace(dir) == "" {
+		return nil, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		if st, statErr := os.Stat(dir); statErr == nil && !st.IsDir() {
+			return nil, nil
+		}
+		return nil, fmt.Errorf(i18n.T("读取 mods 目录 %s 失败：%w"), dir, err)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	var out []ModInfo
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		_, enabled, ok := classify(name)
+		if !ok {
+			continue
+		}
+		full := joinPath(dir, name)
+		st, err := os.Stat(full)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, fmt.Errorf(i18n.T("读取 mod 文件 %s 失败：%w"), full, err)
+		}
+		if st.IsDir() {
+			continue
+		}
+		out = append(out, ModInfo{
+			Name:     name,
+			Path:     full,
+			Dir:      dir,
+			Size:     st.Size(),
+			Enabled:  enabled,
+			Category: category,
+		})
+	}
+	return out, nil
+}
+
+// ListModCategory lists the entries of one mods-page category. The DLL
+// category keeps the existing multi-folder mods behavior (shadowing,
+// duplicate/effective marks, winmm proxy); All concatenates scripts,
+// plugins, streaming and DLL entries in that order. Missing category
+// folders are empty and are never created.
+func ListModCategory(paths Paths, category ModCategory) ([]ModInfo, error) {
+	folders := ModCategoryFolders(paths)
+	switch category {
+	case ModCategoryScript:
+		return listModCategoryDir(folders.Scripts, ModCategoryScript, classifyScriptFile)
+	case ModCategoryPlugin:
+		return listModCategoryDir(folders.Plugins, ModCategoryPlugin, classifyPluginFile)
+	case ModCategoryStream:
+		return listModCategoryDir(folders.Stream, ModCategoryStream, classifyStreamFile)
+	case ModCategoryDLL:
+		mods, err := ListMods(paths)
+		if err != nil {
+			return nil, err
+		}
+		for i := range mods {
+			mods[i].Category = ModCategoryDLL
+		}
+		return mods, nil
+	case ModCategoryAll:
+		var out []ModInfo
+		for _, cat := range []ModCategory{ModCategoryScript, ModCategoryPlugin, ModCategoryStream, ModCategoryDLL} {
+			items, err := ListModCategory(paths, cat)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, items...)
+		}
+		return out, nil
+	default:
+		return nil, nil
+	}
+}
+
+// classifyManageableFile reports whether name can be enabled/disabled in the
+// given category. ModCategoryAll auto-detects .dll/.asi/.luau files and any
+// file inside a folder named "stream".
+func classifyManageableFile(name, fullPath string, category ModCategory) (logical string, enabled, ok bool) {
+	switch category {
+	case ModCategoryScript:
+		return classifyScriptFile(name)
+	case ModCategoryPlugin:
+		return classifyPluginFile(name)
+	case ModCategoryStream:
+		return classifyStreamFile(name)
+	case ModCategoryDLL:
+		return classifyModFile(name)
+	}
+	if logical, enabled, ok := classifyModFile(name); ok {
+		return logical, enabled, true
+	}
+	if logical, enabled, ok := classifyScriptFile(name); ok {
+		return logical, enabled, true
+	}
+	if strings.EqualFold(basePath(dirPath(fullPath)), "stream") {
+		return classifyStreamFile(name)
+	}
+	return "", false, false
+}
+
 // SetModEnabled enables or disables a mod by adding or removing Darner's
 // `.disabled` suffix. It refuses to overwrite an existing file either way.
 func SetModEnabled(path string, enabled bool) error {
+	return setModEnabled(path, enabled, ModCategoryAll)
+}
+
+// SetModEnabledForCategory is SetModEnabled with an explicit category, so
+// streaming entries accept any file name while scripts stay .luau-only.
+func SetModEnabledForCategory(path string, enabled bool, category ModCategory) error {
+	return setModEnabled(path, enabled, category)
+}
+
+func setModEnabled(path string, enabled bool, category ModCategory) error {
 	p := strings.TrimSpace(path)
 	if p == "" {
 		return errors.New(i18n.T("mod 路径为空"))
@@ -413,7 +618,7 @@ func SetModEnabled(path string, enabled bool) error {
 	if st.IsDir() {
 		return fmt.Errorf(i18n.T("%s 是目录，不是 mod 文件"), current)
 	}
-	_, currentlyEnabled, ok := classifyModFile(basePath(current))
+	_, currentlyEnabled, ok := classifyManageableFile(basePath(current), current, category)
 	if !ok {
 		return fmt.Errorf(i18n.T("%s 不是 .dll/.asi mod 文件"), current)
 	}

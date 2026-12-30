@@ -24,9 +24,9 @@ func statusColor(st core.CheckStatus) s.Color {
 // adapted to. Bump it when a new upstream major release is followed. The
 // sidebar notice no longer shows the version, but the constant stays as
 // the adaptation marker.
-const adaptedDarnerVersion = "v2026.12.28.01"
+const adaptedDarnerVersion = "v2026.12.30.01"
 
-const adaptedDarnerNotice = "如无更新推送，当前启动器可正常使用"
+const adaptedDarnerNotice = "Happy New Year" // 新年版侧边栏提示
 
 func (a *App) overviewPage() {
 	a.frameContentPadding(func() {
@@ -367,10 +367,9 @@ func (a *App) heroCard() {
 						if a.running || !fileExists(a.paths.GameExe) {
 							start = start.Disabled(true)
 						}
-						pre := ghostButton(i18n.T("预编译着色器"), a.onPreload)
-						if a.running {
-							pre = pre.Disabled(true)
-						}
+						// Precompile button hidden: upstream removed the
+						// `preload` subcommand; onPreload logic is kept for
+						// restoration if it returns.
 					})
 			})
 	})

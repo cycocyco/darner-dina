@@ -44,9 +44,13 @@ const (
 	// AlbumThumbBackground, so thumbnails stay small.
 	AlbumThumbExt = ".jpg"
 
-	// AlbumSourcePhone is a phone photo: <screenshots>/phone/Phone_*.jpg.
+	// AlbumSourcePhone is a phone photo: any JPG/JPEG in
+	// <screenshots>/phone. The file name is not checked, so custom
+	// screenshot naming templates keep working.
 	AlbumSourcePhone = "phone"
-	// AlbumSourcePhoto is a Photo Studio shot: <screenshots>/Darner_*.png.
+	// AlbumSourcePhoto is a Photo Studio shot: any PNG in <screenshots>.
+	// The file name is not checked, so custom screenshot naming
+	// templates keep working.
 	AlbumSourcePhoto = "photo"
 )
 
@@ -155,21 +159,24 @@ func screenshotFolderSetting(path string) string {
 }
 
 // AlbumSourceForName reports whether name is a phone photo or a Photo Studio
-// shot and which source it belongs to.
+// shot and which source it belongs to, by extension only: JPG/JPEG is a
+// phone photo, PNG is a Photo Studio shot. File names are not checked, so
+// custom screenshot naming templates (and renamed files) still show up;
+// ScanAlbum additionally requires each file to sit in its source's folder.
 func AlbumSourceForName(name string) (string, bool) {
 	lower := strings.ToLower(name)
-	if strings.HasPrefix(lower, "phone_") && strings.HasSuffix(lower, ".jpg") {
+	if strings.HasSuffix(lower, ".jpg") || strings.HasSuffix(lower, ".jpeg") {
 		return AlbumSourcePhone, true
 	}
-	if strings.HasPrefix(lower, "darner_") && strings.HasSuffix(lower, ".png") {
+	if strings.HasSuffix(lower, ".png") {
 		return AlbumSourcePhoto, true
 	}
 	return "", false
 }
 
-// ScanAlbum lists <folder>/phone/Phone_*.jpg and <folder>/Darner_*.png
-// (root only, not recursive), newest first. A missing folder yields an empty
-// slice and no error.
+// ScanAlbum lists every JPG/JPEG in <folder>/phone and every PNG in
+// <folder> (root only, not recursive), newest first. A missing folder
+// yields an empty slice and no error.
 func ScanAlbum(folder string) ([]AlbumItem, error) {
 	folder = strings.TrimSpace(folder)
 	if folder == "" {

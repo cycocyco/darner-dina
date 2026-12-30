@@ -38,15 +38,29 @@ func seedMods(t *testing.T, f *uiFixture) (parentMods, exeMods string) {
 	return parentMods, exeMods
 }
 
+// seedCategoryMods creates entries in the scripts, plugins and streaming
+// folders that hang off darner.exe's install root.
+func seedCategoryMods(t *testing.T, f *uiFixture) (scripts, plugins, stream string) {
+	t.Helper()
+	scripts = filepath.Join(f.darnerDir, "scripts")
+	plugins = filepath.Join(f.darnerDir, "bin", "plugins")
+	stream = filepath.Join(f.darnerDir, "bin", "mods", "stream")
+	writeSizedFile(t, filepath.Join(scripts, "mission.luau"), 4096)
+	writeSizedFile(t, filepath.Join(scripts, "hud.luau.disabled"), 2048)
+	writeSizedFile(t, filepath.Join(plugins, "input.asi"), 8192)
+	writeSizedFile(t, filepath.Join(stream, "world.rpf"), 12288)
+	return scripts, plugins, stream
+}
+
 func TestModsPageLayoutAndLabels(t *testing.T) {
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	parentMods, _ := seedMods(t, f)
 	f.click("模组")
 	for _, text := range []string{
-		"模组管理", "全部禁用模组", "mods 目录", "导入模组…", "打开 mods 目录",
+		"模组管理", "全部禁用模组", "mods 目录", "导入模组", "打开 mods 目录",
 		"已安装模组", "alpha.dll", "vicehook.dll", "ViceHook 宿主", "winmm 代理",
 		"被遮蔽（先到者生效）", "实际生效", "common.dll",
-		"检测到多个 mods 目录同时生效，游戏会全部加载（同名文件先到者生效）：", "trainer.asi.disabled", "已禁用",
+		"当前检测到有多个模组目录生效", "trainer.asi.disabled", "已禁用",
 		parentMods, "2.5 KB",
 	} {
 		if !f.tt.HasText(text) {
@@ -62,6 +76,176 @@ func TestModsPageLayoutAndLabels(t *testing.T) {
 	}
 	if u := f.tt.Untracked(); len(u) > 0 {
 		t.Errorf("untracked signal reads: %v", u)
+	}
+}
+
+func TestModsCategoriesLayoutAndInteractions(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	parentMods, _ := seedMods(t, f)
+	scripts, plugins, stream := seedCategoryMods(t, f)
+	f.click("模组")
+
+	// Disclaimer and the native segmented category bar sit at the top; the
+	// default 全部 view lists every category with its source folder.
+	for _, text := range []string{
+		"模组由第三方提供，能否运行取决于 Darner 本体与模组本身的兼容性，启动器仅负责文件管理。",
+		"全部", "脚本", "插件", "流式", "DLL",
+		"mission.luau", "hud.luau.disabled", "input.asi", "world.rpf",
+		"alpha.dll", "vicehook.dll", "trainer.asi.disabled",
+		scripts, plugins, stream, parentMods,
+		"当前检测到有多个模组目录生效",
+	} {
+		if !f.tt.HasText(text) {
+			t.Errorf("mods page missing %q; texts=%v", text, f.tt.Texts())
+		}
+	}
+	if u := f.tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked signal reads: %v", u)
+	}
+
+	// Each category shows only its own folder's entries and keeps the
+	// existing multi-folder mods warning visible.
+	f.click("脚本")
+	f.tt.Frame()
+	for _, text := range []string{"mission.luau", "hud.luau.disabled", scripts, "已禁用",
+		"当前检测到有多个模组目录生效"} {
+		if !f.tt.HasText(text) {
+			t.Errorf("scripts tab missing %q; texts=%v", text, f.tt.Texts())
+		}
+	}
+	for _, text := range []string{"alpha.dll", "input.asi", "world.rpf"} {
+		if f.tt.HasText(text) {
+			t.Errorf("scripts tab should not show %q: %v", text, f.tt.Texts())
+		}
+	}
+
+	f.click("插件")
+	f.tt.Frame()
+	for _, text := range []string{"input.asi", plugins} {
+		if !f.tt.HasText(text) {
+			t.Errorf("plugins tab missing %q; texts=%v", text, f.tt.Texts())
+		}
+	}
+	for _, text := range []string{"alpha.dll", "mission.luau", "world.rpf"} {
+		if f.tt.HasText(text) {
+			t.Errorf("plugins tab should not show %q: %v", text, f.tt.Texts())
+		}
+	}
+
+	f.click("流式")
+	f.tt.Frame()
+	for _, text := range []string{"world.rpf", stream} {
+		if !f.tt.HasText(text) {
+			t.Errorf("stream tab missing %q; texts=%v", text, f.tt.Texts())
+		}
+	}
+	for _, text := range []string{"alpha.dll", "input.asi", "mission.luau"} {
+		if f.tt.HasText(text) {
+			t.Errorf("stream tab should not show %q: %v", text, f.tt.Texts())
+		}
+	}
+
+	f.click("DLL")
+	f.tt.Frame()
+	for _, text := range []string{"alpha.dll", "vicehook.dll", "trainer.asi.disabled", parentMods} {
+		if !f.tt.HasText(text) {
+			t.Errorf("DLL tab missing %q; texts=%v", text, f.tt.Texts())
+		}
+	}
+	for _, text := range []string{"mission.luau", "input.asi", "world.rpf"} {
+		if f.tt.HasText(text) {
+			t.Errorf("DLL tab should not show %q: %v", text, f.tt.Texts())
+		}
+	}
+
+	// Enable/disable works on every category through the .disabled suffix.
+	f.click("脚本")
+	f.tt.Frame()
+	f.click("启用 mission.luau")
+	if _, err := os.Stat(filepath.Join(scripts, "mission.luau.disabled")); err != nil {
+		t.Fatalf("script was not disabled: %v", err)
+	}
+	if !f.tt.HasText("已禁用「mission.luau」") {
+		t.Errorf("script disable message missing: %v", f.tt.Texts())
+	}
+	f.click("启用 mission.luau.disabled")
+	if _, err := os.Stat(filepath.Join(scripts, "mission.luau")); err != nil {
+		t.Fatalf("script was not re-enabled: %v", err)
+	}
+
+	// Delete asks for confirmation and targets the category file through
+	// the same recycle-bin path as DLL mods.
+	f.click("删除 mission.luau")
+	if f.app.pendingDeleteMod.Path != filepath.Join(scripts, "mission.luau") {
+		t.Errorf("delete target = %q, want script file", f.app.pendingDeleteMod.Path)
+	}
+	if !f.tt.HasText("删除模组？") || !f.tt.HasText("回收站") {
+		t.Errorf("script delete confirmation missing: %v", f.tt.Texts())
+	}
+	f.click("取消")
+	if _, err := os.Stat(filepath.Join(scripts, "mission.luau")); err != nil {
+		t.Fatalf("cancel deleted the script: %v", err)
+	}
+	f.click("删除 mission.luau")
+	f.click("删除到回收站")
+	if _, err := os.Stat(filepath.Join(scripts, "mission.luau")); err != nil {
+		t.Fatalf("recycle-bin error should not delete on Linux: %v", err)
+	}
+	if !f.tt.HasText("删除模组失败") {
+		t.Errorf("script delete failure message missing: %v", f.tt.Texts())
+	}
+
+	f.click("插件")
+	f.tt.Frame()
+	f.click("启用 input.asi")
+	if _, err := os.Stat(filepath.Join(plugins, "input.asi.disabled")); err != nil {
+		t.Fatalf("plugin was not disabled: %v", err)
+	}
+	f.click("启用 input.asi.disabled")
+	if _, err := os.Stat(filepath.Join(plugins, "input.asi")); err != nil {
+		t.Fatalf("plugin was not re-enabled: %v", err)
+	}
+
+	f.click("流式")
+	f.tt.Frame()
+	f.click("启用 world.rpf")
+	if _, err := os.Stat(filepath.Join(stream, "world.rpf.disabled")); err != nil {
+		t.Fatalf("stream entry was not disabled: %v", err)
+	}
+	f.click("启用 world.rpf.disabled")
+	if _, err := os.Stat(filepath.Join(stream, "world.rpf")); err != nil {
+		t.Fatalf("stream entry was not re-enabled: %v", err)
+	}
+}
+
+func TestModsCategoryEmptyFoldersStayAbsent(t *testing.T) {
+	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
+	f.click("模组")
+	folders := core.ModCategoryFolders(f.app.paths)
+	want := core.ModCategoryDirs{
+		Scripts: filepath.Join(f.darnerDir, "scripts"),
+		Plugins: filepath.Join(f.darnerDir, "bin", "plugins"),
+		Stream:  filepath.Join(f.darnerDir, "bin", "mods", "stream"),
+	}
+	if folders != want {
+		t.Fatalf("category folders = %#v, want %#v", folders, want)
+	}
+	for _, tc := range []struct{ tab, dir string }{
+		{"脚本", folders.Scripts},
+		{"插件", folders.Plugins},
+		{"流式", folders.Stream},
+	} {
+		f.click(tc.tab)
+		f.tt.Frame()
+		if !f.tt.HasText("该分类暂无文件。") || !f.tt.HasText(tc.dir) {
+			t.Errorf("%s empty state missing folder %q: %v", tc.tab, tc.dir, f.tt.Texts())
+		}
+		if f.tt.HasText("读取模组列表失败") {
+			t.Errorf("%s empty folder reported an error: %v", tc.tab, f.tt.Texts())
+		}
+		if _, err := os.Stat(tc.dir); !os.IsNotExist(err) {
+			t.Errorf("%s listing created category folder %s: %v", tc.tab, tc.dir, err)
+		}
 	}
 }
 
@@ -92,7 +276,8 @@ func TestModsInteractionsAndLock(t *testing.T) {
 		filepath.Join(src, "newmod.asi"),
 		filepath.Join(src, "extra.dll"),
 	}}
-	f.click("导入模组…")
+	scrollUntilInView(t, f.tt, "导入模组")
+	f.click("导入模组")
 	if len(f.openCalls) == 0 || !f.openCalls[len(f.openCalls)-1].Multiple {
 		t.Errorf("import dialog did not request multiple selection: %+v", f.openCalls)
 	}
@@ -106,7 +291,8 @@ func TestModsInteractionsAndLock(t *testing.T) {
 	}
 	// Same-name import is refused without overwriting.
 	f.batches = [][]string{{filepath.Join(src, "newmod.asi")}}
-	f.click("导入模组…")
+	scrollUntilInView(t, f.tt, "导入模组")
+	f.click("导入模组")
 	if !f.tt.HasText("已存在同名文件") {
 		t.Errorf("conflict message missing: %v", f.tt.Texts())
 	}
@@ -114,6 +300,7 @@ func TestModsInteractionsAndLock(t *testing.T) {
 	// Delete asks for confirmation, then uses the recycle-bin API (Linux
 	// reports an explicit unsupported error and the file stays).
 	common := filepath.Join(parentMods, "Common.dll")
+	scrollUntilInView(t, f.tt, "Common.dll")
 	f.click("删除 Common.dll")
 	if !f.tt.HasText("删除模组？") || !f.tt.HasText("回收站") {
 		t.Errorf("delete confirmation missing: %v", f.tt.Texts())
@@ -132,12 +319,14 @@ func TestModsInteractionsAndLock(t *testing.T) {
 	}
 
 	// Open the effective mods folder.
+	scrollUntilInView(t, f.tt, "打开 mods 目录")
 	f.click("打开 mods 目录")
 	if len(f.opened) == 0 || f.opened[len(f.opened)-1] != parentMods {
 		t.Errorf("opened paths = %v, want %s", f.opened, parentMods)
 	}
 
 	// Master switch persists in launcher config and injects DARNER_NO_MODS=1.
+	scrollUntilInView(t, f.tt, "全部禁用模组")
 	f.click("全部禁用模组")
 	if !f.app.disableAllMods {
 		t.Fatal("disable-all-mods not set")
@@ -157,6 +346,7 @@ func TestModsInteractionsAndLock(t *testing.T) {
 		t.Errorf("launch message missing env note: %v", f.tt.Texts())
 	}
 	f.click("模组")
+	scrollUntilInView(t, f.tt, "全部禁用模组")
 	f.click("全部禁用模组")
 	f.click("概览")
 	f.click("开始游戏")
@@ -175,7 +365,7 @@ func TestModsInteractionsAndLock(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(parentMods, "alpha.dll")); err != nil {
 		t.Errorf("running lock allowed disabling a mod: %v", err)
 	}
-	_ = f.tt.Click("导入模组…")
+	_ = f.tt.Click("导入模组")
 	if _, err := os.Stat(filepath.Join(parentMods, "newmod.asi")); err != nil {
 		t.Errorf("running lock removed existing mod: %v", err)
 	}
@@ -236,7 +426,7 @@ func TestModsDirSelectionRestoreAndLaunchEnv(t *testing.T) {
 	src := filepath.Join(f.tmp, "importsrc")
 	writeSizedFile(t, filepath.Join(src, "picked.asi"), 700)
 	f.batches = [][]string{{filepath.Join(src, "picked.asi")}}
-	f.click("导入模组…")
+	f.click("导入模组")
 	if _, err := os.Stat(filepath.Join(custom, "picked.asi")); err != nil {
 		t.Errorf("import did not land in selected dir: %v", err)
 	}
@@ -272,7 +462,7 @@ func TestModsDirSelectionRestoreAndLaunchEnv(t *testing.T) {
 		return nil
 	}
 	f.click("工具与日志")
-	f.click("开始预编译着色器")
+	f.click("开始打包日志")
 	if toolPaths.ModsDirOverride != custom {
 		t.Errorf("tool paths ModsDirOverride = %q, want %q", toolPaths.ModsDirOverride, custom)
 	}

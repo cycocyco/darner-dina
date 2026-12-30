@@ -102,7 +102,7 @@ func TestSaveManagementInfoAndExportUI(t *testing.T) {
 		"存档管理", "当前档案", "存档路径", "存档统计", savesDir,
 		"文件数：1", "大小：9 B", "2024-01-02 03:04:05",
 		"导出存档 zip", "darner-saves-<日期>.zip", "默认只导出 saves",
-		"包含 storage", "导入存档", "导入 zip", "导入文件夹",
+		"包含 storage", "导入存档", "导入存档已由 Darner 本体支持",
 		"存档迁移", "迁移前会先备份",
 	} {
 		if !f.tt.HasText(text) {
@@ -179,6 +179,7 @@ func TestSaveManagementInfoAndExportUI(t *testing.T) {
 }
 
 func TestSaveImportZipConfirmBackupAndFolder(t *testing.T) {
+	t.Skip("外层导入已停用：Darner v2026.12.30.01 本体支持导入存档，逻辑注释保留")
 	f := newUIFixture(t, fixtureOpts{withConfig: true, onboarded: true})
 	savesDir := filepath.Join(f.titleDir, "saves")
 	storageDir := filepath.Join(f.titleDir, "storage")

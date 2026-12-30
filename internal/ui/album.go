@@ -666,7 +666,7 @@ func (a *App) albumGrid(items []albumItem, idx []int) {
 			}
 		})
 	}).
-		EstimatedRowHeight(float32(rowH + 7)).
+		EstimatedRowHeight(float32(rowH+7)).
 		RowStyle(s.Radius(0)).
 		Style(s.Width(s.Fill), s.Overflow(s.Visible)).
 		MadeWhileShown(func(albumGridRow) bool { return true })
@@ -799,7 +799,7 @@ func (a *App) albumViewer(items []albumItem) {
 	// container reporting only content height; top padding keeps
 	// the picture off the title bar.
 	mgo.Column().Style(
-		s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(704),
+		s.Width(s.Fill), s.Height(s.Fill), s.Grow(1), s.MinHeight(0),
 		s.Padding(24, 0, 0, 0),
 	).Children(func() {
 		mgo.Row().Style(s.Width(s.Fill), s.Grow(1), s.Align(s.Center)).Children(func() {

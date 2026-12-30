@@ -140,6 +140,16 @@ func vibrationStrengthChoices() []Choice {
 	return out
 }
 
+// vibrationFeedbackChoices is Darner's VIBRATION_FEEDBACK_STEPS (10% steps).
+func vibrationFeedbackChoices() []Choice {
+	out := make([]Choice, 0, 11)
+	for i := 100; i >= 0; i -= 10 {
+		v := strconv.Itoa(i)
+		out = append(out, ch(v, v+"%"))
+	}
+	return out
+}
+
 // ownTriggerStrengthChoices is native extra.rs OWN_TRIGGER_STRENGTHS.
 func ownTriggerStrengthChoices() []Choice {
 	out := choicePairs("same", "与扳机强度相同", "off", "关")
@@ -220,7 +230,7 @@ func buildSchema() {
 		"158", "158 FPS（165 Hz VRR）", "165", "165 FPS",
 		"224", "224 FPS（240 Hz VRR）", "240", "240 FPS", "unlimited", "无限制",
 	)
-	upscalerChoices := choicePairs("off", "关闭（选项）", "dlss", "DLSS", "fsr", "FSR") // DittoSR 已随 Classic 移除；XeSS 超分 v2026.12.26.01 上游已移除（仅帧生成）
+	upscalerChoices := choicePairs("off", "关闭（选项）", "dlss", "DLSS", "fsr", "FSR", "xess", "XeSS") // XeSS 超分 v2026.12.30.01 加回（所有显卡）
 	upscalerModeChoices := choicePairs(
 		"native", "原生 DLAA", "ultra quality", "超高质量", "quality", "质量",
 		"balanced", "平衡", "performance", "性能", "ultra performance", "超级性能",
@@ -376,7 +386,7 @@ func buildSchema() {
 
 		// ---- graphics: upscaler ----
 		{Key: "upscaler", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "超分辨率",
-			About: "画面超分辨率技术：NVIDIA DLSS 或 AMD FSR（支持 FSR 4 则用 FSR 4，否则 FSR 3.1），替代游戏自带超分（关闭）。",
+			About: "画面超分辨率技术：NVIDIA DLSS、AMD FSR（支持 FSR 4 则用 FSR 4，否则 FSR 3.1）或 Intel XeSS（所有显卡可用），替代游戏自带超分（关闭）。",
 			Kind:  KindSegmented, Choices: upscalerChoices, Default: "default",
 			EnvVars: []string{"DARNER_UPSCALER"}, Effect: EffectReset, Pages: []string{PageGraphics}, Group: "upscale"},
 		{Key: "upscaler_mode", File: KindSettings, FileLabel: settingsFile, Section: "picture", Label: "超分档位",
@@ -682,8 +692,8 @@ func buildSchema() {
 		pictureSetting("panel_scale", "面板大小",
 			"面板及其文字的大小。中面板在 100% 时占满可用高度，更小的值会缩小它。立即生效。",
 			KindSelect, panelScaleChoices, EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_PANEL_SCALE"),
-		pictureSetting("panel_side", "F9 面板位置",
-			"把 F9 性能面板放在屏幕左上角（默认）或右上角。",
+		pictureSetting("panel_side", "性能面板位置",
+			"把性能面板放在屏幕左上角（默认）或右上角。",
 			KindSegmented, panelSideChoices, EffectNow, GroupDisplay, []string{PageAdvanced}, "DARNER_HUD_SIDE"),
 
 		// ---- native settings.rs Target::Ours (PC program's own options) ----
@@ -752,7 +762,7 @@ func buildSchema() {
 		expertSetting("volumetrics_quality", "体积效果品质", "体积效果（雾、光柱）的品质。", KindSegmented, qualityChoices, EffectNow),
 		expertSetting("volumetrics_raymarch_quality", "体积光线步进品质", "雾和光束沿每条光线采样的精细程度。", KindSegmented, qualityChoices, EffectReset),
 		expertSetting("water_quality", "水面品质", "水面品质。", KindSegmented, qualityChoices, EffectNow),
-		expertSetting("async_compute_enabled", "异步计算", "允许游戏在异步计算队列上执行任务。", KindSwitch, offOnChoices(), EffectNow),
+		expertSetting("async_compute_enabled", "异步计算", "允许游戏在异步计算队列上执行任务。", KindSwitch, offOnChoices(), EffectStart),
 		expertSetting("alpha_transmission", "薄表面透光", "光线穿透薄表面（树叶、布料）的品质。", KindSegmented, qualityChoices, EffectNow),
 		expertSetting("bvh_quality", "光追结构品质", "光线追踪加速结构的品质。", KindSegmented, qualityChoices, EffectNow),
 		expertSetting("damage_models_enabled", "损毁模型", "载具和物体的损毁模型。", KindSwitch, offOnChoices(), EffectNow),
@@ -785,8 +795,8 @@ func buildSchema() {
 		expertSetting("people_texture_limit", "行人纹理上限", "行人最高纹理品质。", KindSegmented, qualityChoices, EffectNow),
 		expertSetting("people_props_texture_limit", "行人配饰纹理", "行人配饰最高纹理品质。", KindSegmented, qualityChoices, EffectNow),
 		expertSetting("pom_quality", "视差遮蔽品质", "视差遮蔽贴图品质。", KindSegmented, qualityChoices, EffectNow),
-		expertSetting("rt_directional_shadows", "光追太阳阴影", "太阳光线追踪阴影。", KindSegmented, qualityChoices, EffectNow),
-		expertSetting("rt_local_shadows", "光追局部阴影", "局部光源的光线追踪阴影。", KindSegmented, qualityChoices, EffectStart),
+		expertSetting("rt_directional_shadows", "光追太阳阴影", "太阳阴影品质。高于“低”时，车辆自身的阴影可能消失。", KindSegmented, qualityChoices, EffectNow),
+		expertSetting("rt_local_shadows", "光追局部阴影", "局部光源阴影品质。高于“低”时，夜间路灯阴影可能消失。", KindSegmented, qualityChoices, EffectStart),
 		expertSetting("rt_lod_light_shadows", "光追远景灯光", "远景灯光的光线追踪阴影。", KindSwitch, offOnChoices(), EffectNow),
 		expertSetting("rt_dynamic_shadows", "光追动态阴影", "移动物体的光线追踪阴影。", KindSwitch, offOnChoices(), EffectNow),
 		expertSetting("shadow_alpha_shadow_quality", "半透明阴影品质", "半透明表面的阴影品质。", KindSegmented, qualityChoices, EffectNow),
@@ -874,6 +884,26 @@ func buildSchema() {
 		{Key: "trigger_vibration_strength", File: KindControls, FileLabel: controlsFile, Label: "扳机震动强度",
 			About: "扳机震动强度，0% 关闭。立即生效。",
 			Kind:  KindSelect, Choices: vibrationStrengthChoices(), Default: "100",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "vibration_gunfire_strength", File: KindControls, FileLabel: controlsFile, Label: "开火反馈强度",
+			About: "Xbox 脉冲扳机开火反馈的强度，50% 为 Darner 原始强度。需开启开火扳机反馈。立即生效。",
+			Kind:  KindSelect, Choices: vibrationFeedbackChoices(), Default: "50",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "vibration_gunfire_duration", File: KindControls, FileLabel: controlsFile, Label: "开火反馈时长",
+			About: "开火反馈脉冲的时长，50% 为原始时长。立即生效。",
+			Kind:  KindSelect, Choices: vibrationFeedbackChoices(), Default: "50",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "vibration_aim_strength", File: KindControls, FileLabel: controlsFile, Label: "瞄准反馈强度",
+			About: "瞄准时左扳机反馈的强度，默认关（0%）。立即生效。",
+			Kind:  KindSelect, Choices: vibrationFeedbackChoices(), Default: "0",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "vibration_vehicle_strength", File: KindControls, FileLabel: controlsFile, Label: "载具反馈强度",
+			About: "载具反馈（刹车、打滑、换挡、损伤、碰撞）的强度，50% 为原始强度。立即生效。",
+			Kind:  KindSelect, Choices: vibrationFeedbackChoices(), Default: "50",
+			Effect: EffectNow, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "vibration_driving_strength", File: KindControls, FileLabel: controlsFile, Label: "驾驶反馈强度",
+			About: "驾驶时扳机反馈的强度，默认关（0%）。立即生效。",
+			Kind:  KindSelect, Choices: vibrationFeedbackChoices(), Default: "0",
 			Effect: EffectNow, Pages: []string{PageControls}, Group: "controls"},
 		{Key: "vibration_game", File: KindControls, FileLabel: controlsFile, Label: "游戏震动",
 			About: "游戏自身的震动，关闭后只保留下方载具反馈。",
@@ -978,6 +1008,14 @@ func buildSchema() {
 			Kind:  KindSegmented, Choices: choicePairs("0", "关", "1", "开"), Default: "0", EnvVars: []string{"DARNER_WATER_FILTER"},
 			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
 
+		{Key: "hair", File: KindMenuStyle, FileLabel: menuFile, Label: "头发",
+			About: "由 DLSS 生成画面时头发的画法。精细：发丝一个像素宽，近处不模糊。柔和：发丝稍宽，适合觉得精细太锐利的人。与游戏相同：发丝较宽，并带游戏自己的模糊。不用 DLSS 时始终与游戏相同。",
+			Kind:  KindSegmented, Choices: choicePairs("fine", "精细", "softer", "柔和", "game", "与游戏相同"), Default: "fine", EnvVars: []string{"DARNER_PC_RENDER_HAIR"},
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
+		{Key: "glass_color", File: KindMenuStyle, FileLabel: menuFile, Label: "棕色啤酒瓶",
+			About: "开启：游戏中显示为灰色并且闪烁的棕色啤酒瓶会恢复棕色：透过玻璃的光带上玻璃的颜色。其他薄的物体仍可能闪烁。几乎不影响性能。默认关闭。立即生效。",
+			Kind:  KindSwitch, Choices: choicePairs("0", "关", "1", "开"), Default: "0", EnvVars: []string{"DARNER_GLASS_COLOR"},
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "quality"},
 		// DualSense fine controls + pc_controls/view_notice (native extra.rs STARTS).
 		{Key: "ds_link", File: KindMenuStyle, FileLabel: menuFile, Label: "手柄连接方式",
 			About: "自动：插着数据线就用数据线，否则用蓝牙。蓝牙：始终无线，充电时也一样。USB：没有数据线就没有触觉反馈和声音。立即生效。",
@@ -1115,6 +1153,14 @@ func buildSchema() {
 			About: "开：其他窗口在前台时游戏静音，游戏本身继续运行。关：始终有声音。立即生效。默认关。",
 			Kind:  KindSwitch, Choices: choicePairs("0", "关", "1", "开"), Default: "0",
 			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "general"},
+		{Key: "fps_behind", File: KindMenuStyle, FileLabel: menuFile, Label: "后台帧率上限",
+			About: "其他窗口在前台时每秒的最高帧数，显卡负担更小。回到游戏后恢复平时的上限。立即生效。默认关。",
+			Kind:  KindSegmented, Choices: choicePairs("0", "关", "60", "60 FPS", "30", "30 FPS"), Default: "0",
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "general"},
+		{Key: "screenshot_name", File: KindMenuStyle, FileLabel: menuFile, Label: "截图命名",
+			About: "新截图的文件名。按回车打开输入框：可输入任意文字，[date]、[time] 和 [number] 会替换为日期、时间和编号。例如“海滩 [date] [number]”会变成“海滩 2026-12-29 0001.png”。不会覆盖任何已有图片。重置后恢复为“Darner_[date]_[time]”。立即生效。",
+			Kind:  KindText, Default: "default",
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "general"},
 		// controls.ini keys outside STARTS (share.rs / controls_ini.rs).
 		{Key: "keyboard_driving", File: KindControls, FileLabel: controlsFile, Label: "键盘驾驶",
 			About: "用键盘按键驾驶车辆（前进/刹车/转向），下次启动生效。",
@@ -1123,6 +1169,26 @@ func buildSchema() {
 		{Key: "walk_scale", File: KindControls, FileLabel: controlsFile, Label: "步行速度比例",
 			About: "步行键的速度比例（0.05 到 1）。",
 			Kind:  KindSelect, Choices: rawChoices("1", "0.75", "0.5", "0.25", "0.1"), Default: "1",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "show_menu", File: KindControls, FileLabel: controlsFile, Label: "菜单按键",
+			About: "打开/关闭 Darner 菜单的按键，默认 F1, F10。填 none 解绑。下次启动生效。",
+			Kind:  KindText, Default: "F1, F10",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "show_limits", File: KindControls, FileLabel: controlsFile, Label: "限制面板按键",
+			About: "显示帧率限制因素面板的按键，默认 F2。填 none 解绑。下次启动生效。",
+			Kind:  KindText, Default: "F2",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "show_stats", File: KindControls, FileLabel: controlsFile, Label: "统计面板按键",
+			About: "显示统计面板的按键，默认 F3。填 none 解绑。下次启动生效。",
+			Kind:  KindText, Default: "F3",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "show_fps", File: KindControls, FileLabel: controlsFile, Label: "FPS 行按键",
+			About: "显示 FPS 行的按键，默认 F4。填 none 解绑。下次启动生效。",
+			Kind:  KindText, Default: "F4",
+			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "controls"},
+		{Key: "show_panels", File: KindControls, FileLabel: controlsFile, Label: "性能面板按键",
+			About: "切换性能面板大小的按键，默认 F9。填 none 解绑。下次启动生效。",
+			Kind:  KindText, Default: "F9",
 			Effect: EffectNextStart, Pages: []string{PageControls}, Group: "controls"},
 		{Key: "perf_overlay", File: KindMenuStyle, FileLabel: menuFile, Label: "启动时的性能面板 (F9)",
 			About: "启动时性能面板的大小。游戏中按 F9 在小、中、大和关闭之间切换。",
@@ -1138,7 +1204,7 @@ func buildSchema() {
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "general"},
 		{Key: "panel_corner", File: KindMenuStyle, FileLabel: menuFile, Label: "帧率和统计面板位置",
 			About: "选择帧率栏和统计面板的位置。 可放在四个角中的任意一个， 避免挡住游戏本身的界面。",
-			Kind:  KindSelect, Choices: choicePairs("top-left", "左上", "top-right", "右上", "bottom-left", "左下", "bottom-right", "右下"), Default: "top-left", EnvVars: []string{"DARNER_PANEL_CORNER"},
+			Kind:  KindSelect, Choices: choicePairs("top-left", "左上", "top-center", "顶部居中", "top-right", "右上", "bottom-left", "左下", "bottom-center", "底部居中", "bottom-right", "右下"), Default: "top-left", EnvVars: []string{"DARNER_PANEL_CORNER"},
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "panel"},
 		{Key: "panel_opacity", File: KindMenuStyle, FileLabel: menuFile, Label: "面板背景",
 			About: "中面板和大面板背景的不透明度。立即生效。",
@@ -1148,6 +1214,10 @@ func buildSchema() {
 			About: "面板背后的背景颜色。立即生效。",
 			Kind:  KindSelect, Choices: choicePairs("darner", "Darner", "black", "黑色", "plum", "梅紫", "graphite", "石墨灰", "navy", "海军蓝", "petrol", "石油蓝", "forest", "森林绿", "wine", "酒红", "violet", "紫罗兰", "brown", "棕色", "midnight", "午夜蓝"), Default: "darner", EnvVars: []string{"DARNER_PANEL_COLOR"},
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "panel"},
+		{Key: "panel_font", File: KindMenuStyle, FileLabel: menuFile, Label: "面板字体",
+			About: "F3 面板和小面板的字体。Consolas 是面板最初使用的字体。立即生效。",
+			Kind:  KindSegmented, Choices: choicePairs("bahnschrift", "Bahnschrift", "consolas", "Consolas"), Default: "bahnschrift", EnvVars: []string{"DARNER_PANEL_FONT"},
+			Effect: EffectNow, Pages: []string{PageAdvanced}, Group: "panel"},
 		{Key: "panel_small_detail", File: KindMenuStyle, FileLabel: menuFile, Label: "帧时间和 1% 低帧",
 			About: "帧率后的帧时间和 1% 低帧（小面板）。立即生效。",
 			Kind:  KindSwitch, Choices: choicePairs("1", "开", "0", "关"), Default: "1", EnvVars: []string{"DARNER_PANEL_SMALL_DETAIL"},
@@ -1277,8 +1347,8 @@ func buildSchema() {
 			Kind:  KindSwitch, Choices: choicePairs("1", "开", "0", "关"), Default: "1", EnvVars: []string{"DARNER_ACHIEVEMENTS"},
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "achievements"},
 		{Key: "pause_entries", File: KindMenuStyle, FileLabel: menuFile, Label: "暂停菜单条目",
-			About: "开：暂停菜单中有“成就”和“Darner 菜单”条目。关：暂停菜单与游戏原样相同（F1 仍可通过其按键和手柄按钮打开）。下次启动时生效。默认开。",
-			Kind:  KindSwitch, Choices: choicePairs("1", "开", "0", "关"), Default: "1", EnvVars: []string{"DARNER_PAUSE_ENTRIES"},
+			About: "开：暂停菜单中有“成就”、“Darner 菜单”和“退出游戏”条目。仅成就：只有“成就”条目。关：暂停菜单与游戏原样相同（F1 仍可通过其按键和手柄按钮打开）。下次启动时生效。默认开。",
+			Kind:  KindSegmented, Choices: choicePairs("1", "开", "achievements", "仅成就", "0", "关"), Default: "1", EnvVars: []string{"DARNER_PAUSE_ENTRIES"},
 			Effect: EffectNextStart, Pages: []string{PageAdvanced}, Group: "achievements"},
 		{Key: "mouse_capture", File: KindMenuStyle, FileLabel: menuFile, Label: "鼠标锁定",
 			About: "开启：键鼠操作时，点击后鼠标锁定在游戏窗口内，游玩时隐藏光标。关闭：光标可自由移动，只有按键操作游戏。",

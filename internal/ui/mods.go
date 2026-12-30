@@ -12,6 +12,31 @@ import (
 	mgo "github.com/egoist/mygo/ui"
 )
 
+// Mods page category tabs. The order matches the segmented control:
+// 全部 / 脚本 / 插件 / 流式 / DLL.
+const (
+	modsTabAll = iota
+	modsTabScripts
+	modsTabPlugins
+	modsTabStream
+	modsTabDLL
+)
+
+func modCategoryForTab(tab int) core.ModCategory {
+	switch tab {
+	case modsTabScripts:
+		return core.ModCategoryScript
+	case modsTabPlugins:
+		return core.ModCategoryPlugin
+	case modsTabStream:
+		return core.ModCategoryStream
+	case modsTabDLL:
+		return core.ModCategoryDLL
+	default:
+		return core.ModCategoryAll
+	}
+}
+
 func formatModSize(n int64) string {
 	const unit = int64(1024)
 	if n < unit {
@@ -53,15 +78,23 @@ func modDisplayDir(m core.ModInfo) string {
 func (a *App) modsPage() {
 	a.frameContentPadding(func() {
 		a.pageHeader(i18n.T("模组"), i18n.T("管理 Darner 当前生效的 mods 目录：查看、导入、启用或禁用，删除会移入 Windows 回收站。"))
+		a.modsDisclaimer()
 		if a.running {
 			mgo.Text(i18n.T("游戏运行中：模组管理已锁定，避免与游戏内加载冲突（退出游戏后自动解锁）。")).
 				Style(s.FontSize(12.5), s.TextColor(colAmber), s.Padding(4, 0, 0, 0))
 		}
 		a.modsMultiDirWarning()
+		a.modsCategoryBar()
+		mgo.Dynamic(func() {
+			category := modCategoryForTab(a.modsTab.Get())
+			mods, err := core.ListModCategory(a.paths, category)
+			a.modsListCard(mods, err, category)
+		})
+		// The management card is category-independent, so it sits below
+		// the installed-mods list and shows under every tab.
 		dir := a.effectiveModsDir()
-		mods, err := core.ListMods(a.paths)
-		a.modsToolbarCard(dir, len(mods))
-		a.modsListCard(mods, err)
+		allMods, _ := core.ListModCategory(a.paths, core.ModCategoryAll)
+		a.modsToolbarCard(dir, len(allMods))
 		mgo.Row().Style(s.Padding(10, 2, 0, 2)).Children(func() {
 			mgo.Text(a.messageSig).Style(
 				s.FontSize(12), s.TextColor(colTextMuted), s.Grow(1), s.SingleLine(true),
@@ -77,10 +110,36 @@ func (a *App) modsPage() {
 	})
 }
 
-// modsMultiDirWarning warns when mods sit in several folders Darner reads:
-// the game loads all of them, so disabling a copy in one folder does not
-// stop a same-name copy elsewhere. With a custom folder selected, folders
-// outside it still load and are called out separately.
+func (a *App) modsDisclaimer() {
+	mgo.Text(i18n.T("模组由第三方提供，能否运行取决于 Darner 本体与模组本身的兼容性，启动器仅负责文件管理。")).
+		Style(s.FontSize(11.5), s.TextColor(colTextFaint), s.Padding(2, 0, 0, 0), s.LineHeight(1.45))
+}
+
+// modsCategoryBar is the category segmented control, centered, with the
+// import button on the same row at the left edge (aligned with the card
+// below); equal grow spacers keep the control true-center.
+func (a *App) modsCategoryBar() {
+	mgo.Row().
+		Style(s.Width(s.Fill), s.Margin(10, 0, 2, 0), s.Align(s.Center)).
+		Children(func() {
+			mgo.Row().
+				Style(s.Grow(1), s.Justify(s.Start)).
+				Children(func() {
+					imp := smallButton(i18n.T("导入模组"), a.onImportMods)
+					if a.running {
+						imp = imp.Disabled(true)
+					}
+					_ = imp
+				})
+			segmentedControl(a.modsTab,
+				i18n.T("全部"), i18n.T("脚本"), i18n.T("插件"), i18n.T("流式"), i18n.T("DLL"))
+			mgo.Box().Style(s.Grow(1))
+		})
+}
+
+// modsMultiDirWarning shows a one-line note when mods sit in several
+// folders Darner reads (the game loads all of them), or when a custom
+// folder is selected but folders outside it still hold mods.
 func (a *App) modsMultiDirWarning() {
 	summary, err := core.ModDirSummary(a.paths)
 	if err != nil {
@@ -97,31 +156,19 @@ func (a *App) modsMultiDirWarning() {
 			outside = append(outside, d)
 		}
 	}
-	var title string
-	var listed []core.ModDirInfo
-	switch {
-	case custom && len(outside) > 0:
-		title = i18n.T("自定义目录之外的 mods 目录中也有模组，游戏仍会全部加载（同名文件先到者生效）：")
-		listed = withMods
-	case !custom && len(withMods) > 1:
-		title = i18n.T("检测到多个 mods 目录同时生效，游戏会全部加载（同名文件先到者生效）：")
-		listed = withMods
-	default:
+	if !(custom && len(outside) > 0) && !(!custom && len(withMods) > 1) {
 		return
 	}
 	mgo.Column().Style(
-		s.Padding(12, 16),
-		s.Margin(10, 0, 2, 0),
+		s.Padding(8, 14),
+		s.Margin(10, 0, 0, 0),
+		s.Background(colSurface),
 		s.BorderWidth(1),
-		s.BorderColor(colAmber),
+		s.BorderColor(colBorderStrong),
 		s.Radius(10),
-		s.Gap(4),
 	).Children(func() {
-		mgo.Text(title).Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(colAmber), s.LineHeight(1.5))
-		for _, d := range listed {
-			mgo.Text(fmt.Sprintf(i18n.T("%d 个文件 · %s"), d.Count, d.Dir)).
-				Style(s.FontSize(12), s.TextColor(colAmber), s.LineHeight(1.5))
-		}
+		mgo.Text(i18n.T("当前检测到有多个模组目录生效")).
+			Style(s.FontSize(12.5), s.TextColor(colTextDim), s.LineHeight(1.5))
 	})
 }
 
@@ -164,20 +211,12 @@ func (a *App) modsToolbarCard(dir string, count int) {
 				_ = sw
 			})
 
-			row(i18n.T("mods 目录"), dirDesc, "", false, func() {
+			row(i18n.T("mods 目录"), dirDesc, "", true, func() {
 				open := smallButtonNamed(i18n.T("打开 mods 目录"), i18n.T("打开 mods 目录"), a.onOpenModsDir)
 				if a.running || dir == "" {
 					open = open.Disabled(true)
 				}
 				_ = open
-			})
-
-			row(i18n.T("导入模组"), i18n.T("从系统多选文件对话框选择 .dll / .asi 文件，复制到当前生效的 mods 目录（同名不覆盖）。"), "", true, func() {
-				imp := smallButtonNamed(i18n.T("导入模组"), i18n.T("导入模组…"), a.onImportMods)
-				if a.running {
-					imp = imp.Disabled(true)
-				}
-				_ = imp
 			})
 		})
 	})
@@ -245,7 +284,7 @@ func (a *App) restoreModsDirAuto() {
 	}
 }
 
-func (a *App) modsListCard(mods []core.ModInfo, err error) {
+func (a *App) modsListCard(mods []core.ModInfo, err error, category core.ModCategory) {
 	card(i18n.T("已安装模组"), i18n.T("同名文件先到者生效；vicehook.dll 为 ViceHook 宿主，exe 上级 winmm.dll 为代理标注"), func() {
 		if err != nil {
 			mgo.Column().Style(s.Padding(12, 20, 16)).Children(func() {
@@ -255,8 +294,26 @@ func (a *App) modsListCard(mods []core.ModInfo, err error) {
 		}
 		if len(mods) == 0 {
 			mgo.Column().Style(s.Padding(16, 20, 20)).Children(func() {
-				mgo.Text(i18n.T("当前没有模组。点击「导入模组…」添加 .dll / .asi 文件，或打开 mods 目录手动放入。")).
-					Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.55))
+				if category == core.ModCategoryAll || category == core.ModCategoryDLL {
+					mgo.Text(i18n.T("当前没有模组。点击「导入模组…」添加 .dll / .asi 文件，或打开 mods 目录手动放入。")).
+						Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.55))
+				} else {
+					dir := ""
+					folders := core.ModCategoryFolders(a.paths)
+					switch category {
+					case core.ModCategoryScript:
+						dir = folders.Scripts
+					case core.ModCategoryPlugin:
+						dir = folders.Plugins
+					case core.ModCategoryStream:
+						dir = folders.Stream
+					}
+					msg := i18n.T("该分类暂无文件。")
+					if dir != "" {
+						msg += " " + dir
+					}
+					mgo.Text(msg).Style(s.FontSize(12.5), s.TextColor(colTextFaint), s.LineHeight(1.55))
+				}
 			})
 			return
 		}
@@ -355,7 +412,7 @@ func (a *App) setModEnabled(m core.ModInfo, enabled bool) {
 		return
 	}
 	name := modDisplayName(m)
-	if err := core.SetModEnabled(m.Path, enabled); err != nil {
+	if err := core.SetModEnabledForCategory(m.Path, enabled, m.Category); err != nil {
 		a.setMessage(i18n.T("切换模组启用状态失败：") + err.Error())
 		a.bump()
 		return
